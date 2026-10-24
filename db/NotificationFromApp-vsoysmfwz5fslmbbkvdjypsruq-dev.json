@@ -1,0 +1,48 @@
+﻿{
+    "name": "NotificationFromApp-vsoysmfwz5fslmbbkvdjypsruq-dev",
+    "keys": [
+        {
+            "AttributeName": "username",
+            "KeyType": "HASH"
+        },
+        {
+            "AttributeName": "notificationID",
+            "KeyType": "RANGE"
+        }
+    ],
+    "attrs": [
+        {
+            "AttributeName": "notificationID",
+            "AttributeType": "S"
+        },
+        {
+            "AttributeName": "notifiedOn",
+            "AttributeType": "S"
+        },
+        {
+            "AttributeName": "username",
+            "AttributeType": "S"
+        }
+    ],
+    "gsi": [
+        {
+            "n": "byUsernameAndNotifiedOn",
+            "k": [
+                {
+                    "AttributeName": "username",
+                    "KeyType": "HASH"
+                },
+                {
+                    "AttributeName": "notifiedOn",
+                    "KeyType": "RANGE"
+                }
+            ]
+        }
+    ],
+    "billing": "PAY_PER_REQUEST",
+    "stream": {
+        "StreamEnabled": true,
+        "StreamViewType": "NEW_AND_OLD_IMAGES"
+    },
+    "items": 223
+}

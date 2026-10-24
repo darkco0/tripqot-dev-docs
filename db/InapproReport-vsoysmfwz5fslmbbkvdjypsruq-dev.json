@@ -1,0 +1,30 @@
+﻿{
+    "name": "InapproReport-vsoysmfwz5fslmbbkvdjypsruq-dev",
+    "keys": [
+        {
+            "AttributeName": "ownername",
+            "KeyType": "HASH"
+        },
+        {
+            "AttributeName": "postId",
+            "KeyType": "RANGE"
+        }
+    ],
+    "attrs": [
+        {
+            "AttributeName": "ownername",
+            "AttributeType": "S"
+        },
+        {
+            "AttributeName": "postId",
+            "AttributeType": "S"
+        }
+    ],
+    "gsi": null,
+    "billing": "PAY_PER_REQUEST",
+    "stream": {
+        "StreamEnabled": true,
+        "StreamViewType": "NEW_AND_OLD_IMAGES"
+    },
+    "items": 0
+}

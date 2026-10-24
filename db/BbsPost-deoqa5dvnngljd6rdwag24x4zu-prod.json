@@ -1,0 +1,52 @@
+﻿{
+    "name": "BbsPost-deoqa5dvnngljd6rdwag24x4zu-prod",
+    "keys": [
+        {
+            "AttributeName": "username",
+            "KeyType": "HASH"
+        },
+        {
+            "AttributeName": "postId",
+            "KeyType": "RANGE"
+        }
+    ],
+    "attrs": [
+        {
+            "AttributeName": "createdOn",
+            "AttributeType": "S"
+        },
+        {
+            "AttributeName": "postId",
+            "AttributeType": "S"
+        },
+        {
+            "AttributeName": "topicId",
+            "AttributeType": "S"
+        },
+        {
+            "AttributeName": "username",
+            "AttributeType": "S"
+        }
+    ],
+    "gsi": [
+        {
+            "n": "byTopic",
+            "k": [
+                {
+                    "AttributeName": "topicId",
+                    "KeyType": "HASH"
+                },
+                {
+                    "AttributeName": "createdOn",
+                    "KeyType": "RANGE"
+                }
+            ]
+        }
+    ],
+    "billing": "PAY_PER_REQUEST",
+    "stream": {
+        "StreamEnabled": true,
+        "StreamViewType": "NEW_AND_OLD_IMAGES"
+    },
+    "items": 577
+}

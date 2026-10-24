@@ -1,0 +1,30 @@
+﻿{
+    "name": "ChatbotEvent-deoqa5dvnngljd6rdwag24x4zu-prod",
+    "keys": [
+        {
+            "AttributeName": "username",
+            "KeyType": "HASH"
+        },
+        {
+            "AttributeName": "queryID",
+            "KeyType": "RANGE"
+        }
+    ],
+    "attrs": [
+        {
+            "AttributeName": "queryID",
+            "AttributeType": "S"
+        },
+        {
+            "AttributeName": "username",
+            "AttributeType": "S"
+        }
+    ],
+    "gsi": null,
+    "billing": "PAY_PER_REQUEST",
+    "stream": {
+        "StreamEnabled": true,
+        "StreamViewType": "NEW_AND_OLD_IMAGES"
+    },
+    "items": 5718
+}

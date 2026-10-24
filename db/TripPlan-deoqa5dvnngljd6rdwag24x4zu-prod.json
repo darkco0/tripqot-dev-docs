@@ -1,0 +1,86 @@
+﻿{
+    "name": "TripPlan-deoqa5dvnngljd6rdwag24x4zu-prod",
+    "keys": [
+        {
+            "AttributeName": "username",
+            "KeyType": "HASH"
+        },
+        {
+            "AttributeName": "tripPlanID",
+            "KeyType": "RANGE"
+        }
+    ],
+    "attrs": [
+        {
+            "AttributeName": "accessLevel",
+            "AttributeType": "S"
+        },
+        {
+            "AttributeName": "firstPublishedOn",
+            "AttributeType": "S"
+        },
+        {
+            "AttributeName": "likedCount",
+            "AttributeType": "N"
+        },
+        {
+            "AttributeName": "quotedCount",
+            "AttributeType": "N"
+        },
+        {
+            "AttributeName": "tripPlanID",
+            "AttributeType": "S"
+        },
+        {
+            "AttributeName": "username",
+            "AttributeType": "S"
+        }
+    ],
+    "gsi": [
+        {
+            "n": "byPublicAndFirstPublishedOn",
+            "k": [
+                {
+                    "AttributeName": "accessLevel",
+                    "KeyType": "HASH"
+                },
+                {
+                    "AttributeName": "firstPublishedOn",
+                    "KeyType": "RANGE"
+                }
+            ]
+        },
+        {
+            "n": "byPublicAndQuotedCount",
+            "k": [
+                {
+                    "AttributeName": "accessLevel",
+                    "KeyType": "HASH"
+                },
+                {
+                    "AttributeName": "quotedCount",
+                    "KeyType": "RANGE"
+                }
+            ]
+        },
+        {
+            "n": "byPublicAndLikedCount",
+            "k": [
+                {
+                    "AttributeName": "accessLevel",
+                    "KeyType": "HASH"
+                },
+                {
+                    "AttributeName": "likedCount",
+                    "KeyType": "RANGE"
+                }
+            ]
+        }
+    ],
+    "billing": "PAY_PER_REQUEST",
+    "stream": {
+        "StreamEnabled": true,
+        "StreamViewType": "NEW_AND_OLD_IMAGES"
+    },
+    "items": 5939
+}

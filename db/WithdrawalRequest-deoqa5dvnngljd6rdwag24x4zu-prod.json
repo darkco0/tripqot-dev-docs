@@ -1,0 +1,22 @@
+﻿{
+    "name": "WithdrawalRequest-deoqa5dvnngljd6rdwag24x4zu-prod",
+    "keys": [
+        {
+            "AttributeName": "username",
+            "KeyType": "HASH"
+        }
+    ],
+    "attrs": [
+        {
+            "AttributeName": "username",
+            "AttributeType": "S"
+        }
+    ],
+    "gsi": null,
+    "billing": "PAY_PER_REQUEST",
+    "stream": {
+        "StreamEnabled": true,
+        "StreamViewType": "NEW_AND_OLD_IMAGES"
+    },
+    "items": 256
+}

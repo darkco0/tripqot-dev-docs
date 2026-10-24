@@ -1,0 +1,10 @@
+digraph G { rankdir=LR; fontname="Noto Sans CJK JP"; node[shape=box,style="rounded,filled",fillcolor="#eef5ff",fontname="Noto Sans CJK JP"];
+user[label="利用者 (Browser)",fillcolor="#fff3cd"]; dev[label="开发者 PC YOGA260\nC:\\...\\tripqot_dev\\app (git: dev / prod)",fillcolor="#fff3cd"];
+r53[label="Route53\ntripqot.com"]; cc[label="CodeCommit\ntripqot-app (main / dev)\n+ tripqot-docs / lp / operator"];
+subgraph cluster_prod{label="PROD (branch main → backend env prod)";color=red; ap[label="Amplify Hosting (WEB_DYNAMIC, Next.js 12 SSR)\nmain → app.tripqot.com"]; cogp[label="Cognito\ntripqot-app-userpool-prod\n+ PreSignUp-prod"]; asp[label="AppSync GraphQL\ntripqotapp-prod"]; lp[label="Lambda ×~45 (*-prod)\nnode14 + layer tripqotapplayerCommons"]; ddp[label="DynamoDB 24 tables (*-prod)\nTripPlan / User / Bbs* / Notification* ..."]; s3p[label="S3 user files\n…894353-prod"];}
+subgraph cluster_dev{label="DEV (branch dev → backend env dev)";color=blue; ad[label="Amplify Hosting\ndev → dev.d1igcrvx7q630j.amplifyapp.com"]; cogd[label="Cognito\ntripqot-app-userpool-dev"]; asd[label="AppSync GraphQL\ntripqotapp-dev"]; ld[label="Lambda (*-dev)"]; ddd[label="DynamoDB (*-dev)"]; s3d[label="S3 user files\n…8104909-dev"];}
+cf[label="CloudFront + S3 静态站\ntripqot.com / www / trippro (LP)"]; cfn[label="CloudFormation stacks\namplify-tripqotapp-{dev,prod}-*\n+ deployment buckets"]; cw[label="CloudWatch Logs / Synthetics"];
+user->r53->ap; r53->cf; ap->cogp; ap->asp; asp->lp; asp->ddp; lp->ddp; ap->s3p; cogp->lp[style=dashed];
+ad->cogd; ad->asd; asd->ld; asd->ddd; ld->ddd; ad->s3d;
+dev->cc[label="git push"]; cc->ap[label="main 自动构建"]; cc->ad[label="dev 自动构建"]; ap->cfn[label="amplifyPush"]; ad->cfn; lp->cw; ld->cw;
+dev->asd[label="本地 yarn dev (默认连 dev)",style=dotted]; }

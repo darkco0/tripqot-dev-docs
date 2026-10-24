@@ -1,0 +1,48 @@
+﻿{
+    "name": "UserPointEvent-vsoysmfwz5fslmbbkvdjypsruq-dev",
+    "keys": [
+        {
+            "AttributeName": "username",
+            "KeyType": "HASH"
+        },
+        {
+            "AttributeName": "eventID",
+            "KeyType": "RANGE"
+        }
+    ],
+    "attrs": [
+        {
+            "AttributeName": "date",
+            "AttributeType": "S"
+        },
+        {
+            "AttributeName": "eventID",
+            "AttributeType": "S"
+        },
+        {
+            "AttributeName": "username",
+            "AttributeType": "S"
+        }
+    ],
+    "gsi": [
+        {
+            "n": "byUsernameAndDate",
+            "k": [
+                {
+                    "AttributeName": "username",
+                    "KeyType": "HASH"
+                },
+                {
+                    "AttributeName": "date",
+                    "KeyType": "RANGE"
+                }
+            ]
+        }
+    ],
+    "billing": "PAY_PER_REQUEST",
+    "stream": {
+        "StreamEnabled": true,
+        "StreamViewType": "NEW_AND_OLD_IMAGES"
+    },
+    "items": 0
+}

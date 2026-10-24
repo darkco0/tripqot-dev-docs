@@ -1,0 +1,30 @@
+﻿{
+    "name": "UnauthChatbotCount-deoqa5dvnngljd6rdwag24x4zu-prod",
+    "keys": [
+        {
+            "AttributeName": "date",
+            "KeyType": "HASH"
+        },
+        {
+            "AttributeName": "identityID",
+            "KeyType": "RANGE"
+        }
+    ],
+    "attrs": [
+        {
+            "AttributeName": "date",
+            "AttributeType": "S"
+        },
+        {
+            "AttributeName": "identityID",
+            "AttributeType": "S"
+        }
+    ],
+    "gsi": null,
+    "billing": "PAY_PER_REQUEST",
+    "stream": {
+        "StreamEnabled": true,
+        "StreamViewType": "NEW_AND_OLD_IMAGES"
+    },
+    "items": 2190
+}

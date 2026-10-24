@@ -1,0 +1,30 @@
+﻿{
+    "name": "NotificationFromManagement-vsoysmfwz5fslmbbkvdjypsruq-dev",
+    "keys": [
+        {
+            "AttributeName": "notifyOn",
+            "KeyType": "HASH"
+        },
+        {
+            "AttributeName": "title",
+            "KeyType": "RANGE"
+        }
+    ],
+    "attrs": [
+        {
+            "AttributeName": "notifyOn",
+            "AttributeType": "S"
+        },
+        {
+            "AttributeName": "title",
+            "AttributeType": "S"
+        }
+    ],
+    "gsi": null,
+    "billing": "PAY_PER_REQUEST",
+    "stream": {
+        "StreamEnabled": true,
+        "StreamViewType": "NEW_AND_OLD_IMAGES"
+    },
+    "items": 27
+}

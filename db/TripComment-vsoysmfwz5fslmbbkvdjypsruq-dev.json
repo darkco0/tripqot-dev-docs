@@ -1,0 +1,52 @@
+﻿{
+    "name": "TripComment-vsoysmfwz5fslmbbkvdjypsruq-dev",
+    "keys": [
+        {
+            "AttributeName": "username",
+            "KeyType": "HASH"
+        },
+        {
+            "AttributeName": "commentID",
+            "KeyType": "RANGE"
+        }
+    ],
+    "attrs": [
+        {
+            "AttributeName": "commentID",
+            "AttributeType": "S"
+        },
+        {
+            "AttributeName": "createdOn",
+            "AttributeType": "S"
+        },
+        {
+            "AttributeName": "tripSpotId",
+            "AttributeType": "S"
+        },
+        {
+            "AttributeName": "username",
+            "AttributeType": "S"
+        }
+    ],
+    "gsi": [
+        {
+            "n": "byTripPlan",
+            "k": [
+                {
+                    "AttributeName": "tripSpotId",
+                    "KeyType": "HASH"
+                },
+                {
+                    "AttributeName": "createdOn",
+                    "KeyType": "RANGE"
+                }
+            ]
+        }
+    ],
+    "billing": "PAY_PER_REQUEST",
+    "stream": {
+        "StreamEnabled": true,
+        "StreamViewType": "NEW_AND_OLD_IMAGES"
+    },
+    "items": 41
+}

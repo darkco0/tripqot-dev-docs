@@ -1,0 +1,52 @@
+﻿{
+    "name": "BbsTopic-vsoysmfwz5fslmbbkvdjypsruq-dev",
+    "keys": [
+        {
+            "AttributeName": "username",
+            "KeyType": "HASH"
+        },
+        {
+            "AttributeName": "topicId",
+            "KeyType": "RANGE"
+        }
+    ],
+    "attrs": [
+        {
+            "AttributeName": "channelId",
+            "AttributeType": "S"
+        },
+        {
+            "AttributeName": "createdOn",
+            "AttributeType": "S"
+        },
+        {
+            "AttributeName": "topicId",
+            "AttributeType": "S"
+        },
+        {
+            "AttributeName": "username",
+            "AttributeType": "S"
+        }
+    ],
+    "gsi": [
+        {
+            "n": "byChannel",
+            "k": [
+                {
+                    "AttributeName": "channelId",
+                    "KeyType": "HASH"
+                },
+                {
+                    "AttributeName": "createdOn",
+                    "KeyType": "RANGE"
+                }
+            ]
+        }
+    ],
+    "billing": "PAY_PER_REQUEST",
+    "stream": {
+        "StreamEnabled": true,
+        "StreamViewType": "NEW_AND_OLD_IMAGES"
+    },
+    "items": 40
+}

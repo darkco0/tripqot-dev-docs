@@ -1,0 +1,44 @@
+﻿{
+    "name": "BbsChannel-vsoysmfwz5fslmbbkvdjypsruq-dev",
+    "keys": [
+        {
+            "AttributeName": "channelId",
+            "KeyType": "HASH"
+        }
+    ],
+    "attrs": [
+        {
+            "AttributeName": "channelId",
+            "AttributeType": "S"
+        },
+        {
+            "AttributeName": "order",
+            "AttributeType": "N"
+        },
+        {
+            "AttributeName": "parentChannelId",
+            "AttributeType": "S"
+        }
+    ],
+    "gsi": [
+        {
+            "n": "byParentChannel",
+            "k": [
+                {
+                    "AttributeName": "parentChannelId",
+                    "KeyType": "HASH"
+                },
+                {
+                    "AttributeName": "order",
+                    "KeyType": "RANGE"
+                }
+            ]
+        }
+    ],
+    "billing": "PAY_PER_REQUEST",
+    "stream": {
+        "StreamEnabled": true,
+        "StreamViewType": "NEW_AND_OLD_IMAGES"
+    },
+    "items": 71
+}

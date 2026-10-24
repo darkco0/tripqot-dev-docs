@@ -1,0 +1,3 @@
+﻿. "$PSScriptRoot\aws-env.ps1"; $db=Join-Path (Split-Path $PSScriptRoot -Parent) "db"
+foreach($tb in (aws dynamodb list-tables --query "TableNames" --output json | ConvertFrom-Json)){ if($tb -match 'deoqa5|vsoysm'){ aws dynamodb describe-table --table-name $tb --query "Table.{name:TableName,keys:KeySchema,attrs:AttributeDefinitions,gsi:GlobalSecondaryIndexes[].{n:IndexName,k:KeySchema},billing:BillingModeSummary.BillingMode,stream:StreamSpecification,items:ItemCount}" --output json | Set-Content -Encoding utf8 "$db\$tb.json" } }
+"done" | Set-Content "$db\_export_done.txt"
