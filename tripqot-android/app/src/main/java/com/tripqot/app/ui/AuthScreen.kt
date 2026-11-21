@@ -1,0 +1,400 @@
+package com.tripqot.app.ui
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.tripqot.app.data.model.TripPlanOverview
+import com.tripqot.app.data.model.UserProfile
+import com.tripqot.app.data.model.UserStatistics
+
+@Composable
+fun AuthScreen(vm: AppViewModel) {
+    if (vm.username != null) {
+        ProfileScreen(vm)
+    } else {
+        SignInScreen(vm)
+    }
+}
+
+// ------------------------------------------------------------ 個人ページ(Web版準拠)
+
+@Composable
+private fun ProfileScreen(vm: AppViewModel) {
+    val context = LocalContext.current
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            ProfileHeader(vm)
+        }
+
+        vm.profileError?.let {
+            item {
+                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+
+        item {
+            Text(
+                text = "基本情報",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        item {
+            StatisticsGrid(vm.statistics, vm.profileBusy)
+        }
+
+        val sns = snsLinks(vm.profile)
+        if (sns.isNotEmpty()) {
+            item {
+                Text(
+                    text = "SNS",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    sns.forEach { (label, url) ->
+                        Text(
+                            text = "$label: $url",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.clickable {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                            },
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            Text(
+                text = "旅程",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+
+        if (vm.profileBusy && vm.myPlans.isEmpty()) {
+            item {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp))
+                    Text("読み込み中…", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        } else if (vm.myPlans.isEmpty()) {
+            item {
+                Text("公開中の旅程はありません。", style = MaterialTheme.typography.bodySmall)
+            }
+        } else {
+            items(vm.myPlans) { plan ->
+                MyTripPlanCard(vm, plan) {
+                    val url = "https://app.tripqot.com/${plan.username ?: vm.username}/trips/${plan.tripPlanID}"
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                }
+            }
+        }
+
+        item {
+            OutlinedButton(
+                onClick = { vm.signOut() },
+                enabled = !vm.authBusy,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("ログアウト")
+            }
+        }
+
+        vm.authMessage?.let {
+            item {
+                Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileHeader(vm: AppViewModel) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(96.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center,
+        ) {
+            val avatar = vm.avatarUrl
+            if (avatar != null) {
+                AsyncImage(
+                    model = avatar,
+                    contentDescription = "プロフィール画像",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Filled.Person,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(48.dp),
+                )
+            }
+        }
+        Text(
+            text = vm.profile?.displayName?.takeIf { it.isNotBlank() } ?: vm.username ?: "",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        vm.profile?.introduction?.takeIf { it.isNotBlank() }?.let {
+            Text(
+                text = it,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatisticsGrid(statistics: UserStatistics?, busy: Boolean) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatCell("旅程作成数", statistics?.createdTripPlansCount, busy, Modifier.weight(1f))
+            StatCell("コメント数", statistics?.commentsCount, busy, Modifier.weight(1f))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatCell("いいねされた回数", statistics?.likedTripPlansCount, busy, Modifier.weight(1f))
+            StatCell("引用された回数", statistics?.quotedTripPlansCount, busy, Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun StatCell(label: String, value: Int?, busy: Boolean, modifier: Modifier = Modifier) {
+    Card(modifier = modifier) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(label, style = MaterialTheme.typography.labelSmall)
+            if (value != null) {
+                Text(
+                    text = value.toString(),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                )
+            } else if (busy) {
+                CircularProgressIndicator(modifier = Modifier.size(20.dp))
+            } else {
+                Text("-", style = MaterialTheme.typography.titleLarge)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MyTripPlanCard(vm: AppViewModel, plan: TripPlanOverview, onClick: () -> Unit) {
+    Card(modifier = Modifier
+        .fillMaxWidth()
+        .clickable(onClick = onClick)) {
+        val thumbId = plan.tripPlanThumbnailID
+        val planId = plan.tripPlanID
+        val url by produceState<String?>(initialValue = null, planId, thumbId) {
+            value = if (!thumbId.isNullOrBlank() && !planId.isNullOrBlank()) {
+                vm.imageUrl("$planId/$thumbId", plan.identityID)
+            } else {
+                null
+            }
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center,
+        ) {
+            when {
+                thumbId.isNullOrBlank() -> Text("画像なし", style = MaterialTheme.typography.labelSmall)
+                url != null -> AsyncImage(
+                    model = url,
+                    contentDescription = plan.tripPlanName,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                else -> CircularProgressIndicator()
+            }
+        }
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+                text = plan.tripPlanName ?: "(無題の旅程)",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = "いいね ${plan.likedCount ?: 0}  引用 ${plan.quotedCount ?: 0}",
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
+    }
+}
+
+/** Web版 SNSLinks 相当。設定済みの外部リンクのみ返す。 */
+private fun snsLinks(profile: UserProfile?): List<Pair<String, String>> {
+    if (profile == null) return emptyList()
+    return listOfNotNull(
+        profile.linkToTwitter?.let { "Twitter" to it },
+        profile.linkToFacebook?.let { "Facebook" to it },
+        profile.linkToInstagram?.let { "Instagram" to it },
+        profile.linkToTikTok?.let { "TikTok" to it },
+        profile.linkToYouTube?.let { "YouTube" to it },
+        profile.linkToNicoVideo?.let { "ニコニコ動画" to it },
+        profile.linkToHomepage?.let { "ホームページ" to it },
+    ).filter { it.second.isNotBlank() }
+}
+
+// ------------------------------------------------------------ 未ログイン(サインイン/登録)
+
+@Composable
+private fun SignInScreen(vm: AppViewModel) {
+    var user by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp)
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = "tripqot アカウント",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(
+            text = "ログインしなくても AI アドバイザーは利用できます。",
+            style = MaterialTheme.typography.bodySmall,
+        )
+
+        OutlinedTextField(
+            value = user,
+            onValueChange = { user = it },
+            label = { Text("ユーザー名") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = password,
+            onValueChange = { password = it },
+            label = { Text("パスワード") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = email,
+            onValueChange = { email = it },
+            label = { Text("メールアドレス（新規登録時）") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        Button(
+            onClick = { vm.signIn(user, password) },
+            enabled = !vm.authBusy,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("ログイン")
+        }
+        OutlinedButton(
+            onClick = { vm.signUp(user, password, email) },
+            enabled = !vm.authBusy,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("新規登録")
+        }
+
+        if (vm.needConfirm) {
+            OutlinedTextField(
+                value = code,
+                onValueChange = { code = it },
+                label = { Text("確認コード") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Button(
+                onClick = { vm.confirmSignUp(user, code) },
+                enabled = !vm.authBusy,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("確認する")
+            }
+        }
+
+        vm.authMessage?.let {
+            Text(
+                text = it,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
+}

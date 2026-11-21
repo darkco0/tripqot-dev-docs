@@ -1,0 +1,121 @@
+import java.util.Properties
+
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+
+// 署名情報は keystore.properties（Git 管理外）から読み込む
+val keystorePropsFile = rootProject.file("keystore.properties")
+val keystoreProps = Properties().apply {
+    if (keystorePropsFile.exists()) {
+        keystorePropsFile.inputStream().use { load(it) }
+    }
+}
+
+android {
+    namespace = "com.tripqot.app"
+    compileSdk = 34
+
+    defaultConfig {
+        applicationId = "com.tripqot.app"
+        minSdk = 24
+        targetSdk = 34
+        versionCode = 1
+        versionName = "1.0.0"
+    }
+
+    signingConfigs {
+        if (keystorePropsFile.exists()) {
+            create("release") {
+                storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            isMinifyEnabled = false
+            // 既定の debug キーストアで署名される（そのままAPKを配布可能）
+            signingConfig = signingConfigs.getByName("debug")
+        }
+        release {
+            isMinifyEnabled = false
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+            // 自前の release キーストアで署名
+            signingConfig = signingConfigs.getByName("release")
+        }
+    }
+
+    compileOptions {
+        // Amplify Android は Java8+ API の desugaring が必要
+        isCoreLibraryDesugaringEnabled = true
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+
+    packaging {
+        resources {
+            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
+
+configurations.all {
+    resolutionStrategy {
+        // androidx.browser 1.9.0 以降は compileSdk 36 / AGP 8.9.1+ を要求するため、
+        // compileSdk 34 / AGP 8.5.2 で動作する 1.8.0 に固定する
+        force("androidx.browser:browser:1.8.0")
+    }
+}
+
+dependencies {
+    // ---- Android / Compose ----
+    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.3")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.3")
+    implementation("androidx.activity:activity-compose:1.9.0")
+
+    implementation(platform("androidx.compose:compose-bom:2024.06.00"))
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.ui:ui-graphics")
+    implementation("androidx.compose.ui:ui-tooling-preview")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-extended")
+
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+
+    // ---- AWS Amplify (Cognito / AppSync / S3 Storage) ----
+    implementation("com.amplifyframework:core:2.32.0")
+    implementation("com.amplifyframework:aws-auth-cognito:2.32.0")
+    implementation("com.amplifyframework:aws-api:2.32.0")
+    implementation("com.amplifyframework:aws-storage-s3:2.32.0")
+
+    // 画像読み込み（旅程サムネイル・プロフィール画像）
+    implementation("io.coil-kt:coil-compose:2.6.0")
+
+    // GraphQL の任意ドキュメント実行に使用する変数シリアライザ
+    implementation("com.google.code.gson:gson:2.11.0")
+
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")
+
+    debugImplementation("androidx.compose.ui:ui-tooling")
+}

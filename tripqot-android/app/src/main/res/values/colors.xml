@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Web版(app/src/Constant.ts)のブランド色と揃える -->
+    <color name="tripqot_primary">#EA6F08</color>
+    <color name="tripqot_primary_dark">#C25A05</color>
+    <color name="tripqot_accent">#ED8936</color>
+    <color name="tripqot_bg">#FFF8F3</color>
+    <color name="white">#FFFFFF</color>
+    <color name="black">#000000</color>
+</resources>

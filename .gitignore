@@ -1,7 +1,18 @@
 # tripqot_dev docs repo
 .env
 .env.*
-app/
+/app/
 _*.log
 _inventory/
 node_modules/
+
+_private/
+*.jks
+*.keystore
+tripqot-android/keystore.properties
+tripqot-android/local.properties
+tripqot-android/.gradle/
+tripqot-android/.kotlin/
+tripqot-android/build/
+tripqot-android/app/build/
+dist/

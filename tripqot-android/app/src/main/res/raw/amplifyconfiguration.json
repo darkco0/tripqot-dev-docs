@@ -1,0 +1,62 @@
+{
+  "UserAgent": "aws-amplify-cli/2.0",
+  "Version": "1.0",
+  "api": {
+    "plugins": {
+      "awsAPIPlugin": {
+        "tripqotUserPools": {
+          "endpointType": "GraphQL",
+          "endpoint": "https://wy54snnpp5e4xbbhtagiavpz64.appsync-api.ap-northeast-1.amazonaws.com/graphql",
+          "region": "ap-northeast-1",
+          "authorizationType": "AMAZON_COGNITO_USER_POOLS"
+        },
+        "tripqotIam": {
+          "endpointType": "GraphQL",
+          "endpoint": "https://wy54snnpp5e4xbbhtagiavpz64.appsync-api.ap-northeast-1.amazonaws.com/graphql",
+          "region": "ap-northeast-1",
+          "authorizationType": "AWS_IAM"
+        }
+      }
+    }
+  },
+  "auth": {
+    "plugins": {
+      "awsCognitoAuthPlugin": {
+        "UserAgent": "aws-amplify-cli/0.1.0",
+        "Version": "0.1.0",
+        "IdentityManager": {
+          "Default": {}
+        },
+        "CognitoUserPool": {
+          "Default": {
+            "PoolId": "ap-northeast-1_JjHarPDQ7",
+            "AppClientId": "6k06a08tbau3ma18mmhuu1h1bh",
+            "Region": "ap-northeast-1"
+          }
+        },
+        "CredentialsProvider": {
+          "CognitoIdentity": {
+            "Default": {
+              "PoolId": "ap-northeast-1:95f8c1f2-2b1f-4820-9931-800d5d2ca176",
+              "Region": "ap-northeast-1"
+            }
+          }
+        },
+        "Auth": {
+          "Default": {
+            "authenticationFlowType": "USER_SRP_AUTH"
+          }
+        }
+      }
+    }
+  },
+  "storage": {
+    "plugins": {
+      "awsS3StoragePlugin": {
+        "bucket": "tripqotapp24c5ec451cd24302a97d081bced40bb894353-prod",
+        "region": "ap-northeast-1",
+        "defaultAccessLevel": "guest"
+      }
+    }
+  }
+}
