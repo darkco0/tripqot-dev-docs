@@ -1,6 +1,6 @@
 # 网页版 ↔ Android APK 功能对照（同步文档）
 
-更新日期: 2026-11-22（第 8 版：照片一次性导入 → AI 地点识别 → 保存前可编辑预览；第 7 版：移除 PR 横幅/移除预设检索标签/外部地图 App/酒店联盟检索/照片快速创建/AI 翻译/链接可点击/图片捏合缩放）
+更新日期: 2026-11-22（第 9 版：AI 检索时并行网络核对地点信息 → 后台生成 → 自动保存为非公开、可后续编辑删除；第 8 版：照片一次性导入 → AI 地点识别 → 保存前可编辑预览；第 7 版：移除 PR 横幅/移除预设检索标签/外部地图 App/酒店联盟检索/照片快速创建/AI 翻译/链接可点击/图片捏合缩放）
 对象:
 - 网页版: `app/src/`（Next.js / React / TypeScript）
 - APK: `tripqot-android/app/src/main/java/com/tripqot/app/`（Kotlin / Jetpack Compose）
@@ -61,7 +61,7 @@ APK 独有页面：
 | 浏览数统计 | `addTripPlanViews` | `AppViewModel` 内调用 | 已实现（未验证） |
 | 限定公开访问码 | `share-link.tsx` | `TripDetail` 路由含 `accessCode` | 部分实现 |
 | 旅程新建 | `create-new-trip-plan.tsx` | `TripCreateScreen.kt` | 已实现 |
-| 快速创建（照片自动生成） | `quick-create.tsx` | `ui/TripCreateScreen.kt`(写真から作成) + `ui/ImageUtils.kt` + `data/PhotoAiRecognizer.kt` + `AppViewModel.prepareQuickCreateFromPhotos()`/`saveQuickCreate()` | 已实现（第 8 版：相册一次性批量选图→读 EXIF 时间/GPS→按日聚类→GPS 地点用 `searchGeoCodes`、**无 GPS 地点用客户端直连 OpenAI 视觉模型从图片内容识别**→生成后进入**保存前可编辑预览**（改标题/删地点/自宅・ホテル固定）→确认后 `createTripPlan`。与网页版不同，不直接保存） |
+| 快速创建（照片自动生成） | `quick-create.tsx` | `ui/TripCreateScreen.kt`(写真から作成) + `ui/ImageUtils.kt` + `data/PhotoAiRecognizer.kt` + `data/PlaceVerifier.kt` + `AppViewModel.startQuickCreateFromPhotos()` | 已实现（第 9 版：相册一次性批量选图→读 EXIF 时间/GPS→按日聚类→GPS 地点用 `searchGeoCodes`、**无 GPS 地点用客户端直连 OpenAI 视觉模型从图片内容识别**→**并行调用 `PlaceVerifier` 网络核对（OpenAI 联网检索优先 → OpenStreetMap 地理编码兜底）名称/住所/国名**→**后台生成并自动 `createTripPlan(accessLevel="private")` 非公开保存**（已无保存前预览；生成中切换画面也继续）→完成卡片可「旅程を見る」/「別の写真で作成」。生成后可在旅程编辑画面删除任意地点（含 AI 判定的酒店）） |
 | 旅程编辑（属性/标签/日程/地点） | `trip-plan-body/`, `edit-spot/` | `TripEditScreen.kt` | 已实现 |
 | 照片上传 | `post-trip-plan-photo.tsx` | `TripEditScreen.kt`(PlanPhotosCard) | 已实现 |
 | 设置缩略图 | `trip-plan-photo` | `TripEditScreen.kt` | 已实现 |
@@ -355,3 +355,31 @@ APK 独有页面：
 - release APK 已上传：`s3://tripqot.com/apk/tripqot.apk`、`s3://www.tripqot.com/apk/tripqot.apk`；CloudFront 失效已提交（`E187YS7HKSIUXA` / `E1CQ23WZIRA52S`）。
 
 > 尚未实测项：本轮无 Android 设备/模拟器连接，AI 识别与预览编辑（删除地点同步、标题变更保存）の実機動作は未検証。
+
+---
+
+## 12. 第 9 版变更摘要（本轮新增）
+
+本轮对应 3 项需求：①AI 判定的酒店也可删除；②AI 检索时**并行通过网络检索核对信息**再发布；③制作耗时 → **后台生成，完成后自动保存为非公开**。
+
+**并行网络核对（新增）**
+- 新增 `data/PlaceVerifier.kt`：`object PlaceVerifier.verify(RecognizedPlace): VerifiedPlace?`。
+  - 优先：OpenAI 联网检索（请求体加 `web_search_options`，模型取 `BuildConfig.OPENAI_SEARCH_MODEL`，为空则回退 `OPENAI_VISION_MODEL`），要求仅返回 `{placeName, address, country}` JSON。
+  - 兜底：OpenStreetMap Nominatim（`/search` 名称检索 → `/reverse` 经纬度反查），无需 Key；`User-Agent: tripqot-app/1.0 (+https://tripqot.com)`，用 `Semaphore(1)` + 300ms 直列化以满足 1req/s 限制。
+  - 两者都失败返回 `null`，调用侧保留 AI 推定值（优雅降级）。
+- `AppViewModel.verifyPlaces()`：AI 识别完成后，对每个地点按 `Semaphore(MAX_AI_CONCURRENCY=3)` 并行调用 `PlaceVerifier.verify()`，仅用非空字段覆盖 `name`/`address`/`country`。进度区间：上传 0→0.20、AI 识别 0.20→0.55、网络核对 0.55→0.80、路线生成 0.80→0.97、保存 0.98→1.0。
+- 新增构建配置：`app/build.gradle.kts` 注入 `BuildConfig.OPENAI_SEARCH_MODEL`；`keystore.properties`（Git 管理外）新增 `OPENAI_SEARCH_MODEL=`（留空 → 用 `OPENAI_VISION_MODEL`）。
+
+**后台生成 + 自动非公开保存（流程重设计，去预览）**
+- `AppViewModel`：`prepareQuickCreateFromPhotos()`/`saveQuickCreate()`/预览模型（`QuickCreateDraft`/`QuickDraftSpot`/`QuickDraftDay`）/`buildQuickDraft()`/`updateQuickDraftTitle()`/`removeQuickDraftSpot()`/`isFixedSpot()` **全部删除**；改为 `startQuickCreateFromPhotos(inputs)`：一次跑完上传→AI 识别→网络核对→生成 routes→**直接 `createTripPlan`（`accessLevel="private"`）**，成功后置 `quickCreatedPlanId` 并刷新 `loadProfile()`/`loadPlans()`。
+- 生成运行在 `viewModelScope`（**应用内后台**）：切换页面/Tab 也继续（App 进程被杀则中断；未引入 WorkManager）。
+- `ui/TripCreateScreen.kt`：`QuickCreateFromPhotos` 重写为「选图即开始后台生成」；进行中显示进度（`LinearProgressIndicator` + 「処理はバックグラウンドで続きます…」）；完成后显示完成卡片（「旅程を非公開で作成しました」+「旅程を見る」/「別の写真で作成」）。原 `QuickDraftPreview`/`QuickDraftSpotRow` 已删除。
+
+**AI 判定酒店可删除**
+- 因改为自动保存，用户可在既有旅程编辑画面用 `AppViewModel.deleteSpot()`（`TripEditScreen.kt` 地点「削除」按钮）删除任意地点（含 AI 判定的酒店），无需固定点逻辑。
+
+**构建 / 发布**
+- `.\gradlew.bat :app:assembleDebug` / `:app:assembleRelease` 均 **BUILD SUCCESSFUL**（2026-11-22，JDK 17）。
+- release APK（约 17.8MB）已上传：`s3://tripqot.com/apk/tripqot.apk`、`s3://www.tripqot.com/apk/tripqot.apk`；CloudFront 失效已提交（`E187YS7HKSIUXA` / `E1CQ23WZIRA52S`）。
+
+> 尚未实测项：本轮无 Android 设备/模拟器连接。**OpenAI 联网检索（`web_search_options` + `gpt-6-luna`）是否被当前模型/Key 支持未经实测**；若不被支持会自动回退到 Nominatim 地理编码。后台生成/自动非公开保存/网络核对の実機動作は未検証。

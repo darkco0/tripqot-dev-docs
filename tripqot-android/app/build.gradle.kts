@@ -31,6 +31,10 @@ android {
         buildConfigField("String", "OPENAI_API_KEY", "\"$openAiKey\"")
         val openAiVisionModel = keystoreProps.getProperty("OPENAI_VISION_MODEL") ?: "gpt-6-luna"
         buildConfigField("String", "OPENAI_VISION_MODEL", "\"$openAiVisionModel\"")
+        // 地点情報をネット検索で照合する際のモデル。空なら視覚モデルを使う。
+        // ネット検索対応モデル(例: gpt-4o-search-preview)を指定すると OpenAI 側の検索照合が有効になる。
+        val openAiSearchModel = keystoreProps.getProperty("OPENAI_SEARCH_MODEL").orEmpty()
+        buildConfigField("String", "OPENAI_SEARCH_MODEL", "\"$openAiSearchModel\"")
     }
 
     signingConfigs {
