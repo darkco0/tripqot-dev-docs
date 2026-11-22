@@ -53,6 +53,7 @@ data class UserProfile(
     val identityID: String? = null,
     val displayName: String? = null,
     val gainedTotalPoints: Int? = null,
+    val noMagazine: Boolean? = null,
     val readNotifications: List<String>? = null,
     val checkedLastNoticeOn: String? = null,
     val isDisplayUnreadMark: Boolean? = null,
@@ -85,6 +86,29 @@ data class UserStatistics(
 
 data class GetUserStatisticsData(
     val getUserStatistics: UserStatistics? = null,
+)
+
+/** 現在ポイント(getUserPointResource)。Web版 point-info.tsx と同じ */
+data class UserPointResource(
+    val username: String? = null,
+    val currentPoints: Int? = null,
+    val owner: String? = null,
+)
+
+data class GetUserPointResourceData(
+    val getUserPointResource: UserPointResource? = null,
+)
+
+// ------------------------------------------------------------------ 自分の旅程一覧
+
+/** listTripPlans の戻り値(items は TripPlan 形状) */
+data class ListTripPlansResult(
+    val items: List<TripPlan>? = null,
+    val nextToken: String? = null,
+)
+
+data class ListTripPlansData(
+    val listTripPlans: ListTripPlansResult? = null,
 )
 
 // ------------------------------------------------------------------ 旅程詳細
@@ -148,6 +172,7 @@ data class TripPlan(
     val likedUsernames: List<String>? = null,
     val likedCount: Int? = null,
     val quoteOriginTripPlanKey: TripPlanKey? = null,
+    val quoteDestinationTripPlanKeys: List<TripPlanKey>? = null,
     val quotedCount: Int? = null,
     val startAt: String? = null,
     val startDayOfWeek: Int? = null,
@@ -296,6 +321,12 @@ data class BbsPost(
 data class ListTopicPostsData(
     val listTopicPosts: List<BbsPost>? = null,
 )
+
+// ---- 掲示板 リアルタイム購読(onCreateBbsPost / onCreateBbsTopic) ----
+
+data class OnCreateBbsPostData(val onCreateBbsPost: BbsPost? = null)
+
+data class OnCreateBbsTopicData(val onCreateBbsTopic: BbsTopic? = null)
 
 data class PostBbsResult(
     val channelId: String? = null,

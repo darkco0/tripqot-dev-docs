@@ -1,6 +1,10 @@
 package com.tripqot.app.ui
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,11 +20,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -35,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -72,6 +82,7 @@ fun HomeScreen(vm: AppViewModel) {
 
     val searching = vm.searchQuery.isNotBlank()
     val recommend = vm.plansOrderBy == "recommend"
+    val myTab = vm.plansOrderBy == "my"
 
     // スクロール位置を保存する(戻ってきた時に同じ位置へ復元するため)
     LaunchedEffect(listState) {
@@ -79,9 +90,14 @@ fun HomeScreen(vm: AppViewModel) {
             .collect { (index, offset) -> vm.saveHomeScroll(index, offset) }
     }
 
+    // マイ旅程タブに入ったら自分の旅程を読み込む(Web版 index.tsx の myPlans)
+    LaunchedEffect(myTab, vm.username) {
+        if (myTab && vm.username != null) vm.loadMyTabPlans()
+    }
+
     // 下端付近まで到達したら次ページを読み込む(無限スクロール)
-    LaunchedEffect(listState, searching, recommend) {
-        if (searching || recommend) return@LaunchedEffect
+    LaunchedEffect(listState, searching, recommend, myTab) {
+        if (searching || recommend || myTab) return@LaunchedEffect
         snapshotFlow {
             val lastIndex = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
             lastIndex to listState.layoutInfo.totalItemsCount
@@ -99,11 +115,13 @@ fun HomeScreen(vm: AppViewModel) {
     val visiblePlans = when {
         searching -> vm.searchResults
         recommend -> vm.recommendPlans
+        myTab -> vm.myTabPlans
         else -> vm.plans
     }
     val errorText = when {
         searching -> vm.searchError
         recommend -> vm.recommendError
+        myTab -> vm.myTabError
         else -> vm.plansError?.takeIf { vm.plans.isEmpty() }
     }
 
@@ -114,6 +132,7 @@ fun HomeScreen(vm: AppViewModel) {
             .fillMaxSize()
             .padding(16.dp),
     ) {
+        item { EtcServiceBanner() }
         item {
             Text(
                 text = "みんなの旅程",
@@ -128,14 +147,23 @@ fun HomeScreen(vm: AppViewModel) {
             )
         }
 
-        // ---- 並び替えタブ(新着/おすすめ/いいね順/引用順) ----
+        // ---- 並び替えタブ(マイ旅程/新着/おすすめ/いいね順/引用順) ----
         item {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
             ) {
+                if (vm.username != null) {
+                    FilterChip(
+                        selected = myTab,
+                        onClick = { vm.setPlansOrder("my") },
+                        label = { Text("マイ旅程") },
+                    )
+                }
                 FilterChip(
-                    selected = !recommend && vm.plansOrderBy == "firstPublishedOn",
+                    selected = !recommend && !myTab && vm.plansOrderBy == "firstPublishedOn",
                     onClick = { vm.setPlansOrder("firstPublishedOn") },
                     label = { Text("新着") },
                 )
@@ -145,12 +173,12 @@ fun HomeScreen(vm: AppViewModel) {
                     label = { Text("おすすめ") },
                 )
                 FilterChip(
-                    selected = !recommend && vm.plansOrderBy == "likedCount",
+                    selected = !recommend && !myTab && vm.plansOrderBy == "likedCount",
                     onClick = { vm.setPlansOrder("likedCount") },
                     label = { Text("いいね順") },
                 )
                 FilterChip(
-                    selected = !recommend && vm.plansOrderBy == "quotedCount",
+                    selected = !recommend && !myTab && vm.plansOrderBy == "quotedCount",
                     onClick = { vm.setPlansOrder("quotedCount") },
                     label = { Text("引用順") },
                 )
@@ -265,8 +293,20 @@ fun HomeScreen(vm: AppViewModel) {
             item { LoadingRow("検索中…") }
         } else if (recommend && vm.recommendBusy) {
             item { LoadingRow("おすすめを読み込み中…") }
-        } else if (!searching && !recommend && vm.plansBusy && vm.plans.isEmpty()) {
+        } else if (myTab && vm.myTabBusy && vm.myTabPlans.isEmpty()) {
+            item { LoadingRow("マイ旅程を読み込み中…") }
+        } else if (!searching && !recommend && !myTab && vm.plansBusy && vm.plans.isEmpty()) {
             item { LoadingRow("読み込み中…") }
+        }
+
+        if (myTab && !vm.myTabBusy && vm.myTabPlans.isEmpty() && vm.myTabError == null) {
+            item {
+                Text(
+                    text = "作成した旅程がまだありません。",
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(8.dp),
+                )
+            }
         }
 
         if (searching && !vm.searchBusy && vm.searchResults.isEmpty() && vm.searchError == null) {
@@ -283,7 +323,7 @@ fun HomeScreen(vm: AppViewModel) {
             PlanOverviewCard(vm, plan)
         }
 
-        if (!searching && !recommend && vm.plansLoadingMore) {
+        if (!searching && !recommend && !myTab && vm.plansLoadingMore) {
             item {
                 Box(
                     modifier = Modifier
@@ -296,7 +336,7 @@ fun HomeScreen(vm: AppViewModel) {
             }
         }
 
-        if (!searching && !recommend && !vm.plansHasMore && vm.plans.isNotEmpty()) {
+        if (!searching && !recommend && !myTab && !vm.plansHasMore && vm.plans.isNotEmpty()) {
             item {
                 Text(
                     text = "すべての旅程を表示しました。",
@@ -337,4 +377,61 @@ fun HomeScreen(vm: AppViewModel) {
             },
         )
     }
+}
+
+private const val KEY_HIDE_ETC_SERVICE = "hideEtcService"
+private const val ETC_PR_URL_1 = "https://prtimes.jp/main/html/rd/p/000000005.000096331.html"
+private const val ETC_PR_URL_2 = "https://prtimes.jp/main/html/rd/p/000000006.000096331.html"
+
+/** Web版 etc-service.tsx 相当のPRバナー(閉じると7日間非表示) */
+@Composable
+private fun EtcServiceBanner() {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("tripqot_prefs", Context.MODE_PRIVATE) }
+    var hidden by remember {
+        mutableStateOf(prefs.getLong(KEY_HIDE_ETC_SERVICE, 0L) > System.currentTimeMillis())
+    }
+
+    if (hidden) return
+
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = "PR",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = {
+                    // Web版と同じく7日間非表示にする(cookie hideEtcService max-age=604800)
+                    val expire = System.currentTimeMillis() + 7L * 24 * 60 * 60 * 1000
+                    prefs.edit().putLong(KEY_HIDE_ETC_SERVICE, expire).apply()
+                    hidden = true
+                }) {
+                    Icon(Icons.Filled.Close, contentDescription = "閉じる")
+                }
+            }
+            EtcServiceLink(context, "外構リフォームAI見積「エクステア」", ETC_PR_URL_1)
+            EtcServiceLink(context, "新人弁護士向けOJT「LexMentor」", ETC_PR_URL_2)
+        }
+    }
+}
+
+@Composable
+private fun EtcServiceLink(context: Context, title: String, url: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable {
+                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+            }
+            .padding(vertical = 6.dp),
+    )
 }

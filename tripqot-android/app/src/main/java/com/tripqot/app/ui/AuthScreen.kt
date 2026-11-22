@@ -31,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -76,6 +77,15 @@ private fun ProfileScreen(vm: AppViewModel) {
     ) {
         item {
             ProfileHeader(vm)
+        }
+
+        item {
+            // 現在のポイント(Web版 point-info.tsx)
+            Text(
+                text = "保有ポイント: ${vm.myPoints ?: 0}pt",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Bold,
+            )
         }
 
         vm.profileError?.let {
@@ -364,6 +374,8 @@ private fun SignInScreen(vm: AppViewModel) {
     var password by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
+    var newPassword by remember { mutableStateOf("") }
+    var showReset by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -454,6 +466,73 @@ private fun SignInScreen(vm: AppViewModel) {
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text("確認する")
+            }
+        }
+
+        // ---- パスワード再設定(Web版 reset-password.tsx) ----
+        TextButton(
+            onClick = {
+                showReset = !showReset
+                vm.clearPasswordReset()
+            },
+            enabled = !vm.authBusy && !vm.resetBusy,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(if (showReset) "パスワード再設定を閉じる" else "パスワードをお忘れですか")
+        }
+
+        if (showReset) {
+            Text(
+                text = "パスワード再設定",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            if (!vm.resetCodeSent) {
+                Text(
+                    text = "登録したユーザー名を入力してください。確認コードをメールで送信します。",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Button(
+                    onClick = { vm.requestPasswordReset(user) },
+                    enabled = !vm.resetBusy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(if (vm.resetBusy) "送信中…" else "確認コードを送信")
+                }
+            } else {
+                OutlinedTextField(
+                    value = code,
+                    onValueChange = { code = it },
+                    label = { Text("確認コード") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = newPassword,
+                    onValueChange = { newPassword = it },
+                    label = { Text("新しいパスワード") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Password,
+                        imeAction = ImeAction.Done,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Button(
+                    onClick = { vm.confirmPasswordReset(user, code, newPassword) },
+                    enabled = !vm.resetBusy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(if (vm.resetBusy) "変更中…" else "パスワードを変更")
+                }
+            }
+            vm.resetMessage?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
             }
         }
 

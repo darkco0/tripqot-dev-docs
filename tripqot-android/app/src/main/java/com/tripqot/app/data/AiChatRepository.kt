@@ -33,6 +33,7 @@ import com.tripqot.app.data.model.GetPublishedTripPlanData
 import com.tripqot.app.data.model.GetTranslatedTripPlanData
 import com.tripqot.app.data.model.GetTripPlanData
 import com.tripqot.app.data.model.GetUserData
+import com.tripqot.app.data.model.GetUserPointResourceData
 import com.tripqot.app.data.model.GetUserStatisticsData
 import com.tripqot.app.data.model.ListChannelTopicsData
 import com.tripqot.app.data.model.ListCommentCountsData
@@ -40,6 +41,7 @@ import com.tripqot.app.data.model.ListNotificationsFromAppData
 import com.tripqot.app.data.model.ListPublishedTripPlansData
 import com.tripqot.app.data.model.ListPublishedTripPlansResult
 import com.tripqot.app.data.model.ListTopicPostsData
+import com.tripqot.app.data.model.ListTripPlansData
 import com.tripqot.app.data.model.NewAIBbsData
 import com.tripqot.app.data.model.PostBbsData
 import com.tripqot.app.data.model.PostBbsResult
@@ -53,6 +55,7 @@ import com.tripqot.app.data.model.UpdateUserData
 import com.tripqot.app.data.model.UpdateUserResult
 import com.tripqot.app.data.model.UpdateUserTripPlanData
 import com.tripqot.app.data.model.UserProfile
+import com.tripqot.app.data.model.UserPointResource
 import com.tripqot.app.data.model.UserStatistics
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -255,6 +258,61 @@ class AiChatRepository {
             mapOf("username" to username),
             GetUserStatisticsData::class.java,
         )?.getUserStatistics
+
+    /** 自分の現在ポイントを取得(Web版 user-page/point-info.tsx / USER_POOLS) */
+    suspend fun getUserPointResource(username: String): UserPointResource? =
+        ApiClient.query(
+            ApiClient.API_USER_POOLS,
+            GraphQLDocuments.GET_USER_POINT_RESOURCE,
+            mapOf("username" to username),
+            GetUserPointResourceData::class.java,
+        )?.getUserPointResource
+
+    /**
+     * 自分の旅程一覧を取得(Web版 components/utils.tsx の fetchMyPlans / USER_POOLS)。
+     * ホームの「マイ旅程」タブで使用。更新日時の降順に並べ替えて返す。
+     */
+    suspend fun listMyTripPlans(username: String): List<TripPlanOverview> {
+        val items = ApiClient.query(
+            ApiClient.API_USER_POOLS,
+            GraphQLDocuments.LIST_TRIP_PLANS,
+            mapOf("username" to username),
+            ListTripPlansData::class.java,
+        )?.listTripPlans?.items ?: emptyList()
+        return items.map { it.toOverview() }.sortedByDescending { it.updatedOn ?: "" }
+    }
+
+    /** TripPlan(listTripPlans の item)を一覧表示用の TripPlanOverview へ変換する */
+    private fun TripPlan.toOverview(): TripPlanOverview = TripPlanOverview(
+        username = username,
+        tripPlanID = tripPlanID,
+        tripPlanName = tripPlanName,
+        tripPlanTags = tripPlanTags,
+        tripPlanThumbnailID = tripPlanThumbnailID ?: tripPlanPhotoList?.firstOrNull()?.photoID,
+        identityID = identityID,
+        likedCount = likedCount ?: likedUsernames?.size ?: 0,
+        quotedCount = quotedCount ?: quoteDestinationTripPlanKeys?.size ?: 0,
+        tripExpenses = tripExpenses,
+        tripExpensesUnit = tripExpensesUnit,
+        description = description,
+        displayName = displayName,
+        hasProfileImage = hasProfileImage,
+        accessLevel = accessLevel,
+        accessCode = accessCode,
+        createdOn = createdOn,
+        updatedOn = updatedOn,
+        firstPublishedOn = firstPublishedOn,
+    )
+
+    /** メールマガジン配信の拒否設定を保存(Web版 edit-magazine.tsx / USER_POOLS) */
+    suspend fun updateUserNoMagazine(username: String, noMagazine: Boolean) {
+        ApiClient.query(
+            ApiClient.API_USER_POOLS,
+            GraphQLDocuments.UPDATE_USER,
+            mapOf("input" to mapOf("username" to username, "noMagazine" to noMagazine)),
+            UpdateUserData::class.java,
+        )
+    }
 
     // ---------------------------------------------------------- 旅程詳細/作成/編集
 

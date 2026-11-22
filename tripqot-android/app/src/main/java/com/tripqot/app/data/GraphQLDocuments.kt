@@ -85,6 +85,7 @@ object GraphQLDocuments {
             identityID
             displayName
             gainedTotalPoints
+            noMagazine
             readNotifications
             checkedLastNoticeOn
             isDisplayUnreadMark
@@ -115,6 +116,54 @@ object GraphQLDocuments {
             quotedTripPlansCount
             commentsCount
             gainedTotalPoints
+          }
+        }
+    """.trimIndent()
+
+    /** 自分の現在ポイントを取得(Web版 user-page/point-info.tsx の getUserPointResource / USER_POOLS) */
+    val GET_USER_POINT_RESOURCE = """
+        query GetUserPointResource(${'$'}username: ID!) {
+          getUserPointResource(username: ${'$'}username) {
+            username
+            currentPoints
+            owner
+          }
+        }
+    """.trimIndent()
+
+    /**
+     * 自分の旅程一覧を取得(Web版 components/utils.tsx の fetchMyPlans / USER_POOLS)。
+     * ホームの「マイ旅程」タブで使用。likedUsernames / quoteDestinationTripPlanKeys は
+     * 件数を TripPlanOverview へ変換するために取得する。
+     */
+    val LIST_TRIP_PLANS = """
+        query ListTripPlans(${'$'}username: ID!) {
+          listTripPlans(username: ${'$'}username) {
+            items {
+              username
+              tripPlanID
+              tripPlanName
+              tripPlanTags
+              tripPlanPhotoList { photoID note lastModifiedOn }
+              tripPlanThumbnailID
+              identityID
+              accessLevel
+              accessCode
+              likedUsernames
+              likedCount
+              quoteDestinationTripPlanKeys { username tripPlanID }
+              quotedCount
+              tripExpenses
+              tripExpensesUnit
+              tripVideos
+              displayName
+              hasProfileImage
+              description
+              createdOn
+              updatedOn
+              firstPublishedOn
+            }
+            nextToken
           }
         }
     """.trimIndent()
@@ -465,6 +514,45 @@ object GraphQLDocuments {
             ownername
             topicId
             postId
+          }
+        }
+    """.trimIndent()
+
+    // -------------------------------------------------------------- 掲示板 リアルタイム購読
+    // Web版 graphql/subscriptions.ts と同じ。onCreateBbsTopic / onCreateBbsPost は
+    // triggerBbsTopic / triggerBbsPost を @aws_subscribe しており、IAM / UserPools 双方で購読可能。
+
+    /** トピックの新規投稿を購読(Web版 topic-body.tsx 相当) */
+    val ON_CREATE_BBS_POST = """
+        subscription OnCreateBbsPost(${'$'}topicId: String!) {
+          onCreateBbsPost(topicId: ${'$'}topicId) {
+            username
+            displayName
+            profileId
+            postId
+            topicId
+            content
+            replyPostId
+            deleted
+            createdOn
+            updatedOn
+          }
+        }
+    """.trimIndent()
+
+    /** チャンネルの新規トピックを購読(Web版 channel 画面相当) */
+    val ON_CREATE_BBS_TOPIC = """
+        subscription OnCreateBbsTopic(${'$'}channelId: String!) {
+          onCreateBbsTopic(channelId: ${'$'}channelId) {
+            ownername
+            topicId
+            topic
+            channelId
+            postCount
+            lastPostedOn
+            closedOn
+            pinTop
+            ownerOnly
           }
         }
     """.trimIndent()

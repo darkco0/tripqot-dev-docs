@@ -90,6 +90,22 @@ fun SettingsScreen(vm: AppViewModel) {
 
         Text("アカウント", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
 
+        // 現在のポイント(Web版 point-info.tsx)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text("保有ポイント")
+            Text(
+                text = "${vm.myPoints ?: 0}pt",
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+
         SettingRow("プロフィール編集") { vm.navigate(AppRoute.ProfileEdit) }
         SettingRow("いいねした旅程") { vm.navigate(AppRoute.LikedPlans) }
         SettingRow("コメントした旅程") { vm.navigate(AppRoute.CommentedPlans) }
@@ -105,6 +121,21 @@ fun SettingsScreen(vm: AppViewModel) {
             Switch(
                 checked = vm.profile?.isDisplayUnreadMark != false,
                 onCheckedChange = { vm.setDisplayUnreadMark(it) },
+            )
+        }
+
+        // メールマガジン配信の拒否(Web版 edit-magazine.tsx: 「配信を拒否」)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text("メールマガジンを配信しない")
+            Switch(
+                checked = vm.profile?.noMagazine == true,
+                onCheckedChange = { vm.setNoMagazine(it) },
             )
         }
 

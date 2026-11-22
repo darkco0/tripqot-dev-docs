@@ -26,6 +26,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -143,6 +144,11 @@ fun BbsChannelScreen(vm: AppViewModel, route: AppRoute.BbsChannel) {
     LaunchedEffect(route) {
         vm.loadChannelTopics(route.channelId)
         vm.loadBbsChildChannels(route.channelId)
+    }
+    // 新規トピックをリアルタイム購読し、画面離脱時に解除する
+    DisposableEffect(route.channelId) {
+        vm.subscribeChannelTopics(route.channelId)
+        onDispose { vm.stopChannelTopicsSubscription() }
     }
     var showCreate by remember { mutableStateOf(false) }
 
@@ -314,6 +320,11 @@ private fun CreateTopicDialog(
 @Composable
 fun BbsTopicScreen(vm: AppViewModel, route: AppRoute.BbsTopic) {
     LaunchedEffect(route) { vm.loadTopicPosts(route.ownername, route.topicId) }
+    // 新規投稿をリアルタイム購読し、画面離脱時に解除する
+    DisposableEffect(route.topicId) {
+        vm.subscribeTopicPosts(route.topicId)
+        onDispose { vm.stopTopicPostsSubscription() }
+    }
     var reply by remember { mutableStateOf("") }
     var replyTo by remember { mutableStateOf<BbsPost?>(null) }
     var anonymous by remember { mutableStateOf(false) }

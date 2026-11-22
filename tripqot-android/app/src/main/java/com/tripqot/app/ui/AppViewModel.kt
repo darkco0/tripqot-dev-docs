@@ -8,15 +8,21 @@ import androidx.lifecycle.viewModelScope
 import com.amplifyframework.auth.AuthUserAttributeKey
 import com.amplifyframework.auth.AuthSession
 import com.amplifyframework.auth.options.AuthSignUpOptions
+import com.amplifyframework.auth.result.AuthResetPasswordResult
 import com.amplifyframework.auth.result.AuthSignInResult
 import com.amplifyframework.auth.result.AuthSignOutResult
 import com.amplifyframework.auth.result.AuthSignUpResult
+import com.amplifyframework.api.graphql.GraphQLOperation
 import com.amplifyframework.core.Amplify
 import com.tripqot.app.data.AiChatRepository
+import com.tripqot.app.data.ApiClient
+import com.tripqot.app.data.GraphQLDocuments
 import com.tripqot.app.data.model.AppNotification
 import com.tripqot.app.data.model.BbsChannel
 import com.tripqot.app.data.model.BbsPost
 import com.tripqot.app.data.model.BbsTopic
+import com.tripqot.app.data.model.OnCreateBbsPostData
+import com.tripqot.app.data.model.OnCreateBbsTopicData
 import com.tripqot.app.data.model.RouteModel
 import com.tripqot.app.data.model.SpotModel
 import com.tripqot.app.data.model.TripPlan
@@ -111,6 +117,8 @@ class AppViewModel : ViewModel() {
     var avatarUrl by mutableStateOf<String?>(null)
         private set
     var myPlans by mutableStateOf<List<TripPlanOverview>>(emptyList())
+        private set
+    var myPoints by mutableStateOf<Int?>(null)
         private set
     var profileBusy by mutableStateOf(false)
         private set
@@ -393,10 +401,85 @@ class AppViewModel : ViewModel() {
                 username = null
                 clearProfile()
                 hasUnreadNotifications = false
+                stopTopicPostsSubscription()
+                stopChannelTopicsSubscription()
                 authBusy = false
                 authMessage = "ログアウトしました"
             }
         }
+    }
+
+    // ---- パスワード再設定(Web版 reset-password.tsx) ----
+    var resetBusy by mutableStateOf(false)
+        private set
+    var resetMessage by mutableStateOf<String?>(null)
+        private set
+
+    /** パスワード再設定コードを送信済みかどうか(UI のステップ切り替え用) */
+    var resetCodeSent by mutableStateOf(false)
+        private set
+
+    /** パスワード再設定コードをメール送信する(Web版 Auth.forgotPassword) */
+    fun requestPasswordReset(userInput: String) {
+        val name = userInput.trim()
+        if (name.isBlank()) {
+            resetMessage = "ユーザー名を入力してください"
+            return
+        }
+        resetBusy = true
+        resetMessage = null
+        viewModelScope.launch {
+            try {
+                doResetPassword(name)
+                resetCodeSent = true
+                resetMessage = "確認コードをメールで送信しました"
+            } catch (e: Exception) {
+                resetMessage = friendlyAuthError(e)
+            } finally {
+                resetBusy = false
+            }
+        }
+    }
+
+    /**
+     * 確認コードと新しいパスワードで再設定を確定し、Web版と同じくそのままログインする。
+     * (Web版 reset-password.tsx: forgotPasswordSubmit → signIn)
+     */
+    fun confirmPasswordReset(userInput: String, code: String, newPassword: String) {
+        val name = userInput.trim()
+        if (name.isBlank() || code.isBlank() || newPassword.isBlank()) {
+            resetMessage = "確認コードと新しいパスワードを入力してください"
+            return
+        }
+        resetBusy = true
+        resetMessage = null
+        viewModelScope.launch {
+            try {
+                doConfirmResetPassword(name, newPassword, code.trim())
+                // 再設定後はそのままログインする
+                val result = doSignIn(name, newPassword)
+                if (result.isSignedIn) {
+                    username = fetchCurrentUsername() ?: name
+                    resetCodeSent = false
+                    authMessage = "パスワードを変更してログインしました"
+                    loadPlans()
+                    loadProfile()
+                } else {
+                    authMessage = "パスワードを変更しました。ログインしてください。"
+                    resetCodeSent = false
+                }
+            } catch (e: Exception) {
+                resetMessage = friendlyAuthError(e)
+            } finally {
+                resetBusy = false
+            }
+        }
+    }
+
+    /** パスワード再設定フォームを初期状態に戻す */
+    fun clearPasswordReset() {
+        resetCodeSent = false
+        resetMessage = null
     }
 
     // ------------------------------------------------------------ タイムライン
@@ -466,6 +549,7 @@ class AppViewModel : ViewModel() {
         statistics = null
         avatarUrl = null
         myPlans = emptyList()
+        myPoints = null
         profileError = null
     }
 
@@ -480,6 +564,7 @@ class AppViewModel : ViewModel() {
                 profile = p
                 statistics = repo.getUserStatistics(user)
                 myPlans = repo.listUserTripPlans(user)
+                myPoints = repo.getUserPointResource(user)?.currentPoints
                 avatarUrl = if (p?.hasProfileImage == true) {
                     try {
                         repo.getImageUrl("profile", p.identityID)
@@ -1817,6 +1902,22 @@ class AppViewModel : ViewModel() {
         }
     }
 
+    /**
+     * メールマガジン配信の可否を切り替える(Web版 edit-magazine.tsx)。
+     * true で配信を拒否(noMagazine=true)。
+     */
+    fun setNoMagazine(refuse: Boolean) {
+        val user = username ?: return
+        profile = profile?.copy(noMagazine = refuse)
+        viewModelScope.launch {
+            try {
+                repo.updateUserNoMagazine(user, refuse)
+            } catch (_: Exception) {
+                // 設定保存の失敗は無視
+            }
+        }
+    }
+
     fun clearProfileEditMessage() {
         profileEditMessage = null
     }
@@ -1887,12 +1988,36 @@ class AppViewModel : ViewModel() {
     var recommendError by mutableStateOf<String?>(null)
         private set
 
-    /** 並び順を切り替えて再読み込みする(orderBy: firstPublishedOn / likedCount / quotedCount / recommend) */
+    // ホームの「マイ旅程」タブ(Web版 index.tsx の myPlans / listTripPlans)
+    var myTabPlans by mutableStateOf<List<TripPlanOverview>>(emptyList())
+        private set
+    var myTabBusy by mutableStateOf(false)
+        private set
+    var myTabError by mutableStateOf<String?>(null)
+        private set
+
+    /** 並び順を切り替えて再読み込みする(orderBy: firstPublishedOn / likedCount / quotedCount / recommend / my) */
     fun setPlansOrder(orderBy: String) {
         if (plansOrderBy == orderBy) return
         plansOrderBy = orderBy
-        // "recommend" は別API(listCategorizedTripPlans)を使うためここでは再読み込みしない
-        if (orderBy != "recommend") loadPlans()
+        // "recommend" / "my" は別APIを使うためここでは再読み込みしない
+        if (orderBy != "recommend" && orderBy != "my") loadPlans()
+    }
+
+    /** 自分の旅程一覧を取得(Web版 index.tsx のマイ旅程タブ / listTripPlans) */
+    fun loadMyTabPlans() {
+        val user = username ?: return
+        myTabBusy = true
+        myTabError = null
+        viewModelScope.launch {
+            try {
+                myTabPlans = repo.listMyTripPlans(user)
+            } catch (e: Exception) {
+                myTabError = e.message ?: "マイ旅程の読み込みに失敗しました"
+            } finally {
+                myTabBusy = false
+            }
+        }
     }
 
     /** おすすめカテゴリの旅程を取得(Web版 index.tsx / listCategorizedTripPlans) */
@@ -2134,6 +2259,65 @@ class AppViewModel : ViewModel() {
         }
     }
 
+    // ------------------------------------------------ 掲示板 リアルタイム購読
+    // Web版 topic-body.tsx / channel 画面と同じく onCreateBbsPost / onCreateBbsTopic を購読し、
+    // 新規投稿・新規トピックが届いたら一覧へ自動追記する。画面離脱時に cancel する。
+
+    private var topicPostsSubscription: GraphQLOperation<OnCreateBbsPostData>? = null
+    private var channelTopicsSubscription: GraphQLOperation<OnCreateBbsTopicData>? = null
+
+    /** トピックの新規投稿を購読して一覧へ自動追記する */
+    fun subscribeTopicPosts(topicId: String) {
+        stopTopicPostsSubscription()
+        topicPostsSubscription = ApiClient.subscribe(
+            if (username != null) ApiClient.API_USER_POOLS else ApiClient.API_IAM,
+            GraphQLDocuments.ON_CREATE_BBS_POST,
+            mapOf("topicId" to topicId),
+            OnCreateBbsPostData::class.java,
+            onData = { data ->
+                val post = data.onCreateBbsPost
+                if (post != null) {
+                    viewModelScope.launch {
+                        if (post.deleted != true && bbsPosts.none { it.postId == post.postId }) {
+                            bbsPosts = bbsPosts + post
+                        }
+                    }
+                }
+            },
+        )
+    }
+
+    fun stopTopicPostsSubscription() {
+        topicPostsSubscription?.cancel()
+        topicPostsSubscription = null
+    }
+
+    /** チャンネルの新規トピックを購読して一覧へ自動追記する */
+    fun subscribeChannelTopics(channelId: String) {
+        stopChannelTopicsSubscription()
+        channelTopicsSubscription = ApiClient.subscribe(
+            if (username != null) ApiClient.API_USER_POOLS else ApiClient.API_IAM,
+            GraphQLDocuments.ON_CREATE_BBS_TOPIC,
+            mapOf("channelId" to channelId),
+            OnCreateBbsTopicData::class.java,
+            onData = { data ->
+                val topic = data.onCreateBbsTopic
+                if (topic != null) {
+                    viewModelScope.launch {
+                        if (bbsTopics.none { it.ownername == topic.ownername && it.topicId == topic.topicId }) {
+                            bbsTopics = listOf(topic) + bbsTopics
+                        }
+                    }
+                }
+            },
+        )
+    }
+
+    fun stopChannelTopicsSubscription() {
+        channelTopicsSubscription?.cancel()
+        channelTopicsSubscription = null
+    }
+
     // --------------------------------------------------------- 内部ユーティリティ
 
     private fun daysTag(days: Int): String =
@@ -2274,6 +2458,27 @@ class AppViewModel : ViewModel() {
                 cont.resume(result)
             }
         }
+
+    private suspend fun doResetPassword(user: String): AuthResetPasswordResult =
+        suspendCancellableCoroutine { cont ->
+            Amplify.Auth.resetPassword(
+                user,
+                { cont.resume(it) },
+                { cont.resumeWithException(it) },
+            )
+        }
+
+    private suspend fun doConfirmResetPassword(user: String, newPassword: String, code: String) {
+        suspendCancellableCoroutine<Unit> { cont ->
+            Amplify.Auth.confirmResetPassword(
+                user,
+                newPassword,
+                code,
+                { cont.resume(Unit) },
+                { cont.resumeWithException(it) },
+            )
+        }
+    }
 
     companion object {
         const val MAX_DAY_NUM = 14

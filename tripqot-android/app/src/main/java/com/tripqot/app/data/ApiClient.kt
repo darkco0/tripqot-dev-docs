@@ -2,6 +2,7 @@ package com.tripqot.app.data
 
 import android.util.Log
 import com.amplifyframework.api.aws.GsonVariablesSerializer
+import com.amplifyframework.api.graphql.GraphQLOperation
 import com.amplifyframework.api.graphql.GraphQLRequest
 import com.amplifyframework.api.graphql.GraphQLResponse
 import com.amplifyframework.api.graphql.SimpleGraphQLRequest
@@ -59,6 +60,47 @@ object ApiClient {
             )
         }
         return response.data
+    }
+
+    /**
+     * GraphQL Subscription を開始する。戻り値の GraphQLOperation を cancel() すると購読を停止できる。
+     * onData はデータ受信ごとに呼ばれる(バックグラウンドスレッドの可能性があるため、
+     * 呼び出し側で UI スレッドへ切り替えること)。
+     */
+    fun <T : Any> subscribe(
+        apiName: String,
+        document: String,
+        variables: Map<String, Any?>,
+        responseType: Class<T>,
+        onData: (T) -> Unit,
+        onError: (Throwable) -> Unit = {},
+    ): GraphQLOperation<T>? {
+        val cleanVariables: Map<String, Any> = variables
+            .filterValues { it != null }
+            .mapValues { it.value as Any }
+
+        val request: GraphQLRequest<T> = SimpleGraphQLRequest(
+            document,
+            cleanVariables,
+            responseType,
+            GsonVariablesSerializer(),
+        )
+
+        if (BuildConfig.DEBUG) {
+            Log.i(TAG, "subscribe → api=$apiName doc=${document.firstLine()}")
+        }
+
+        return Amplify.API.subscribe(
+            apiName,
+            request,
+            { /* onSubscriptionEstablished */ },
+            { response -> response.data?.let(onData) },
+            { error ->
+                Log.e(TAG, "subscribe ✗ api=$apiName doc=${document.firstLine()}", error)
+                onError(error)
+            },
+            { /* onComplete */ },
+        )
     }
 
     private fun String.firstLine(): String = lineSequence().firstOrNull()?.trim() ?: ""

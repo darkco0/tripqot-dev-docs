@@ -1,6 +1,6 @@
 # 网页版 ↔ Android APK 功能对照（同步文档）
 
-更新日期: 2026-11-22（第 5 版：旅程削除/资料编辑/点赞评论列表/掲示板增强/排序分类国家搜索/设置-语言-退会-通知）
+更新日期: 2026-11-22（第 6 版：密码重置/邮件杂志/积分显示/首页「我的旅程」Tab/掲示板实时订阅/EtcService 横幅）
 对象:
 - 网页版: `app/src/`（Next.js / React / TypeScript）
 - APK: `tripqot-android/app/src/main/java/com/tripqot/app/`（Kotlin / Jetpack Compose）
@@ -42,7 +42,7 @@ APK 独有页面：
 |---|---|---|---|
 | 公开旅程列表（时间线） | `pages/index.tsx` | `HomeScreen.kt` | 已实现 |
 | 无限下拉分页 | 页码分页 | `HomeScreen.kt` + `AppViewModel.loadMorePlans()` | 已实现 |
-| 排序切换（新着/推荐/点赞/引用/我的） | 有 Tab | `HomeScreen.kt` FilterChip（新着/おすすめ/いいね順/引用順） | 部分实现（「我的」由账号页旅程列表承担） |
+| 排序切换（新着/推荐/点赞/引用/我的） | 有 Tab | `HomeScreen.kt` FilterChip（マイ旅程/新着/おすすめ/いいね順/引用順） | 已实现（第 6 版将「我的旅程」并入首页 Tab，`listTripPlans`） |
 | 旅程详情（正文/日程/地点） | `TripPlanBody` | `TripDetailScreen.kt` | 已实现 |
 | 缩略图显示 | `trip-plan-thumbnail` | `Components.kt` `TripPlanThumbnail` | 已实现 |
 | 照片画廊 + 放大 | `TripPlanPhoto` / `enlarge-trip-plan-photo` | `PlanPhotoGallery` + `EnlargePhotoDialog` | 已实现 |
@@ -81,7 +81,7 @@ APK 独有页面：
 | 新规注册 | `authentication/` | `AuthScreen.kt` | 已实现 |
 | 邮箱确认码 | `authentication/` | `AuthScreen.kt`(needConfirm) | 已实现 |
 | 登出 | 个人菜单 | `AuthScreen.kt` | 已实现 |
-| 密码重置 | `reset-password.tsx` | 无 | 未实现 |
+| 密码重置 | `reset-password.tsx` | `AuthScreen.kt`(SignInScreen 内 2 段階フォーム) + `AppViewModel.requestPasswordReset()`/`confirmPasswordReset()` | 已实现（`Auth.resetPassword` → `confirmResetPassword` → 自動ログイン） |
 | 个人资料（头像/显示名/自我介绍/SNS）显示 | `user-page/` | `AuthScreen.kt`(ProfileScreen) | 部分实现 |
 | 个人资料编辑（显示名/自我介绍/SNS/头像） | `edit-display-name` 等 | `ui/ProfileEditScreen.kt` + `AppViewModel.saveProfile()`/`uploadProfileImage()` | 已实现 |
 | 统计信息 | `statistics.tsx`（6 项） | `StatisticsGrid`（4 项） | 部分实现 |
@@ -89,9 +89,9 @@ APK 独有页面：
 | 点赞的旅程列表 | `liked-trip-plans.tsx` | `ui/MyPlansScreens.kt`(LikedPlansScreen) + `AppViewModel.loadLikedPlans()` | 已实现 |
 | 评论的旅程列表 | `commented-trip-plans.tsx` | `ui/MyPlansScreens.kt`(CommentedPlansScreen) + `AppViewModel.loadCommentedPlans()` | 已实现 |
 | 他人的用户页 | `pages/[username]` | `ui/UserPageScreen.kt` + `AppViewModel.openUserPage()` | 已实现（头像/自我介绍/SNS/统计/公开旅程；从旅程详情的作者名进入） |
-| 积分信息 / 积分历史 | `point-info.tsx` | 无 | 未实现 |
-| 杂志（magazine）编辑 | `edit-magazine.tsx` | 无 | 未实现 |
-| 邮件杂志设置 | `profile-menu.tsx` | 无 | 未实现 |
+| 积分信息 / 积分历史 | `point-info.tsx` | `AuthScreen.kt`(ProfileScreen)/`SettingsScreens.kt`(SettingsScreen) にポイント表示 + `AppViewModel.loadProfile()`(`getUserPointResource`) | 部分实现（現在ポイント表示；履歴は Web 同様いまだ開発中） |
+| 杂志（magazine）编辑 | `edit-magazine.tsx` | `ui/SettingsScreens.kt`(SettingsScreen スイッチ) + `AppViewModel.setNoMagazine()` | 已实现（「メールマガジンを配信しない」=`noMagazine`） |
+| 邮件杂志设置 | `profile-menu.tsx` | `ui/SettingsScreens.kt`(SettingsScreen) に統合 | 已实现（上記スイッチに統合） |
 | 退会 | `/withdrawal` | `ui/SettingsScreens.kt`(WithdrawalScreen) + `AppViewModel.requestWithdrawal()` | 已实现（`createWithdrawalRequest` 送信） |
 | 语言切换 | `language-box.tsx` | `ui/SettingsScreens.kt`(SettingsScreen) + `AppViewModel.changeAppLanguage()` | 已实现（ja/en/zh-CN/zh-TW/ko；影响お知らせ/国一覧の取得言語） |
 
@@ -113,7 +113,7 @@ APK 独有页面：
 | 投稿举报 | `reportInappropriate` | `BbsTopicScreen`(通報メニュー) + `AppViewModel.reportBbsPost()` | 已实现 |
 | 匿名投稿 | 有 | `CreateTopicDialog`/`BbsTopicScreen` の匿名スイッチ | 已实现 |
 | AI 频道 / AI 回答 | `create-aitheme.tsx` + `aiPostBbs` | 新建话题含「AI 回答」开关 | 部分实现 |
-| 实时订阅更新 | 有 | 无 | 未实现 |
+| 实时订阅更新 | 有 | `BbsScreen.kt`(BbsTopicScreen/BbsChannelScreen の `DisposableEffect`) + `AppViewModel.subscribeTopicPosts()`/`subscribeChannelTopics()` | 已实现（`onCreateBbsPost`/`onCreateBbsTopic` 購読→一覧自動追記、離脱時 `cancel()`） |
 
 ### 2.4 通知
 
@@ -136,7 +136,7 @@ APK 独有页面：
 | 搜索（都道府县/国家） | `SearchMap` | `HomeScreen.kt`(都道府県ダイアログ + 国チップ) + `AppViewModel.loadPublishedCountries()` | 已实现 |
 | 国家/类别筛选 | 有 | `HomeScreen.kt`(国チップ=`TAG`検索 / おすすめ=`listCategorizedTripPlans`) | 部分实现 |
 | 侧边菜单 | `side-menu.tsx` | `ui/SettingsScreens.kt`(SettingsScreen) | 部分实现（设置入口） |
-| 其他服务介绍（EtcService） | `etc-service.tsx` | 无 | 未实现 |
+| 其他服务介绍（EtcService） | `etc-service.tsx` | `HomeScreen.kt`(EtcServiceBanner) | 已实现（PRバナー 2 件 + 閉じると 7 日間非表示=SharedPreferences） |
 | 功能建议/咨询表单 | `feature-request.tsx` | `ui/SettingsScreens.kt`(FeatureRequestScreen) + `AppViewModel.sendFeatureRequest()` | 已实现 |
 | 设置画面 | 无独立页 | `ui/SettingsScreens.kt`(SettingsScreen) | 已实现 |
 | 举报功能 | `reportInappropriate` | `BbsTopicScreen`(通報) + `AppViewModel.reportBbsPost()` | 已实现 |
@@ -173,8 +173,8 @@ APK 独有页面：
 
 **P2（增强）**
 11. 地图显示 / ~~翻译~~ ✅ / ~~照片备注~~ ✅ / 快速创建（`quick-create.tsx` 照片自动生成） ← 未实现
-12. 密码重置 ← 未实现 / ~~退会~~ ✅ / 邮件杂志设置 ← 未实现 / ~~语言切换~~ ✅
-13. 揭板：~~Markdown~~ ✅ / ~~投稿编辑删除~~ ✅ / ~~举报~~ ✅ / ~~匿名投稿~~ ✅ / ~~置顶（显示/排序）~~ ✅ / 实时订阅 ← 未实现
+12. ~~密码重置~~ ✅ 第 6 版 / ~~退会~~ ✅ / ~~邮件杂志设置~~ ✅ 第 6 版 / ~~语言切换~~ ✅ / ~~积分显示~~ ✅ 第 6 版
+13. 揭板：~~Markdown~~ ✅ / ~~投稿编辑删除~~ ✅ / ~~举报~~ ✅ / ~~匿名投稿~~ ✅ / ~~置顶（显示/排序）~~ ✅ / ~~实时订阅~~ ✅ 第 6 版
 
 ---
 
@@ -290,3 +290,37 @@ APK 独有页面：
 - 快速创建（`quick-create.tsx` 照片自动生成旅程）：依赖 AI 图像理解，尚未实现。
 - 密码重置、邮件杂志设置、地图显示、掲示板实时订阅：仍未实现。
 - 「我的旅程」排序 Tab：由账号页旅程列表承担，未并入首页 Tab。
+
+---
+
+## 10. 第 6 版变更摘要（本轮新增）
+
+本轮按第 2 节「未实现/部分实现」清单继续落地：账户类（密码重置 + 邮件杂志 + 积分显示 + EtcService 横幅）、首页「我的旅程」Tab、掲示板实时订阅。
+
+**数据层**
+- `data/GraphQLDocuments.kt`：新增 `GET_USER_POINT_RESOURCE`、`LIST_TRIP_PLANS`、`ON_CREATE_BBS_POST`、`ON_CREATE_BBS_TOPIC`；`GET_USER` 追加 `noMagazine`。
+- `data/model/Models.kt`：新增 `UserPointResource`/`GetUserPointResourceData`/`ListTripPlansResult`/`ListTripPlansData`/`OnCreateBbsPostData`/`OnCreateBbsTopicData`；`UserProfile` 追加 `noMagazine`、`TripPlan` 追加 `quoteDestinationTripPlanKeys`。
+- `data/ApiClient.kt`：新增 `subscribe(apiName, document, variables, responseType, onData, onError): GraphQLOperation<T>?`（`Amplify.API.subscribe` 封装，返回可 `cancel()` 的操作句柄）。
+- `data/AiChatRepository.kt`：新增 `getUserPointResource()`（积分）、`listMyTripPlans()`（`listTripPlans`→`TripPlanOverview` 映射 + `updatedOn` 降序）、`updateUserNoMagazine()`（邮件杂志退订）。
+
+**视图模型**
+- `ui/AppViewModel.kt`：新增密码重置（`requestPasswordReset`/`confirmPasswordReset`/`resetBusy`/`resetMessage`/`resetCodeSent`/`clearPasswordReset`，确认后自动登录）、积分（`myPoints`，在 `loadProfile()` 内取得）、邮件杂志（`setNoMagazine`）、首页「マイ旅程」Tab（`myTabPlans`/`myTabBusy`/`myTabError`/`loadMyTabPlans`；`setPlansOrder` 支持 `"my"`）、掲示板实时订阅（`subscribeTopicPosts`/`stopTopicPostsSubscription`/`subscribeChannelTopics`/`stopChannelTopicsSubscription`，登出时自动解除）。
+
+**画面**
+- `ui/HomeScreen.kt`：排序行新增「マイ旅程」FilterChip（登录时显示，`loadMyTabPlans()`）；`visiblePlans`/`errorText`/加载行/无限滚动分支适配 `my`；新增 `EtcServiceBanner`（PR 2 件の外部リンク + `Icons.Filled.Close` で 7 日間非表示＝SharedPreferences `hideEtcService`）。
+- `ui/AuthScreen.kt`：`SignInScreen` 新增「パスワードをお忘れですか」入口与 2 段階フォーム（用户名→确认码+新密码）；`ProfileScreen` 追加当前积分显示。
+- `ui/SettingsScreens.kt`：`SettingsScreen` 追加「保有ポイント」显示与「メールマガジンを配信しない」Switch（= `noMagazine`）。
+- `ui/BbsScreen.kt`：`BbsTopicScreen`/`BbsChannelScreen` 通过 `DisposableEffect` 挂载/卸载实时订阅。
+
+**构建 / 发布**
+- `.\gradlew.bat :app:assembleDebug` / `:app:assembleRelease` 均 **BUILD SUCCESSFUL**（2026-11-22，JDK 17）。
+- release APK（约 16.9MB）已上传：`s3://tripqot.com/apk/tripqot.apk`、`s3://www.tripqot.com/apk/tripqot.apk`；CloudFront 失效已提交（`E187YS7HKSIUXA` / `E1CQ23WZIRA52S`）。
+
+**未同步项（需外部资源，本轮未做）**
+- 推送通知（FCM）：需 Firebase 项目 + `google-services.json`。
+- 真地图 SDK（Google Maps API Key；网页版亦无真地图）。
+- 酒店联盟检索（需楽天 applicationId/affiliateId、Booking aid）。
+- 快速创建（`quick-create.tsx`）：依赖 AI 图像理解。
+- 积分履历：网页版亦为开发中。
+
+> 尚未实测项：本轮无 Android 设备/模拟器连接，密码重置邮件链路、掲示板实时订阅推送、マイ旅程 Tab の実機表示は未検証。
