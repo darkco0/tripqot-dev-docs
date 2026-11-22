@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Person
@@ -42,6 +43,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.tripqot.app.data.model.TripPlanOverview
@@ -123,6 +127,15 @@ private fun ProfileScreen(vm: AppViewModel) {
             )
         }
 
+        item {
+            Button(
+                onClick = { vm.navigate(AppRoute.TripCreate) },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("新しい旅程を作成")
+            }
+        }
+
         if (vm.profileBusy && vm.myPlans.isEmpty()) {
             item {
                 Row(
@@ -140,8 +153,13 @@ private fun ProfileScreen(vm: AppViewModel) {
         } else {
             items(vm.myPlans) { plan ->
                 MyTripPlanCard(vm, plan) {
-                    val url = "https://app.tripqot.com/${plan.username ?: vm.username}/trips/${plan.tripPlanID}"
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                    vm.navigate(
+                        AppRoute.TripDetail(
+                            username = plan.username ?: vm.username ?: "",
+                            tripPlanID = plan.tripPlanID ?: "",
+                            accessCode = plan.accessCode,
+                        ),
+                    )
                 }
             }
         }
@@ -331,7 +349,7 @@ private fun SignInScreen(vm: AppViewModel) {
             fontWeight = FontWeight.Bold,
         )
         Text(
-            text = "ログインしなくても AI アドバイザーは利用できます。",
+            text = "ログインすると旅程の作成・編集や掲示板への投稿ができます。",
             style = MaterialTheme.typography.bodySmall,
         )
 
@@ -340,6 +358,10 @@ private fun SignInScreen(vm: AppViewModel) {
             onValueChange = { user = it },
             label = { Text("ユーザー名") },
             singleLine = true,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Text,
+                imeAction = ImeAction.Next,
+            ),
             modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(
@@ -347,6 +369,11 @@ private fun SignInScreen(vm: AppViewModel) {
             onValueChange = { password = it },
             label = { Text("パスワード") },
             singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Password,
+                imeAction = ImeAction.Done,
+            ),
             modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(
@@ -354,6 +381,10 @@ private fun SignInScreen(vm: AppViewModel) {
             onValueChange = { email = it },
             label = { Text("メールアドレス（新規登録時）") },
             singleLine = true,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Email,
+                imeAction = ImeAction.Done,
+            ),
             modifier = Modifier.fillMaxWidth(),
         )
 
@@ -362,7 +393,15 @@ private fun SignInScreen(vm: AppViewModel) {
             enabled = !vm.authBusy,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text("ログイン")
+            if (vm.authBusy) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                )
+                androidx.compose.foundation.layout.Spacer(modifier = Modifier.size(8.dp))
+            }
+            Text(if (vm.authBusy) "処理中…" else "ログイン")
         }
         OutlinedButton(
             onClick = { vm.signUp(user, password, email) },

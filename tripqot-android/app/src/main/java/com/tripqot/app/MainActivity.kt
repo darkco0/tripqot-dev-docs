@@ -2,6 +2,7 @@ package com.tripqot.app
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
@@ -9,31 +10,46 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.tripqot.app.ui.AiChatScreen
+import com.tripqot.app.ui.AppRoute
 import com.tripqot.app.ui.AppViewModel
+import com.tripqot.app.ui.AiChatScreen
 import com.tripqot.app.ui.AuthScreen
+import com.tripqot.app.ui.BbsChannelScreen
+import com.tripqot.app.ui.BbsHomeScreen
+import com.tripqot.app.ui.BbsTopicScreen
 import com.tripqot.app.ui.HomeScreen
+import com.tripqot.app.ui.NotificationsScreen
+import com.tripqot.app.ui.TripCreateScreen
+import com.tripqot.app.ui.TripDetailScreen
+import com.tripqot.app.ui.TripEditScreen
 import com.tripqot.app.ui.TripqotTheme
+import com.tripqot.app.ui.UserPageScreen
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -49,41 +65,82 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TripqotApp(vm: AppViewModel = viewModel()) {
-    var tab by remember { mutableIntStateOf(0) }
+    val route = vm.route
+    val isTab = route is AppRoute.Home || route is AppRoute.Bbs || route is AppRoute.Account
+
+    // 物理的な「戻る」キーで前の画面へ戻る（ルート画面ではシステムに任せて終了）
+    BackHandler(enabled = vm.canGoBack) { vm.goBack() }
+
+    // ログイン/登録などの結果を必ず見えるようにスナックバーで表示する
+    val snackbarHostState = remember { SnackbarHostState() }
+    val authMessage = vm.authMessage
+    LaunchedEffect(authMessage) {
+        if (!authMessage.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(authMessage)
+            vm.clearAuthMessage()
+        }
+    }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            CenterAlignedTopAppBar(
-                title = {
-                    Image(
-                        painter = painterResource(id = R.drawable.logo_tripqot),
-                        contentDescription = "tripqot",
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.height(28.dp),
-                    )
-                },
-            )
+            if (isTab) {
+                CenterAlignedTopAppBar(
+                    title = {
+                        Image(
+                            painter = painterResource(id = R.drawable.logo_tripqot),
+                            contentDescription = "tripqot",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.height(28.dp),
+                        )
+                    },
+                    actions = {
+                        if (vm.username != null) {
+                            IconButton(onClick = { vm.navigate(AppRoute.Notifications) }) {
+                                BadgedBox(
+                                    badge = {
+                                        if (vm.hasUnreadNotifications) Badge()
+                                    },
+                                ) {
+                                    Icon(Icons.Filled.Notifications, contentDescription = "通知")
+                                }
+                            }
+                        }
+                    },
+                )
+            } else {
+                TopAppBar(
+                    title = { Text(subRouteTitle(route)) },
+                    navigationIcon = {
+                        IconButton(onClick = { vm.goBack() }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "戻る")
+                        }
+                    },
+                )
+            }
         },
         bottomBar = {
-            NavigationBar {
-                NavigationBarItem(
-                    selected = tab == 0,
-                    onClick = { tab = 0 },
-                    icon = { Icon(Icons.Filled.Home, contentDescription = "ホーム") },
-                    label = { Text("ホーム") },
-                )
-                NavigationBarItem(
-                    selected = tab == 1,
-                    onClick = { tab = 1 },
-                    icon = { Icon(Icons.Filled.AutoAwesome, contentDescription = "AI") },
-                    label = { Text("AI") },
-                )
-                NavigationBarItem(
-                    selected = tab == 2,
-                    onClick = { tab = 2 },
-                    icon = { Icon(Icons.Filled.Person, contentDescription = "アカウント") },
-                    label = { Text("アカウント") },
-                )
+            if (isTab) {
+                NavigationBar {
+                    NavigationBarItem(
+                        selected = route is AppRoute.Home,
+                        onClick = { vm.selectTab(AppRoute.Home) },
+                        icon = { Icon(Icons.Filled.Home, contentDescription = "ホーム") },
+                        label = { Text("ホーム") },
+                    )
+                    NavigationBarItem(
+                        selected = route is AppRoute.Bbs,
+                        onClick = { vm.selectTab(AppRoute.Bbs) },
+                        icon = { Icon(Icons.Filled.Forum, contentDescription = "掲示板") },
+                        label = { Text("掲示板") },
+                    )
+                    NavigationBarItem(
+                        selected = route is AppRoute.Account,
+                        onClick = { vm.selectTab(AppRoute.Account) },
+                        icon = { Icon(Icons.Filled.Person, contentDescription = "アカウント") },
+                        label = { Text("アカウント") },
+                    )
+                }
             }
         },
     ) { innerPadding ->
@@ -92,11 +149,31 @@ private fun TripqotApp(vm: AppViewModel = viewModel()) {
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            when (tab) {
-                0 -> HomeScreen(vm)
-                1 -> AiChatScreen(vm)
-                else -> AuthScreen(vm)
+            when (route) {
+                AppRoute.Home -> HomeScreen(vm)
+                AppRoute.Bbs -> BbsHomeScreen(vm)
+                AppRoute.Account -> AuthScreen(vm)
+                AppRoute.Notifications -> NotificationsScreen(vm)
+                AppRoute.TripCreate -> TripCreateScreen(vm)
+                is AppRoute.BbsChannel -> BbsChannelScreen(vm, route)
+                is AppRoute.BbsTopic -> BbsTopicScreen(vm, route)
+                is AppRoute.TripDetail -> TripDetailScreen(vm, route)
+                is AppRoute.TripEdit -> TripEditScreen(vm, route)
+                AppRoute.AiChat -> AiChatScreen(vm)
+                is AppRoute.UserPage -> UserPageScreen(vm, route)
             }
         }
     }
+}
+
+private fun subRouteTitle(route: AppRoute): String = when (route) {
+    is AppRoute.TripDetail -> "旅程"
+    is AppRoute.TripEdit -> "旅程を編集"
+    AppRoute.TripCreate -> "新しい旅程"
+    AppRoute.Notifications -> "通知"
+    AppRoute.AiChat -> "AIアドバイザー"
+    is AppRoute.UserPage -> route.username
+    is AppRoute.BbsChannel -> route.channelName
+    is AppRoute.BbsTopic -> route.topicTitle.ifBlank { "トピック" }
+    else -> "tripqot"
 }

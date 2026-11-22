@@ -1,0 +1,262 @@
+package com.tripqot.app.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ZoomIn
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+
+/** Web版ようなS3(protected)画像の表示。key はバケット内のキー。 */
+@Composable
+fun S3Image(
+    vm: AppViewModel,
+    key: String?,
+    identityID: String?,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+) {
+    val url by produceState<String?>(initialValue = null, key, identityID) {
+        value = if (!key.isNullOrBlank()) vm.imageUrl(key, identityID) else null
+    }
+    Box(
+        modifier = modifier
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+        contentAlignment = Alignment.Center,
+    ) {
+        when {
+            key.isNullOrBlank() -> Text("画像なし", style = MaterialTheme.typography.labelSmall)
+            url != null -> AsyncImage(
+                model = url,
+                contentDescription = contentDescription,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            else -> CircularProgressIndicator(modifier = Modifier.size(24.dp))
+        }
+    }
+}
+
+/** 旅程サムネイル(16:9) + 右下に旅費を重ねる */
+@Composable
+fun TripPlanThumbnail(
+    vm: AppViewModel,
+    planId: String?,
+    thumbnailId: String?,
+    identityID: String?,
+    expenses: Int?,
+    expensesUnit: String?,
+    contentDescription: String?,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(16f / 9f),
+        contentAlignment = Alignment.Center,
+    ) {
+        S3Image(
+            vm = vm,
+            key = if (!planId.isNullOrBlank() && !thumbnailId.isNullOrBlank()) "$planId/$thumbnailId" else null,
+            identityID = identityID,
+            contentDescription = contentDescription,
+            modifier = Modifier.fillMaxSize(),
+        )
+        if (expenses != null && expenses > 0) {
+            val unit = expensesUnit ?: ""
+            val prefix = if (expenses == 5000) "～" else ""
+            val suffix = if (expenses == 100000) "～" else ""
+            Text(
+                text = "$prefix$unit${"%,d".format(expenses)}$suffix/人",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(8.dp)
+                    .background(Color(0x99000000))
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+            )
+        }
+    }
+}
+
+@Composable
+fun LoadingRow(text: String = "読み込み中…") {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.padding(vertical = 8.dp),
+    ) {
+        CircularProgressIndicator(modifier = Modifier.size(20.dp))
+        Text(text, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+fun ErrorText(message: String?) {
+    if (message.isNullOrBlank()) return
+    Text(
+        text = message,
+        color = MaterialTheme.colorScheme.error,
+        style = MaterialTheme.typography.bodySmall,
+    )
+}
+
+/** Web版 Constant.ts の transportationIcons に対応する日本語ラベル */
+val transportationLabels: Map<String, String> = mapOf(
+    "walk" to "徒歩",
+    "train" to "電車",
+    "bus" to "バス",
+    "bicycle" to "自転車",
+    "motorcycle" to "バイク",
+    "car" to "車",
+    "airplane" to "飛行機",
+    "ship" to "船",
+    "ropeway" to "ロープウェイ",
+)
+
+fun transportationLabel(key: String?): String =
+    if (key.isNullOrBlank()) "" else transportationLabels[key] ?: key
+
+/**
+ * 地点のサムネイル(16:9)。Web版 spot-thumbnail.tsx と同じく右下に
+ * 拡大アイコン + 「N枚」を重ね、タップで拡大表示する。
+ */
+@Composable
+fun SpotThumbnail(
+    vm: AppViewModel,
+    planId: String?,
+    identityID: String?,
+    name: String?,
+    thumbnailID: String?,
+    photoIDs: List<String>?,
+    onClick: () -> Unit,
+) {
+    val count = photoIDs?.size?.takeIf { it > 0 } ?: if (!thumbnailID.isNullOrBlank()) 1 else 0
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(16f / 9f)
+            .clickable(enabled = count > 0, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        S3Image(
+            vm = vm,
+            key = if (!planId.isNullOrBlank() && !thumbnailID.isNullOrBlank()) "$planId/$thumbnailID" else null,
+            identityID = identityID,
+            contentDescription = name,
+            modifier = Modifier.fillMaxSize(),
+        )
+        if (count > 0) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(8.dp)
+                    .background(Color(0x99000000))
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.ZoomIn,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.size(4.dp))
+                Text(
+                    text = "${count}枚",
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 写真の拡大表示(Web版 enlargePhotoModal 相当)。
+ * photoIDs の一覧を1枚ずつ大きく表示し、複数枚の場合は前後移動できる。
+ */
+@Composable
+fun EnlargePhotoDialog(
+    vm: AppViewModel,
+    planId: String?,
+    identityID: String?,
+    photoIDs: List<String>,
+    title: String?,
+    onDismiss: () -> Unit,
+) {
+    if (photoIDs.isEmpty()) return
+    var index by remember(photoIDs) { mutableStateOf(0) }
+    val current = photoIDs.getOrNull(index)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { TextButton(onClick = onDismiss) { Text("閉じる") } },
+        title = {
+            val label = buildString {
+                if (!title.isNullOrBlank()) append(title)
+                if (photoIDs.size > 1) {
+                    if (isNotEmpty()) append(" ")
+                    append("(${index + 1}/${photoIDs.size})")
+                }
+            }
+            if (label.isNotBlank()) Text(label) else null
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                S3Image(
+                    vm = vm,
+                    key = if (!planId.isNullOrBlank() && !current.isNullOrBlank()) "$planId/$current" else null,
+                    identityID = identityID,
+                    contentDescription = title,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(4f / 3f),
+                )
+                if (photoIDs.size > 1) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        TextButton(
+                            onClick = { index = (index - 1 + photoIDs.size) % photoIDs.size },
+                        ) { Text("前へ") }
+                        TextButton(
+                            onClick = { index = (index + 1) % photoIDs.size },
+                        ) { Text("次へ") }
+                    }
+                }
+            }
+        },
+    )
+}

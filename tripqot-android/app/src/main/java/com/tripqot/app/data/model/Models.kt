@@ -63,12 +63,25 @@ data class ListPublishedTripPlansData(
     val listPublishedTripPlans: ListPublishedTripPlansResult? = null,
 )
 
+/** 検索結果(searchPublishedTripPlans) */
+data class SearchPublishedTripPlansData(
+    val searchPublishedTripPlans: List<TripPlanOverview>? = null,
+)
+
+/** 引用情報の引用元への登録結果 */
+data class AddTripPlanKeyToQuoteOriginData(
+    val addTripPlanKeyToQuoteOrigin: Boolean? = null,
+)
+
 /** Web版の User 型のうちプロフィール画面で使う項目 */
 data class UserProfile(
     val username: String? = null,
     val identityID: String? = null,
     val displayName: String? = null,
     val gainedTotalPoints: Int? = null,
+    val readNotifications: List<String>? = null,
+    val checkedLastNoticeOn: String? = null,
+    val isDisplayUnreadMark: Boolean? = null,
     val hasProfileImage: Boolean? = null,
     val linkToTwitter: String? = null,
     val linkToFacebook: String? = null,
@@ -98,3 +111,202 @@ data class UserStatistics(
 data class GetUserStatisticsData(
     val getUserStatistics: UserStatistics? = null,
 )
+
+// ------------------------------------------------------------------ 旅程詳細
+
+data class TripPlanKey(
+    val username: String? = null,
+    val tripPlanID: String? = null,
+)
+
+data class PublicSettings(
+    val isHideTime: Boolean? = null,
+    val startSpotID: String? = null,
+    val startSpotName: String? = null,
+    val endSpotID: String? = null,
+    val endSpotName: String? = null,
+)
+
+data class TripPlanPhoto(
+    val photoID: String? = null,
+    val note: String? = null,
+    val lastModifiedOn: Int? = null,
+)
+
+data class SpotModel(
+    val spotId: String? = null,
+    val name: String? = null,
+    val departureTime: String? = null,
+    val note: String? = null,
+    val spotType: String? = null,
+    val arrivalTime: String? = null,
+    val transportation: String? = null,
+    val transportationNote: String? = null,
+    val thumbnailID: String? = null,
+    val photoIDs: List<String>? = null,
+    val address: String? = null,
+    val nearestStation: String? = null,
+    val businessHourOpen: String? = null,
+    val businessHourClose: String? = null,
+    val budget: Int? = null,
+    val budgetUnit: String? = null,
+)
+
+data class RouteModel(
+    val routeID: String? = null,
+    val spots: List<SpotModel>? = null,
+)
+
+data class TripPlan(
+    val username: String? = null,
+    val tripPlanID: String? = null,
+    val tripPlanName: String? = null,
+    val tripPlanTags: List<String>? = null,
+    val tripPlanCategories: List<String>? = null,
+    val tripPlanPhotoList: List<TripPlanPhoto>? = null,
+    val tripPlanThumbnailID: String? = null,
+    val thumbnailURL: String? = null,
+    val identityID: String? = null,
+    val accessLevel: String? = null,
+    val accessCode: String? = null,
+    val publicSettings: PublicSettings? = null,
+    val likedUsernames: List<String>? = null,
+    val likedCount: Int? = null,
+    val quoteOriginTripPlanKey: TripPlanKey? = null,
+    val quotedCount: Int? = null,
+    val startAt: String? = null,
+    val startDayOfWeek: Int? = null,
+    val tripExpenses: Int? = null,
+    val tripExpensesUnit: String? = null,
+    val tripVideos: String? = null,
+    val searchString: String? = null,
+    val views: Int? = null,
+    val routes: List<RouteModel>? = null,
+    val displayName: String? = null,
+    val hasProfileImage: Boolean? = null,
+    val description: String? = null,
+    val createdOn: String? = null,
+    val updatedOn: String? = null,
+    val firstPublishedOn: String? = null,
+    val coEdit: Boolean? = null,
+    val editingUser: String? = null,
+)
+
+data class GetTripPlanData(val getTripPlan: TripPlan? = null)
+
+data class GetPublishedTripPlanData(val getPublishedTripPlan: TripPlan? = null)
+
+data class CreateTripPlanData(val createTripPlan: TripPlan? = null)
+
+data class UpdateTripPlanData(val updateTripPlan: TripPlan? = null)
+
+data class UpdateUserTripPlanData(val updateUserTripPlan: TripPlan? = null)
+
+data class AddFirstPublishedOnData(val addFirstPublishedOn: Boolean? = null)
+
+data class AddLikeToTripPlanData(val addLikeToTripPlan: Boolean? = null)
+
+data class RemoveLikeToTripPlanData(val removeLikeToTripPlan: Boolean? = null)
+
+// ------------------------------------------------------------------ 通知
+
+data class AppNotification(
+    val username: String? = null,
+    val notificationID: String? = null,
+    val notifiedOn: String? = null,
+    val type: String? = null,
+    val tripPlanID: String? = null,
+    val tripPlanName: String? = null,
+    val fromUsername: String? = null,
+    val fromDisplayName: String? = null,
+    val fromIdentityID: String? = null,
+    val fromHasProfileImage: Boolean? = null,
+    val fromTripPlanID: String? = null,
+    val fromTripPlanName: String? = null,
+)
+
+data class ListNotificationsFromAppResult(
+    val notifications: List<AppNotification>? = null,
+)
+
+data class ListNotificationsFromAppData(
+    val listNotificationsFromApp: ListNotificationsFromAppResult? = null,
+)
+
+data class UpdateUserResult(
+    val username: String? = null,
+    val readNotifications: List<String>? = null,
+    val checkedLastNoticeOn: String? = null,
+    val isDisplayUnreadMark: Boolean? = null,
+)
+
+data class UpdateUserData(val updateUser: UpdateUserResult? = null)
+
+// ------------------------------------------------------------------ 掲示板(BBS)
+
+data class MultiLang(
+    val language: String? = null,
+    val value: String? = null,
+)
+
+data class BbsChannel(
+    val channelId: String? = null,
+    val channelName: List<MultiLang>? = null,
+    val parentChannelId: String? = null,
+    val order: Int? = null,
+    val createdOn: String? = null,
+    val deletedOn: String? = null,
+    val topicCount: Int? = null,
+    val lastPostedOn: String? = null,
+)
+
+data class BbsChannelList(
+    val items: List<BbsChannel>? = null,
+    val nextToken: String? = null,
+)
+
+data class GetBbsChannelsByParentData(
+    val getBbsChannelsByParent: BbsChannelList? = null,
+)
+
+data class BbsTopic(
+    val ownername: String? = null,
+    val topicId: String? = null,
+    val topic: String? = null,
+    val channelId: String? = null,
+    val postCount: Int? = null,
+    val lastPostedOn: String? = null,
+    val closedOn: String? = null,
+    val pinTop: Boolean? = null,
+    val ownerOnly: Boolean? = null,
+)
+
+data class ListChannelTopicsData(
+    val listChannelTopics: List<BbsTopic>? = null,
+)
+
+data class BbsPost(
+    val username: String? = null,
+    val displayName: String? = null,
+    val profileId: String? = null,
+    val postId: String? = null,
+    val topicId: String? = null,
+    val content: String? = null,
+    val replyPostId: String? = null,
+    val deleted: Boolean? = null,
+    val createdOn: String? = null,
+    val updatedOn: String? = null,
+)
+
+data class ListTopicPostsData(
+    val listTopicPosts: List<BbsPost>? = null,
+)
+
+data class PostBbsResult(
+    val channelId: String? = null,
+    val ownername: String? = null,
+    val topicId: String? = null,
+    val postId: String? = null,
+)
+
+data class PostBbsData(val postBbs: PostBbsResult? = null)

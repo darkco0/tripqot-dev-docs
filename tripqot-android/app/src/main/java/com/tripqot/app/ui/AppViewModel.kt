@@ -15,19 +15,60 @@ import com.amplifyframework.core.Amplify
 import com.tripqot.app.data.AiChatRepository
 import com.tripqot.app.data.ApiClient
 import com.tripqot.app.data.FirstQuestion
+import com.tripqot.app.data.model.AppNotification
+import com.tripqot.app.data.model.BbsChannel
+import com.tripqot.app.data.model.BbsPost
+import com.tripqot.app.data.model.BbsTopic
+import com.tripqot.app.data.model.RouteModel
+import com.tripqot.app.data.model.SpotModel
+import com.tripqot.app.data.model.TripPlan
 import com.tripqot.app.data.model.TripPlanOverview
+import com.tripqot.app.data.model.TripPlanPhoto
 import com.tripqot.app.data.model.UserProfile
 import com.tripqot.app.data.model.UserStatistics
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import java.io.File
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 data class ChatMessage(val fromUser: Boolean, val text: String)
 
+/** 掲示板トップの階層(親チャンネル + 子チャンネル) */
+data class BbsTopChannel(val channel: BbsChannel, val children: List<BbsChannel>)
+
+/** 新規旅程作成のリクエスト */
+data class NewTripPlanRequest(
+    val name: String,
+    val days: Int,
+    val startAt: String,
+    val expenses: Int?,
+    val expensesUnit: String,
+    val description: String,
+)
+
 class AppViewModel : ViewModel() {
 
     private val repo = AiChatRepository()
+
+    // ---- ナビゲーション ----
+    private var routeStack by mutableStateOf<List<AppRoute>>(listOf(AppRoute.Home))
+
+    val route: AppRoute get() = routeStack.last()
+    val canGoBack: Boolean get() = routeStack.size > 1
+
+    fun navigate(r: AppRoute) {
+        routeStack = routeStack + r
+    }
+
+    fun goBack() {
+        if (routeStack.size > 1) routeStack = routeStack.dropLast(1)
+    }
+
+    /** 下部タブの切り替え(履歴をリセットしてそのタブのルートへ) */
+    fun selectTab(r: AppRoute) {
+        routeStack = listOf(r)
+    }
 
     // ---- 認証 ----
     var username by mutableStateOf<String?>(null)
@@ -44,8 +85,14 @@ class AppViewModel : ViewModel() {
         private set
     var plansBusy by mutableStateOf(false)
         private set
+    var plansLoadingMore by mutableStateOf(false)
+        private set
+    var plansHasMore by mutableStateOf(true)
+        private set
     var plansError by mutableStateOf<String?>(null)
         private set
+    private var plansPage = 1
+    private var plansTotal = 0
 
     // ---- プロフィール(個人画面) ----
     var profile by mutableStateOf<UserProfile?>(null)
@@ -71,6 +118,105 @@ class AppViewModel : ViewModel() {
 
     private var conversationId: String? = null
 
+    // ---- 旅程詳細 ----
+    var detailPlan by mutableStateOf<TripPlan?>(null)
+        private set
+    var detailBusy by mutableStateOf(false)
+        private set
+    var detailError by mutableStateOf<String?>(null)
+        private set
+    var detailMessage by mutableStateOf<String?>(null)
+        private set
+    private var detailAccessCode: String? = null
+
+    // ---- 旅程作成 ----
+    var createBusy by mutableStateOf(false)
+        private set
+    var createError by mutableStateOf<String?>(null)
+        private set
+
+    // ---- 旅程編集 ----
+    var editPlan by mutableStateOf<TripPlan?>(null)
+        private set
+    var editBusy by mutableStateOf(false)
+        private set
+    var editError by mutableStateOf<String?>(null)
+        private set
+    var editMessage by mutableStateOf<String?>(null)
+        private set
+
+    // ---- 通知 ----
+    var notifications by mutableStateOf<List<AppNotification>>(emptyList())
+        private set
+    var notificationsBusy by mutableStateOf(false)
+        private set
+    var notificationsError by mutableStateOf<String?>(null)
+        private set
+    var hasUnreadNotifications by mutableStateOf(false)
+        private set
+
+    // ---- 掲示板(BBS) ----
+    var bbsTopChannels by mutableStateOf<List<BbsTopChannel>>(emptyList())
+        private set
+    var bbsBusy by mutableStateOf(false)
+        private set
+    var bbsError by mutableStateOf<String?>(null)
+        private set
+    var bbsTopics by mutableStateOf<List<BbsTopic>>(emptyList())
+        private set
+    var bbsTopicsBusy by mutableStateOf(false)
+        private set
+    var bbsTopicsError by mutableStateOf<String?>(null)
+        private set
+    var bbsPosts by mutableStateOf<List<BbsPost>>(emptyList())
+        private set
+    var bbsPostsBusy by mutableStateOf(false)
+        private set
+    var bbsPostsError by mutableStateOf<String?>(null)
+        private set
+    var bbsPostBusy by mutableStateOf(false)
+        private set
+    var bbsPostMessage by mutableStateOf<String?>(null)
+        private set
+
+    // ---- ユーザページ(他人・自分のプロフィール) ----
+    var userPageUser by mutableStateOf<UserProfile?>(null)
+        private set
+    var userPageStatistics by mutableStateOf<UserStatistics?>(null)
+        private set
+    var userPagePlans by mutableStateOf<List<TripPlanOverview>>(emptyList())
+        private set
+    var userPageAvatar by mutableStateOf<String?>(null)
+        private set
+    var userPageBusy by mutableStateOf(false)
+        private set
+    var userPageError by mutableStateOf<String?>(null)
+        private set
+
+    // ---- 旅程のコメント ----
+    var planComments by mutableStateOf<List<BbsPost>>(emptyList())
+        private set
+    var planCommentsBusy by mutableStateOf(false)
+        private set
+    var planCommentsError by mutableStateOf<String?>(null)
+        private set
+    var planCommentSending by mutableStateOf(false)
+        private set
+    var planCommentMessage by mutableStateOf<String?>(null)
+        private set
+
+    // ---- 検索 ----
+    var searchResults by mutableStateOf<List<TripPlanOverview>>(emptyList())
+        private set
+    var searchBusy by mutableStateOf(false)
+        private set
+    var searchError by mutableStateOf<String?>(null)
+        private set
+    var searchQuery by mutableStateOf("")
+        private set
+    var searchType by mutableStateOf("FREE_WORD")
+        private set
+
     init {
         refreshAuth()
         loadPlans()
@@ -94,7 +240,8 @@ class AppViewModel : ViewModel() {
     }
 
     fun signIn(user: String, password: String) {
-        if (user.isBlank() || password.isBlank()) {
+        val name = user.trim()
+        if (name.isBlank() || password.isBlank()) {
             authMessage = "ユーザー名とパスワードを入力してください"
             return
         }
@@ -102,9 +249,9 @@ class AppViewModel : ViewModel() {
         authMessage = null
         viewModelScope.launch {
             try {
-                val result = doSignIn(user, password)
+                val result = doSignIn(name, password)
                 if (result.isSignedIn) {
-                    username = user
+                    username = fetchCurrentUsername() ?: name
                     authMessage = "ログインしました"
                     needConfirm = false
                     loadPlans()
@@ -113,15 +260,43 @@ class AppViewModel : ViewModel() {
                     authMessage = "追加の確認が必要です"
                 }
             } catch (e: Exception) {
-                authMessage = e.message ?: "ログインに失敗しました"
+                authMessage = friendlyAuthError(e)
             } finally {
                 authBusy = false
             }
         }
     }
 
+    /** authMessage を消す(スナックバー表示後に呼ばれる) */
+    fun clearAuthMessage() {
+        authMessage = null
+    }
+
+    /** Cognito のエラーを利用者向けの日本語メッセージに変換する */
+    private fun friendlyAuthError(e: Exception): String {
+        val text = e.message ?: ""
+        return when {
+            text.contains("NotAuthorizedException", ignoreCase = true) ||
+                text.contains("Incorrect username or password", ignoreCase = true) ->
+                "ユーザー名またはパスワードが正しくありません"
+            // Cognito が「ユーザー不在」を隠すために返す汎用メッセージ
+            text.contains("not authorized", ignoreCase = true) ->
+                "ユーザー名またはパスワードが正しくありません"
+            text.contains("UserNotFoundException", ignoreCase = true) -> "ユーザーが見つかりません"
+            text.contains("InvalidPasswordException") -> "パスワードの形式が正しくありません"
+            text.contains("UsernameExistsException") -> "このユーザー名は既に登録されています"
+            text.contains("CodeMismatchException") -> "確認コードが正しくありません"
+            text.contains("LimitExceededException") -> "試行回数が上限に達しました。しばらくしてからお試しください"
+            text.contains("UserNotConfirmedException") -> "メールの確認が完了していません"
+            text.contains("PasswordResetRequiredException") -> "パスワードの再設定が必要です"
+            text.isNotBlank() -> text
+            else -> "処理に失敗しました"
+        }
+    }
+
     fun signUp(user: String, password: String, email: String) {
-        if (user.isBlank() || password.isBlank()) {
+        val name = user.trim()
+        if (name.isBlank() || password.isBlank()) {
             authMessage = "ユーザー名とパスワードを入力してください"
             return
         }
@@ -129,7 +304,7 @@ class AppViewModel : ViewModel() {
         authMessage = null
         viewModelScope.launch {
             try {
-                val result = doSignUp(user, password, email.ifBlank { user })
+                val result = doSignUp(name, password, email.trim().ifBlank { name })
                 if (result.isSignUpComplete) {
                     authMessage = "登録が完了しました。ログインしてください。"
                     needConfirm = false
@@ -138,7 +313,7 @@ class AppViewModel : ViewModel() {
                     authMessage = "確認コードを入力してください"
                 }
             } catch (e: Exception) {
-                authMessage = e.message ?: "登録に失敗しました"
+                authMessage = friendlyAuthError(e)
             } finally {
                 authBusy = false
             }
@@ -149,11 +324,11 @@ class AppViewModel : ViewModel() {
         authBusy = true
         viewModelScope.launch {
             try {
-                val result = doConfirm(user, code)
+                val result = doConfirm(user.trim(), code.trim())
                 needConfirm = !result.isSignUpComplete
                 authMessage = if (result.isSignUpComplete) "確認が完了しました。ログインしてください。" else "確認コードが正しくありません"
             } catch (e: Exception) {
-                authMessage = e.message ?: "確認に失敗しました"
+                authMessage = friendlyAuthError(e)
             } finally {
                 authBusy = false
             }
@@ -170,6 +345,7 @@ class AppViewModel : ViewModel() {
             } finally {
                 username = null
                 clearProfile()
+                hasUnreadNotifications = false
                 authBusy = false
                 authMessage = "ログアウトしました"
             }
@@ -185,6 +361,52 @@ class AppViewModel : ViewModel() {
         } catch (_: Exception) {
             null
         }
+
+    /** 先頭ページから読み込み直す */
+    fun loadPlans() {
+        plansBusy = true
+        plansError = null
+        plansPage = 1
+        viewModelScope.launch {
+            try {
+                val result = repo.listPublishedTripPlansPage(page = 1, orderBy = "firstPublishedOn")
+                val items = result?.tripPlanOverviews ?: emptyList()
+                plans = items
+                plansTotal = result?.count ?: items.size
+                plansHasMore = items.isNotEmpty() && plans.size < plansTotal
+            } catch (e: Exception) {
+                plansError = e.message ?: "読み込みに失敗しました"
+            } finally {
+                plansBusy = false
+            }
+        }
+    }
+
+    /** 下端到達時に次ページを追記読み込みする */
+    fun loadMorePlans() {
+        if (plansBusy || plansLoadingMore || !plansHasMore) return
+        plansLoadingMore = true
+        val next = plansPage + 1
+        viewModelScope.launch {
+            try {
+                val result = repo.listPublishedTripPlansPage(page = next, orderBy = "firstPublishedOn")
+                val items = result?.tripPlanOverviews ?: emptyList()
+                if (items.isEmpty()) {
+                    plansHasMore = false
+                } else {
+                    plans = plans + items
+                    plansPage = next
+                    result?.count?.let { plansTotal = it }
+                    plansHasMore = plans.size < plansTotal
+                }
+            } catch (e: Exception) {
+                plansError = e.message ?: "追加読み込みに失敗しました"
+                plansHasMore = false
+            } finally {
+                plansLoadingMore = false
+            }
+        }
+    }
 
     // ------------------------------------------------------------ プロフィール
 
@@ -216,24 +438,11 @@ class AppViewModel : ViewModel() {
                 } else {
                     null
                 }
+                refreshNotificationBadge()
             } catch (e: Exception) {
                 profileError = e.message ?: "プロフィールの読み込みに失敗しました"
             } finally {
                 profileBusy = false
-            }
-        }
-    }
-
-    fun loadPlans() {
-        plansBusy = true
-        plansError = null
-        viewModelScope.launch {
-            try {
-                plans = repo.listPublishedTripPlans(page = 1, orderBy = "firstPublishedOn")
-            } catch (e: Exception) {
-                plansError = e.message ?: "読み込みに失敗しました"
-            } finally {
-                plansBusy = false
             }
         }
     }
@@ -287,6 +496,1012 @@ class AppViewModel : ViewModel() {
                 chatBusy = false
             }
         }
+    }
+
+    // ------------------------------------------------------------ 旅程詳細
+
+    fun openPlanDetail(owner: String, planId: String, accessCode: String? = null) {
+        detailPlan = null
+        detailError = null
+        detailMessage = null
+        detailAccessCode = accessCode
+        detailBusy = true
+        viewModelScope.launch {
+            try {
+                detailPlan = if (owner == username) {
+                    repo.getTripPlan(owner, planId)
+                } else {
+                    repo.getPublishedTripPlan(owner, planId, accessCode)
+                }
+            } catch (e: Exception) {
+                detailError = e.message ?: "旅程の読み込みに失敗しました"
+            } finally {
+                detailBusy = false
+            }
+        }
+    }
+
+    fun isMyPlan(plan: TripPlan?): Boolean =
+        plan?.username != null && plan.username == username
+
+    fun isLiked(plan: TripPlan?): Boolean =
+        plan?.likedUsernames?.contains(username) == true
+
+    /** いいねの追加/解除(ログイン必須)。成功時は詳細を更新する */
+    fun toggleLike() {
+        val plan = detailPlan ?: return
+        val user = username
+        if (user == null) {
+            detailMessage = "いいねするにはログインしてください"
+            return
+        }
+        val owner = plan.username ?: return
+        val planId = plan.tripPlanID ?: return
+        viewModelScope.launch {
+            try {
+                val liked = isLiked(plan)
+                if (liked) {
+                    repo.removeLikeToTripPlan(owner, planId)
+                    val list = plan.likedUsernames?.filter { it != user } ?: emptyList()
+                    detailPlan = plan.copy(
+                        likedUsernames = list,
+                        likedCount = ((plan.likedCount ?: 1) - 1).coerceAtLeast(0),
+                    )
+                } else {
+                    repo.addLikeToTripPlan(owner, planId)
+                    val list = (plan.likedUsernames ?: emptyList()) + user
+                    detailPlan = plan.copy(
+                        likedUsernames = list,
+                        likedCount = (plan.likedCount ?: 0) + 1,
+                    )
+                }
+                detailMessage = null
+            } catch (e: Exception) {
+                detailMessage = e.message ?: "いいねの更新に失敗しました"
+            }
+        }
+    }
+
+    /** 旅程のコメント(掲示板システムを tripPlanID で流用)を読み込む */
+    fun loadPlanComments(owner: String, planId: String) {
+        planCommentsBusy = true
+        planCommentsError = null
+        viewModelScope.launch {
+            try {
+                planComments = repo.listTopicPosts(
+                    ownername = owner,
+                    tripPlanID = planId,
+                    member = username != null,
+                )
+            } catch (e: Exception) {
+                planCommentsError = e.message ?: "コメントの読み込みに失敗しました"
+            } finally {
+                planCommentsBusy = false
+            }
+        }
+    }
+
+    /** 旅程へコメントを投稿する(ログイン必須) */
+    fun postPlanComment(owner: String, planId: String, content: String) {
+        if (username == null) {
+            planCommentMessage = "コメントするにはログインしてください"
+            return
+        }
+        if (content.isBlank()) {
+            planCommentMessage = "コメントを入力してください"
+            return
+        }
+        planCommentSending = true
+        planCommentMessage = null
+        viewModelScope.launch {
+            try {
+                repo.postBbs(
+                    content = content,
+                    askAI = false,
+                    anonymous = false,
+                    ownername = owner,
+                    tripPlanID = planId,
+                )
+                planCommentMessage = "コメントを投稿しました"
+                loadPlanComments(owner, planId)
+            } catch (e: Exception) {
+                planCommentMessage = e.message ?: "コメントの投稿に失敗しました"
+            } finally {
+                planCommentSending = false
+            }
+        }
+    }
+
+    /**
+     * 公開旅程を引用して自分の旅程を作成する(Web版 execute-quote-button.tsx と同じ)。
+     * 開始/終了地点で範囲を切り出し、写真/サムネイルの紐づけを外して新規の非公開旅程を作成する。
+     */
+    fun quotePlan(origin: TripPlan, startSpotId: String, endSpotId: String) {
+        val user = username
+        if (user == null) {
+            detailMessage = "引用するにはログインしてください"
+            return
+        }
+        if (startSpotId.isBlank() || endSpotId.isBlank()) {
+            detailMessage = "開始地点と終了地点を選択してください"
+            return
+        }
+        val originOwner = origin.username
+        val originPlanId = origin.tripPlanID
+        if (originOwner.isNullOrBlank() || originPlanId.isNullOrBlank()) {
+            detailMessage = "引用元の旅程情報が不正です"
+            return
+        }
+        detailBusy = true
+        detailMessage = null
+        viewModelScope.launch {
+            try {
+                val routes = origin.routes ?: emptyList()
+                val flat = mutableListOf<Pair<Int, Int>>()
+                routes.forEachIndexed { ri, r ->
+                    r.spots?.forEachIndexed { si, _ -> flat.add(ri to si) }
+                }
+                val startIdx = flat.indexOfFirst {
+                    routes[it.first].spots?.getOrNull(it.second)?.spotId == startSpotId
+                }
+                val endIdx = flat.indexOfFirst {
+                    routes[it.first].spots?.getOrNull(it.second)?.spotId == endSpotId
+                }
+                if (startIdx < 0 || endIdx < 0 || startIdx > endIdx) {
+                    throw IllegalStateException("引用範囲の指定が正しくありません")
+                }
+                val grouped = linkedMapOf<Int, MutableList<SpotModel>>()
+                flat.subList(startIdx, endIdx + 1).forEach { (ri, si) ->
+                    val spot = routes[ri].spots?.getOrNull(si) ?: return@forEach
+                    grouped.getOrPut(ri) { mutableListOf() }
+                        .add(spot.copy(thumbnailID = "", photoIDs = emptyList()))
+                }
+                val newRoutes = grouped.values.map { spots ->
+                    mapOf(
+                        "routeID" to repo.newId(),
+                        "spots" to spots.map { spotToMap(it) },
+                    )
+                }
+                val me = profile ?: repo.getUser(user).also { profile = it }
+                val newPlanId = repo.newId()
+                val input = mapOf(
+                    "username" to user,
+                    "tripPlanID" to newPlanId,
+                    "tripPlanName" to origin.tripPlanName,
+                    "tripPlanTags" to (origin.tripPlanTags ?: emptyList<String>()),
+                    "accessLevel" to "private",
+                    "identityID" to me?.identityID,
+                    "publicSettings" to mapOf(
+                        "endSpotID" to "",
+                        "startSpotName" to "",
+                        "endSpotName" to "",
+                        "isHideTime" to false,
+                        "startSpotID" to "",
+                    ),
+                    "quoteOriginTripPlanKey" to mapOf(
+                        "username" to originOwner,
+                        "tripPlanID" to originPlanId,
+                    ),
+                    "quoteDestinationTripPlanKeys" to emptyList<String>(),
+                    "likedUsernames" to emptyList<String>(),
+                    "startAt" to java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.JAPAN)
+                        .format(java.util.Date()),
+                    "displayName" to me?.displayName,
+                    "hasProfileImage" to (me?.hasProfileImage ?: false),
+                    "routes" to newRoutes,
+                )
+                val created = repo.createTripPlan(input)
+                    ?: throw IllegalStateException("引用した旅程の作成に失敗しました")
+                // 引用元に引用先キーを登録(失敗しても致命的ではない)
+                try {
+                    repo.addTripPlanKeyToQuoteOrigin(
+                        originUsername = originOwner,
+                        originTripPlanID = originPlanId,
+                        destinationUsername = user,
+                        destinationTripPlanID = newPlanId,
+                    )
+                } catch (_: Exception) {
+                    // 無視
+                }
+                navigate(AppRoute.TripDetail(user, created.tripPlanID ?: newPlanId))
+                loadProfile()
+                loadPlans()
+            } catch (e: Exception) {
+                detailMessage = e.message ?: "引用に失敗しました"
+            } finally {
+                detailBusy = false
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ ユーザページ
+
+    /** 他人(または自分)のプロフィール・統計・公開旅程を読み込む */
+    fun openUserPage(username: String) {
+        if (username.isBlank()) return
+        userPageBusy = true
+        userPageError = null
+        userPageUser = null
+        userPageStatistics = null
+        userPagePlans = emptyList()
+        userPageAvatar = null
+        viewModelScope.launch {
+            try {
+                val u = repo.getUser(username)
+                    ?: throw IllegalStateException("ユーザーが見つかりません")
+                userPageUser = u
+                userPageStatistics = repo.getUserStatistics(username)
+                userPagePlans = repo.listUserTripPlans(username)
+                userPageAvatar = if (u.hasProfileImage == true) {
+                    try {
+                        repo.getImageUrl("profile", u.identityID)
+                    } catch (_: Exception) {
+                        null
+                    }
+                } else {
+                    null
+                }
+            } catch (e: Exception) {
+                userPageError = e.message ?: "ユーザー情報の読み込みに失敗しました"
+            } finally {
+                userPageBusy = false
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ 検索
+
+    /** 公開旅程をキーワード/タグ/都道府県で検索する(Web版 /search) */
+    fun searchPlans(query: String, type: String) {
+        val q = query.trim()
+        searchQuery = q
+        searchType = type
+        if (q.isBlank()) {
+            searchResults = emptyList()
+            searchError = null
+            searchBusy = false
+            return
+        }
+        searchBusy = true
+        searchError = null
+        viewModelScope.launch {
+            try {
+                searchResults = repo.searchPublishedTripPlans(type, q)
+                    .sortedByDescending { it.updatedOn ?: "" }
+            } catch (e: Exception) {
+                searchError = e.message ?: "検索に失敗しました"
+            } finally {
+                searchBusy = false
+            }
+        }
+    }
+
+    /** 検索結果をクリアして通常のタイムライン表示に戻す */
+    fun clearSearch() {
+        searchQuery = ""
+        searchResults = emptyList()
+        searchError = null
+        searchBusy = false
+    }
+
+    // ------------------------------------------------------------ 旅程作成
+
+    /** 新規旅程を作成し、作成した旅程の詳細画面へ遷移する */
+    fun createTripPlan(req: NewTripPlanRequest) {
+        val user = username
+        if (user == null) {
+            createError = "旅程を作成するにはログインしてください"
+            return
+        }
+        if (req.name.isBlank()) {
+            createError = "旅程の名前を入力してください"
+            return
+        }
+        if (req.days < 0 || req.days > MAX_DAY_NUM) {
+            createError = "日程は0(日帰り)〜${MAX_DAY_NUM}泊で指定してください"
+            return
+        }
+        createBusy = true
+        createError = null
+        viewModelScope.launch {
+            try {
+                val me = profile ?: repo.getUser(user).also { profile = it }
+                val planId = repo.newId()
+                val days = req.days
+                val routes = buildRoutes(days)
+                val input = mapOf(
+                    "username" to user,
+                    "tripPlanID" to planId,
+                    "tripPlanName" to req.name.trim(),
+                    "tripPlanTags" to listOf(daysTag(days)),
+                    "accessLevel" to "private",
+                    "publicSettings" to mapOf(
+                        "endSpotID" to "",
+                        "startSpotName" to "",
+                        "endSpotName" to "",
+                        "isHideTime" to false,
+                        "startSpotID" to "",
+                    ),
+                    "identityID" to me?.identityID,
+                    "quoteOriginTripPlanKey" to emptyMap<String, Any?>(),
+                    "quoteDestinationTripPlanKeys" to emptyList<String>(),
+                    "likedUsernames" to emptyList<String>(),
+                    "startAt" to req.startAt,
+                    "displayName" to me?.displayName,
+                    "hasProfileImage" to (me?.hasProfileImage ?: false),
+                    "routes" to routes,
+                    "description" to req.description,
+                    "tripVideos" to "",
+                    "tripExpenses" to (req.expenses ?: 0),
+                    "tripExpensesUnit" to req.expensesUnit,
+                    "editingUser" to (me?.displayName?.takeIf { it.isNotBlank() } ?: user),
+                )
+                val created = repo.createTripPlan(input)
+                    ?: throw IllegalStateException("旅程の作成に失敗しました")
+                navigate(AppRoute.TripDetail(user, created.tripPlanID ?: planId))
+                loadProfile()
+                loadPlans()
+            } catch (e: Exception) {
+                createError = e.message ?: "旅程の作成に失敗しました"
+            } finally {
+                createBusy = false
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ 旅程編集
+
+    /** 自分の旅程を編集用に読み込み、編集ロックを取得する */
+    fun openPlanEdit(owner: String, planId: String) {
+        editPlan = null
+        editError = null
+        editMessage = null
+        editBusy = true
+        viewModelScope.launch {
+            try {
+                val plan = repo.getTripPlan(owner, planId)
+                    ?: throw IllegalStateException("旅程の読み込みに失敗しました")
+                editPlan = plan
+                acquireEditLock(plan, quiet = true)
+            } catch (e: Exception) {
+                editError = e.message ?: "旅程の読み込みに失敗しました"
+            } finally {
+                editBusy = false
+            }
+        }
+    }
+
+    /** 編集モード終了(ロック解放) */
+    fun finishEdit() {
+        val plan = editPlan
+        if (plan != null) {
+            viewModelScope.launch {
+                try {
+                    repo.updateUserTripPlan(
+                        username = plan.username ?: return@launch,
+                        tripPlanID = plan.tripPlanID ?: return@launch,
+                        accessCode = plan.accessCode,
+                        type = UPTYPE_END,
+                    )
+                } catch (_: Exception) {
+                    // 無視
+                }
+            }
+        }
+        editPlan = null
+        editError = null
+        editMessage = null
+    }
+
+    private fun acquireEditLock(plan: TripPlan, quiet: Boolean) {
+        val owner = plan.username ?: return
+        val planId = plan.tripPlanID ?: return
+        if (owner != username) return
+        viewModelScope.launch {
+            try {
+                val updated = repo.updateUserTripPlan(
+                    username = owner,
+                    tripPlanID = planId,
+                    accessCode = plan.accessCode,
+                    type = UPTYPE_START,
+                )
+                if (updated != null) editPlan = updated
+            } catch (e: Exception) {
+                if (!quiet) editError = e.message ?: "編集の開始に失敗しました"
+            }
+        }
+    }
+
+    /**
+     * 旅程の属性(名前・タグ・説明・費用・通貨単位など)の更新。
+     * Web版 edit-plan-attributes.tsx と同じく標準の updateTripPlan を使う。
+     */
+    fun updatePlanAttributes(attributes: Map<String, Any?>) {
+        val plan = editPlan ?: return
+        val owner = plan.username ?: return
+        val planId = plan.tripPlanID ?: return
+        editBusy = true
+        editError = null
+        editMessage = null
+        viewModelScope.launch {
+            try {
+                val input = mapOf("username" to owner, "tripPlanID" to planId) + attributes
+                val updated = repo.updateTripPlan(input)
+                if (updated != null) editPlan = updated
+                editMessage = "保存しました"
+            } catch (e: Exception) {
+                editError = e.message ?: "更新に失敗しました"
+            } finally {
+                editBusy = false
+            }
+        }
+    }
+
+    /** 出発日の更新(Web版 trip-plan-date.tsx と同じ attrUpd) */
+    fun updatePlanStartAt(startAt: String) {
+        val plan = editPlan ?: return
+        applyEdit(plan, type = UPTYPE_ATTR_UPD, attributes = mapOf("startAt" to startAt))
+    }
+
+    fun addRoute(routeIndex: Int) {
+        val plan = editPlan ?: return
+        if ((plan.routes?.size ?: 0) > MAX_DAY_NUM) {
+            editMessage = "日程は最大${MAX_DAY_NUM + 1}日まで追加できます"
+            return
+        }
+        applyEdit(plan, type = UPTYPE_ROUTE_ADD, route = mapOf("routeIndex" to routeIndex, "routeID" to repo.newId()))
+    }
+
+    fun deleteRoute(routeIndex: Int) {
+        val plan = editPlan ?: return
+        val route = plan.routes?.getOrNull(routeIndex) ?: return
+        applyEdit(plan, type = UPTYPE_ROUTE_DEL, route = mapOf("routeIndex" to routeIndex, "routeID" to route.routeID))
+    }
+
+    fun addSpot(routeIndex: Int, spotIndex: Int) {
+        val plan = editPlan ?: return
+        val route = plan.routes?.getOrNull(routeIndex) ?: return
+        if ((route.spots?.size ?: 0) >= MAX_SPOT_NUM) {
+            editMessage = "1日の地点は最大${MAX_SPOT_NUM}件までです"
+            return
+        }
+        applyEdit(
+            plan,
+            type = UPTYPE_SPOT_ADD,
+            route = mapOf("routeIndex" to routeIndex, "routeID" to route.routeID),
+            spot = mapOf("spotIndex" to spotIndex, "spotId" to repo.newId()),
+        )
+    }
+
+    fun saveSpot(routeIndex: Int, spotIndex: Int, values: Map<String, Any?>) {
+        val plan = editPlan ?: return
+        val route = plan.routes?.getOrNull(routeIndex) ?: return
+        applyEdit(
+            plan,
+            type = UPTYPE_SPOT_UPD,
+            route = mapOf("routeIndex" to routeIndex, "routeID" to route.routeID),
+            spot = mapOf("spotIndex" to spotIndex) + values,
+        )
+    }
+
+    fun deleteSpot(routeIndex: Int, spotIndex: Int) {
+        val plan = editPlan ?: return
+        val route = plan.routes?.getOrNull(routeIndex) ?: return
+        val spot = route.spots?.getOrNull(spotIndex) ?: return
+        applyEdit(
+            plan,
+            type = UPTYPE_SPOT_DEL,
+            route = mapOf("routeIndex" to routeIndex, "routeID" to route.routeID),
+            spot = mapOf("spotIndex" to spotIndex, "spotId" to spot.spotId),
+        )
+    }
+
+    private fun applyEdit(
+        plan: TripPlan,
+        type: Int,
+        attributes: Map<String, Any?>? = null,
+        route: Map<String, Any?>? = null,
+        spot: Map<String, Any?>? = null,
+    ) {
+        val owner = plan.username ?: return
+        val planId = plan.tripPlanID ?: return
+        editBusy = true
+        editError = null
+        editMessage = null
+        viewModelScope.launch {
+            try {
+                val updated = repo.updateUserTripPlan(
+                    username = owner,
+                    tripPlanID = planId,
+                    accessCode = plan.accessCode,
+                    type = type,
+                    attributes = attributes,
+                    route = route,
+                    spot = spot,
+                )
+                if (updated != null) editPlan = updated
+            } catch (e: Exception) {
+                editError = e.message ?: "更新に失敗しました"
+            } finally {
+                editBusy = false
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ 写真
+
+    /**
+     * 旅程の写真をアップロードする。Web版 post-trip-plan-photo.tsx と同じく
+     * S3(protected)へ `${tripPlanID}/${photoID}` で保存し、tripPlanPhotoList を
+     * 最終変更日時の昇順で更新する(attrUpd)。
+     */
+    fun uploadTripPlanPhotos(files: List<File>) {
+        if (files.isEmpty()) return
+        val plan = editPlan ?: return
+        val owner = plan.username ?: return
+        val planId = plan.tripPlanID ?: return
+        editBusy = true
+        editError = null
+        editMessage = null
+        viewModelScope.launch {
+            try {
+                val added = mutableListOf<TripPlanPhoto>()
+                files.forEach { file ->
+                    val photoId = repo.newId()
+                    repo.uploadImage("$planId/$photoId", file)
+                    added.add(
+                        TripPlanPhoto(
+                            photoID = photoId,
+                            note = "",
+                            lastModifiedOn = (file.lastModified() / 1000).toInt(),
+                        ),
+                    )
+                }
+                val existing = plan.tripPlanPhotoList ?: emptyList()
+                val merged = (added + existing).sortedBy { it.lastModifiedOn ?: 0 }
+                val updated = repo.updateUserTripPlan(
+                    username = owner,
+                    tripPlanID = planId,
+                    accessCode = plan.accessCode,
+                    type = UPTYPE_ATTR_UPD,
+                    attributes = mapOf("tripPlanPhotoList" to merged.map { photoToMap(it) }),
+                )
+                if (updated != null) editPlan = updated
+                editMessage = "写真を追加しました"
+            } catch (e: Exception) {
+                editError = e.message ?: "写真の追加に失敗しました"
+            } finally {
+                editBusy = false
+            }
+        }
+    }
+
+    /** 旅程のサムネイルに設定(Web版 trip-plan-photo-edit-button.tsx と同じ標準 updateTripPlan) */
+    fun setTripPlanThumbnail(photoID: String) {
+        val plan = editPlan ?: return
+        val owner = plan.username ?: return
+        val planId = plan.tripPlanID ?: return
+        editBusy = true
+        editError = null
+        editMessage = null
+        viewModelScope.launch {
+            try {
+                val updated = repo.updateTripPlan(
+                    mapOf(
+                        "username" to owner,
+                        "tripPlanID" to planId,
+                        "tripPlanThumbnailID" to photoID,
+                    ),
+                )
+                if (updated != null) editPlan = updated
+                editMessage = "サムネイルを設定しました"
+            } catch (e: Exception) {
+                editError = e.message ?: "サムネイルの設定に失敗しました"
+            } finally {
+                editBusy = false
+            }
+        }
+    }
+
+    /**
+     * 旅程の写真を削除する。Web版 delete-trip-plan-photo.tsx と同じく
+     * S3 から削除し、地点との紐づけ解除・サムネイル再設定・ルート更新をまとめて行う。
+     */
+    fun deleteTripPlanPhotos(photoIDs: List<String>) {
+        if (photoIDs.isEmpty()) return
+        val plan = editPlan ?: return
+        val owner = plan.username ?: return
+        val planId = plan.tripPlanID ?: return
+        editBusy = true
+        editError = null
+        editMessage = null
+        viewModelScope.launch {
+            try {
+                val selected = photoIDs.toSet()
+                val deletedThumbnail = plan.tripPlanThumbnailID?.let { it in selected } == true
+
+                val newRoutes: List<RouteModel>? = plan.routes?.map { r ->
+                    val spots = r.spots?.map { s ->
+                        val remaining = s.photoIDs?.filter { it !in selected }
+                        val thumb = if (s.thumbnailID?.let { it in selected } == true) {
+                            remaining?.firstOrNull() ?: ""
+                        } else {
+                            s.thumbnailID
+                        }
+                        s.copy(photoIDs = remaining, thumbnailID = thumb)
+                    }
+                    r.copy(spots = spots)
+                }
+
+                val remainingList = plan.tripPlanPhotoList?.filter { it.photoID !in selected } ?: emptyList()
+                val thumbnailId = when {
+                    !deletedThumbnail -> plan.tripPlanThumbnailID ?: ""
+                    else -> remainingList.firstOrNull()?.photoID ?: ""
+                }
+
+                photoIDs.forEach { id ->
+                    try {
+                        repo.removeImage("$planId/$id")
+                    } catch (_: Exception) {
+                        // 既に存在しない写真は無視
+                    }
+                }
+
+                val input = mutableMapOf<String, Any?>(
+                    "username" to owner,
+                    "tripPlanID" to planId,
+                    "tripPlanPhotoList" to remainingList.map { photoToMap(it) },
+                    "tripPlanThumbnailID" to thumbnailId,
+                )
+                newRoutes?.let { input["routes"] = it.map { routeToMap(it) } }
+
+                val updated = repo.updateTripPlan(input)
+                if (updated != null) editPlan = updated
+                editMessage = "写真を削除しました"
+            } catch (e: Exception) {
+                editError = e.message ?: "写真の削除に失敗しました"
+            } finally {
+                editBusy = false
+            }
+        }
+    }
+
+    private fun photoToMap(p: TripPlanPhoto): Map<String, Any?> = mapOf(
+        "photoID" to p.photoID,
+        "note" to p.note,
+        "lastModifiedOn" to p.lastModifiedOn,
+    )
+
+    private fun routeToMap(r: RouteModel): Map<String, Any?> = mapOf(
+        "routeID" to r.routeID,
+        "spots" to r.spots?.map { spotToMap(it) },
+    )
+
+    private fun spotToMap(s: SpotModel): Map<String, Any?> = mapOf(
+        "spotId" to s.spotId,
+        "name" to s.name,
+        "departureTime" to s.departureTime,
+        "note" to s.note,
+        "spotType" to s.spotType,
+        "arrivalTime" to s.arrivalTime,
+        "transportation" to s.transportation,
+        "transportationNote" to s.transportationNote,
+        "thumbnailID" to s.thumbnailID,
+        "photoIDs" to s.photoIDs,
+        "address" to s.address,
+        "nearestStation" to s.nearestStation,
+        "businessHourOpen" to s.businessHourOpen,
+        "businessHourClose" to s.businessHourClose,
+        "budget" to s.budget,
+        "budgetUnit" to s.budgetUnit,
+    )
+
+    // ------------------------------------------------------------ 公開設定
+
+    /** 公開設定を保存する(private/limited/public)。公開後は詳細を再読込する */
+    fun publishPlan(
+        accessLevel: String,
+        startSpotID: String,
+        startSpotName: String,
+        endSpotID: String,
+        endSpotName: String,
+        isHideTime: Boolean,
+    ) {
+        val plan = editPlan ?: detailPlan ?: return
+        val owner = plan.username ?: return
+        val planId = plan.tripPlanID ?: return
+        if (accessLevel != "private" && (startSpotID.isBlank() || endSpotID.isBlank())) {
+            editError = "公開するには開始地点と終了地点を指定してください"
+            return
+        }
+        editBusy = true
+        editError = null
+        editMessage = null
+        viewModelScope.launch {
+            try {
+                val me = profile
+                val input = mapOf(
+                    "username" to owner,
+                    "tripPlanID" to planId,
+                    "publicSettings" to mapOf(
+                        "isHideTime" to isHideTime,
+                        "startSpotID" to startSpotID,
+                        "startSpotName" to startSpotName,
+                        "endSpotID" to endSpotID,
+                        "endSpotName" to endSpotName,
+                    ),
+                    "searchString" to if (accessLevel == "public") {
+                        createSearchString(plan, me?.displayName, startSpotID, endSpotID)
+                    } else "",
+                    "accessCode" to when {
+                        accessLevel == "limited" && plan.accessCode.isNullOrBlank() -> repo.newId() + repo.newId()
+                        else -> plan.accessCode ?: ""
+                    },
+                    "accessLevel" to accessLevel,
+                )
+                val updated = repo.updateTripPlan(input)
+                    ?: throw IllegalStateException("公開設定の保存に失敗しました")
+                if (accessLevel == "public" && plan.firstPublishedOn.isNullOrBlank()) {
+                    try {
+                        repo.addFirstPublishedOn(owner, planId)
+                    } catch (_: Exception) {
+                        // 初回公開日の設定失敗は致命的ではない
+                    }
+                }
+                if (editPlan != null) editPlan = updated
+                detailPlan = updated
+                editMessage = "公開設定を保存しました"
+                loadProfile()
+            } catch (e: Exception) {
+                editError = e.message ?: "公開設定の保存に失敗しました"
+            } finally {
+                editBusy = false
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ 通知
+
+    /** 未読通知の有無を最新1件から判定する(Web版 header.tsx と同じ) */
+    fun refreshNotificationBadge() {
+        if (username == null) {
+            hasUnreadNotifications = false
+            return
+        }
+        if (profile?.isDisplayUnreadMark == false) {
+            hasUnreadNotifications = false
+            return
+        }
+        viewModelScope.launch {
+            try {
+                val latest = repo.listNotificationsFromApp(limit = 1).firstOrNull()?.notifiedOn
+                hasUnreadNotifications = if (latest == null) {
+                    false
+                } else {
+                    profile?.checkedLastNoticeOn?.let { it < latest } ?: true
+                }
+            } catch (_: Exception) {
+                // 未読判定の失敗は無視
+            }
+        }
+    }
+
+    fun loadNotifications() {
+        val user = username ?: return
+        notificationsBusy = true
+        notificationsError = null
+        viewModelScope.launch {
+            try {
+                notifications = repo.listNotificationsFromApp(limit = NOTIFICATIONS_LIMIT, username = user)
+            } catch (e: Exception) {
+                notificationsError = e.message ?: "通知の読み込みに失敗しました"
+            } finally {
+                notificationsBusy = false
+            }
+        }
+    }
+
+    /** 通知一覧を既読にする */
+    fun markNotificationsRead() {
+        val user = username ?: return
+        val latest = notifications.firstOrNull()?.notifiedOn
+        if (latest == null) {
+            hasUnreadNotifications = false
+            return
+        }
+        viewModelScope.launch {
+            try {
+                repo.markNotificationsRead(
+                    username = user,
+                    readNotifications = profile?.readNotifications ?: emptyList(),
+                    checkedLastNoticeOn = latest,
+                )
+                profile = profile?.copy(checkedLastNoticeOn = latest)
+                hasUnreadNotifications = false
+            } catch (_: Exception) {
+                // 既読保存の失敗は無視
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ 掲示板(BBS)
+
+    fun loadBbsHome() {
+        bbsBusy = true
+        bbsError = null
+        viewModelScope.launch {
+            try {
+                val tops = repo.getBbsChannelsByParent("top")
+                bbsTopChannels = tops.map { top ->
+                    val children = top.channelId?.let { repo.getBbsChannelsByParent(it) } ?: emptyList()
+                    BbsTopChannel(top, children)
+                }
+            } catch (e: Exception) {
+                bbsError = e.message ?: "掲示板の読み込みに失敗しました"
+            } finally {
+                bbsBusy = false
+            }
+        }
+    }
+
+    fun loadChannelTopics(channelId: String) {
+        bbsTopicsBusy = true
+        bbsTopicsError = null
+        viewModelScope.launch {
+            try {
+                bbsTopics = repo.listChannelTopics(channelId = channelId, member = username != null)
+            } catch (e: Exception) {
+                bbsTopicsError = e.message ?: "トピックの読み込みに失敗しました"
+            } finally {
+                bbsTopicsBusy = false
+            }
+        }
+    }
+
+    fun loadTopicPosts(ownername: String, topicId: String) {
+        bbsPostsBusy = true
+        bbsPostsError = null
+        viewModelScope.launch {
+            try {
+                bbsPosts = repo.listTopicPosts(ownername, topicId, member = username != null)
+            } catch (e: Exception) {
+                bbsPostsError = e.message ?: "投稿の読み込みに失敗しました"
+            } finally {
+                bbsPostsBusy = false
+            }
+        }
+    }
+
+    /** 新規トピックを作成(ログイン必須) */
+    fun createBbsTopic(channelId: String, title: String, content: String, askAI: Boolean) {
+        if (username == null) {
+            bbsPostMessage = "投稿するにはログインしてください"
+            return
+        }
+        if (title.isBlank() || content.isBlank()) {
+            bbsPostMessage = "タイトルと本文を入力してください"
+            return
+        }
+        bbsPostBusy = true
+        bbsPostMessage = null
+        viewModelScope.launch {
+            try {
+                repo.postBbs(
+                    channelId = channelId,
+                    topic = title.trim(),
+                    content = content,
+                    askAI = askAI,
+                    anonymous = false,
+                )
+                bbsPostMessage = "トピックを作成しました"
+                loadChannelTopics(channelId)
+            } catch (e: Exception) {
+                bbsPostMessage = e.message ?: "トピックの作成に失敗しました"
+            } finally {
+                bbsPostBusy = false
+            }
+        }
+    }
+
+    /** トピックへ返信(ログイン必須) */
+    fun replyBbsTopic(ownername: String, topicId: String, channelId: String?, content: String) {
+        if (username == null) {
+            bbsPostMessage = "投稿するにはログインしてください"
+            return
+        }
+        if (content.isBlank()) {
+            bbsPostMessage = "本文を入力してください"
+            return
+        }
+        bbsPostBusy = true
+        bbsPostMessage = null
+        viewModelScope.launch {
+            try {
+                repo.postBbs(
+                    channelId = channelId,
+                    topicId = topicId,
+                    content = content,
+                    askAI = false,
+                    anonymous = false,
+                )
+                bbsPostMessage = null
+                loadTopicPosts(ownername, topicId)
+            } catch (e: Exception) {
+                bbsPostMessage = e.message ?: "返信に失敗しました"
+            } finally {
+                bbsPostBusy = false
+            }
+        }
+    }
+
+    // --------------------------------------------------------- 内部ユーティリティ
+
+    private fun daysTag(days: Int): String =
+        if (days > 0) "${days}泊${days + 1}日" else "日帰り"
+
+    /** Web版 create-button.tsx の makeRoutes/createEmptyRoute と同じテンプレート */
+    private fun buildRoutes(days: Int): List<Map<String, Any?>> {
+        val routes = mutableListOf(emptyRoute(dayFirst = true, dayFinal = days == 0))
+        for (i in 0 until days) {
+            routes.add(emptyRoute(dayFirst = false, dayFinal = days - 1 == i))
+        }
+        return routes
+    }
+
+    private fun emptyRoute(dayFirst: Boolean, dayFinal: Boolean): Map<String, Any?> =
+        mapOf(
+            "routeID" to repo.newId(),
+            "spots" to listOf(
+                mapOf(
+                    "departureTime" to "09:00",
+                    "note" to "",
+                    "spotId" to repo.newId(),
+                    "arrivalTime" to "",
+                    "name" to if (dayFirst) "自宅" else "ホテル",
+                    "spotType" to if (dayFirst) "home" else "hotel",
+                    "transportation" to "walk",
+                ),
+                mapOf(
+                    "departureTime" to "17:30",
+                    "note" to "",
+                    "spotId" to repo.newId(),
+                    "arrivalTime" to "09:30",
+                    "name" to "観光スポット",
+                    "spotType" to "",
+                    "transportation" to "",
+                ),
+                mapOf(
+                    "departureTime" to "",
+                    "note" to "",
+                    "spotId" to repo.newId(),
+                    "arrivalTime" to "19:00",
+                    "name" to if (dayFinal) "自宅" else "ホテル",
+                    "spotType" to if (dayFinal) "home" else "hotel",
+                    "transportation" to "",
+                ),
+            ),
+        )
+
+    /** Web版 useCreateSearchString と同じ検索文字列を生成 */
+    private fun createSearchString(
+        plan: TripPlan,
+        displayName: String?,
+        startSpotID: String,
+        endSpotID: String,
+    ): String {
+        val sb = StringBuilder()
+        sb.append(plan.username ?: "")
+        if (!displayName.isNullOrBlank()) sb.append(",").append(displayName)
+        plan.tripPlanTags?.forEach { sb.append(",#").append(it) }
+        var isPublic = false
+        plan.routes?.forEach { route ->
+            route.spots?.forEach { spot ->
+                if (spot.spotId == startSpotID) isPublic = true
+                if (isPublic) sb.append(",").append(spot.name ?: "")
+                if (spot.spotId == endSpotID) isPublic = false
+            }
+        }
+        return sb.toString()
     }
 
     // ------------------------------------------------------- suspend wrappers
@@ -347,4 +1562,21 @@ class AppViewModel : ViewModel() {
                 cont.resume(result)
             }
         }
+
+    companion object {
+        const val MAX_DAY_NUM = 14
+        const val MAX_SPOT_NUM = 10
+        const val MAX_SPOT_PHOTO_NUM = 10
+        const val NOTIFICATIONS_LIMIT = 20
+
+        // Web版 TRIPPLAN_UPTYPE と同じ値
+        const val UPTYPE_START = 1
+        const val UPTYPE_ROUTE_ADD = 3
+        const val UPTYPE_ROUTE_DEL = 4
+        const val UPTYPE_SPOT_ADD = 5
+        const val UPTYPE_SPOT_UPD = 6
+        const val UPTYPE_SPOT_DEL = 7
+        const val UPTYPE_ATTR_UPD = 8
+        const val UPTYPE_END = 9
+    }
 }

@@ -1,0 +1,351 @@
+package com.tripqot.app.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.tripqot.app.data.model.BbsChannel
+import com.tripqot.app.data.model.BbsPost
+import com.tripqot.app.data.model.BbsTopic
+
+private const val AI_NAME = "TripGPT"
+private const val MAX_TOPIC_LENGTH = 60
+
+/** Web版 getBbsChannelName と同じく指定言語の名称を返す */
+private fun channelName(channel: BbsChannel): String {
+    val langs = channel.channelName ?: emptyList()
+    val value = langs.firstOrNull { it.language == "ja" }?.value
+        ?: langs.firstOrNull()?.value
+        ?: channel.channelId
+        ?: ""
+    return value.replace("{{ai}}", AI_NAME)
+}
+
+// ------------------------------------------------------------------ 掲示板トップ
+
+@Composable
+fun BbsHomeScreen(vm: AppViewModel) {
+    LaunchedEffect(Unit) { vm.loadBbsHome() }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item {
+            Text(
+                text = "掲示板",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        item {
+            Text(
+                text = "tripqot の掲示板です。AI への相談もここから行えます。",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+
+        if (vm.bbsBusy) item { LoadingRow("掲示板を読み込み中…") }
+        vm.bbsError?.let { item { ErrorText(it) } }
+
+        if (!vm.bbsBusy && vm.bbsTopChannels.isEmpty()) {
+            item { Text("チャンネルがありません。", style = MaterialTheme.typography.bodySmall) }
+        }
+
+        vm.bbsTopChannels.forEach { top ->
+            item {
+                Text(
+                    text = channelName(top.channel),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+            if (top.children.isEmpty()) {
+                item { ChannelRow(vm, top.channel) }
+            } else {
+                items(top.children) { child ->
+                    ChannelRow(vm, child)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChannelRow(vm: AppViewModel, channel: BbsChannel) {
+    val id = channel.channelId ?: return
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable {
+                vm.navigate(AppRoute.BbsChannel(id, channelName(channel)))
+            },
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = channelName(channel),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = "${channel.topicCount ?: 0} トピック",
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
+    }
+}
+
+// ------------------------------------------------------------------ チャンネル
+
+@Composable
+fun BbsChannelScreen(vm: AppViewModel, route: AppRoute.BbsChannel) {
+    LaunchedEffect(route) { vm.loadChannelTopics(route.channelId) }
+    var showCreate by remember { mutableStateOf(false) }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item {
+            Text(
+                text = route.channelName,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+
+        item {
+            Button(
+                onClick = { showCreate = true },
+                enabled = vm.username != null,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("新しいトピック")
+            }
+        }
+
+        if (vm.bbsTopicsBusy) item { LoadingRow("トピックを読み込み中…") }
+        vm.bbsTopicsError?.let { item { ErrorText(it) } }
+        vm.bbsPostMessage?.let { item { Text(it, style = MaterialTheme.typography.bodySmall) } }
+
+        if (!vm.bbsTopicsBusy && vm.bbsTopics.isEmpty()) {
+            item { Text("トピックがありません。", style = MaterialTheme.typography.bodySmall) }
+        }
+
+        items(vm.bbsTopics) { topic ->
+            TopicRow(vm, route.channelId, topic)
+        }
+    }
+
+    if (showCreate) {
+        CreateTopicDialog(
+            onDismiss = { showCreate = false },
+            onCreate = { title, content, askAI ->
+                vm.createBbsTopic(route.channelId, title, content, askAI)
+                showCreate = false
+            },
+        )
+    }
+}
+
+@Composable
+private fun TopicRow(vm: AppViewModel, channelId: String, topic: BbsTopic) {
+    val ownername = topic.ownername ?: return
+    val topicId = topic.topicId ?: return
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable {
+                vm.navigate(
+                    AppRoute.BbsTopic(
+                        channelId = channelId,
+                        ownername = ownername,
+                        topicId = topicId,
+                        topicTitle = topic.topic ?: "",
+                    ),
+                )
+            },
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = topic.topic ?: "(無題)",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = "by ${topic.ownername ?: ""}  投稿 ${topic.postCount ?: 0}",
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CreateTopicDialog(
+    onDismiss: () -> Unit,
+    onCreate: (String, String, Boolean) -> Unit,
+) {
+    var title by remember { mutableStateOf("") }
+    var content by remember { mutableStateOf("") }
+    var askAI by remember { mutableStateOf(true) }
+    val titleError = title.length > MAX_TOPIC_LENGTH
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                onClick = { onCreate(title.trim(), content, askAI) },
+                enabled = title.isNotBlank() && !titleError && content.isNotBlank(),
+            ) { Text("作成") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("キャンセル") } },
+        title = { Text("新しいトピック") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("タイトル（${MAX_TOPIC_LENGTH}文字以内）") },
+                    isError = titleError,
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = content,
+                    onValueChange = { content = it },
+                    label = { Text("本文") },
+                    minLines = 4,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text("AI に回答させる", style = MaterialTheme.typography.bodyMedium)
+                    Switch(checked = askAI, onCheckedChange = { askAI = it })
+                }
+            }
+        },
+    )
+}
+
+// ------------------------------------------------------------------ トピック
+
+@Composable
+fun BbsTopicScreen(vm: AppViewModel, route: AppRoute.BbsTopic) {
+    LaunchedEffect(route) { vm.loadTopicPosts(route.ownername, route.topicId) }
+    var reply by remember { mutableStateOf("") }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item {
+            Text(
+                text = route.topicTitle.ifBlank { "トピック" },
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+
+        if (vm.bbsPostsBusy) item { LoadingRow("投稿を読み込み中…") }
+        vm.bbsPostsError?.let { item { ErrorText(it) } }
+
+        items(vm.bbsPosts) { post ->
+            PostCard(post)
+        }
+
+        item {
+            OutlinedTextField(
+                value = reply,
+                onValueChange = { reply = it },
+                label = { Text("返信を入力") },
+                minLines = 3,
+                enabled = vm.username != null,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        item {
+            Button(
+                onClick = {
+                    vm.replyBbsTopic(route.ownername, route.topicId, route.channelId, reply)
+                    reply = ""
+                },
+                enabled = vm.username != null && reply.isNotBlank() && !vm.bbsPostBusy,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(if (vm.bbsPostBusy) "送信中…" else "返信する")
+            }
+        }
+        if (vm.username == null) {
+            item {
+                Text(
+                    "返信するにはログインしてください。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+        vm.bbsPostMessage?.let {
+            item { Text(it, style = MaterialTheme.typography.bodySmall) }
+        }
+    }
+}
+
+@Composable
+private fun PostCard(post: BbsPost) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = post.displayName?.takeIf { it.isNotBlank() } ?: post.username ?: "",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = post.content ?: "",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                text = post.createdOn ?: "",
+                style = MaterialTheme.typography.labelSmall,
+            )
+            HorizontalDivider(modifier = Modifier.padding(top = 4.dp))
+        }
+    }
+}

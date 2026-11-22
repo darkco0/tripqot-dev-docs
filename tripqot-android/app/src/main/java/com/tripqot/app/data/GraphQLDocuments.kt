@@ -75,6 +75,33 @@ object GraphQLDocuments {
         }
     """.trimIndent()
 
+    /** Web版 graphql/queries.ts の searchPublishedTripPlans と同じ(キーワード/タグ/都道府県検索) */
+    val SEARCH_PUBLISHED_TRIP_PLANS = """
+        query SearchPublishedTripPlans(${'$'}searchType: String, ${'$'}searchQuery: String) {
+          searchPublishedTripPlans(searchType: ${'$'}searchType, searchQuery: ${'$'}searchQuery) {
+            username
+            tripPlanID
+            tripPlanName
+            tripPlanTags
+            tripPlanThumbnailID
+            identityID
+            likedCount
+            quotedCount
+            tripExpenses
+            tripExpensesUnit
+            description
+            displayName
+            hasProfileImage
+            accessLevel
+            accessCode
+            createdOn
+            updatedOn
+            firstPublishedOn
+            commentCount
+          }
+        }
+    """.trimIndent()
+
     /** Web版 Constant.ts の getOtherUser と同じフィールド */
     val GET_USER = """
         query GetUser(${'$'}username: ID!) {
@@ -84,6 +111,8 @@ object GraphQLDocuments {
             displayName
             gainedTotalPoints
             readNotifications
+            checkedLastNoticeOn
+            isDisplayUnreadMark
             hasProfileImage
             linkToTwitter
             linkToFacebook
@@ -110,6 +139,183 @@ object GraphQLDocuments {
             quotedTripPlansCount
             commentsCount
             gainedTotalPoints
+          }
+        }
+    """.trimIndent()
+
+    // ------------------------------------------------------------------ 旅程詳細
+
+    /**
+     * 旅程の詳細フィールド。getTripPlan / getPublishedTripPlan / createTripPlan /
+     * updateTripPlan / updateUserTripPlan のいずれでも共通で選択できる項目のみを含む
+     * （owner / coEditors は getPublishedTripPlan に無いため除外）。
+     */
+    private const val TRIP_PLAN_FIELDS =
+        "username tripPlanID tripPlanName tripPlanTags tripPlanCategories " +
+            "tripPlanPhotoList { photoID note lastModifiedOn } " +
+            "tripPlanThumbnailID thumbnailURL identityID accessLevel accessCode " +
+            "publicSettings { isHideTime startSpotID startSpotName endSpotID endSpotName } " +
+            "likedUsernames likedCount " +
+            "quoteOriginTripPlanKey { username tripPlanID } " +
+            "quoteDestinationTripPlanKeys { username tripPlanID } quotedCount " +
+            "startAt startDayOfWeek tripExpenses tripExpensesUnit tripVideos searchString views " +
+            "routes { routeID spots { spotId name departureTime note spotType arrivalTime " +
+            "transportation transportationNote thumbnailID photoIDs address nearestStation " +
+            "businessHourOpen businessHourClose budget budgetUnit } } " +
+            "displayName hasProfileImage description createdOn updatedOn firstPublishedOn " +
+            "coEdit editingUser"
+
+    /** 他人の公開旅程の詳細(公開データ / AWS_IAM) */
+    val GET_PUBLISHED_TRIP_PLAN = """
+        query GetPublishedTripPlan(${'$'}username: String, ${'$'}tripPlanID: String, ${'$'}accessCode: String) {
+          getPublishedTripPlan(username: ${'$'}username, tripPlanID: ${'$'}tripPlanID, accessCode: ${'$'}accessCode) {
+            $TRIP_PLAN_FIELDS
+          }
+        }
+    """.trimIndent()
+
+    /** 自分の旅程の詳細(AMAZON_COGNITO_USER_POOLS) */
+    val GET_TRIP_PLAN = """
+        query GetTripPlan(${'$'}username: ID!, ${'$'}tripPlanID: ID!) {
+          getTripPlan(username: ${'$'}username, tripPlanID: ${'$'}tripPlanID) {
+            $TRIP_PLAN_FIELDS
+          }
+        }
+    """.trimIndent()
+
+    // ------------------------------------------------------------------ 旅程作成/編集
+
+    val CREATE_TRIP_PLAN = """
+        mutation CreateTripPlan(${'$'}input: CreateTripPlanInput!, ${'$'}condition: ModelTripPlanConditionInput) {
+          createTripPlan(input: ${'$'}input, condition: ${'$'}condition) {
+            $TRIP_PLAN_FIELDS
+          }
+        }
+    """.trimIndent()
+
+    val UPDATE_TRIP_PLAN = """
+        mutation UpdateTripPlan(${'$'}input: UpdateTripPlanInput!, ${'$'}condition: ModelTripPlanConditionInput) {
+          updateTripPlan(input: ${'$'}input, condition: ${'$'}condition) {
+            $TRIP_PLAN_FIELDS
+          }
+        }
+    """.trimIndent()
+
+    val UPDATE_USER_TRIP_PLAN = """
+        mutation UpdateUserTripPlan(${'$'}username: ID!, ${'$'}tripPlanID: ID!, ${'$'}accessCode: String, ${'$'}type: Int!, ${'$'}attributes: UserTripPlanInput, ${'$'}route: UserRouteInput, ${'$'}spot: UserSpotInput, ${'$'}categoryName: String) {
+          updateUserTripPlan(username: ${'$'}username, tripPlanID: ${'$'}tripPlanID, accessCode: ${'$'}accessCode, type: ${'$'}type, attributes: ${'$'}attributes, route: ${'$'}route, spot: ${'$'}spot, categoryName: ${'$'}categoryName) {
+            $TRIP_PLAN_FIELDS
+          }
+        }
+    """.trimIndent()
+
+    val ADD_FIRST_PUBLISHED_ON = """
+        mutation AddFirstPublishedOn(${'$'}tripPlanKey: TripPlanKeyInput) {
+          addFirstPublishedOn(tripPlanKey: ${'$'}tripPlanKey)
+        }
+    """.trimIndent()
+
+    val ADD_LIKE_TO_TRIP_PLAN = """
+        mutation AddLikeToTripPlan(${'$'}tripPlanKey: TripPlanKeyInput) {
+          addLikeToTripPlan(tripPlanKey: ${'$'}tripPlanKey)
+        }
+    """.trimIndent()
+
+    val REMOVE_LIKE_TO_TRIP_PLAN = """
+        mutation RemoveLikeToTripPlan(${'$'}tripPlanKey: TripPlanKeyInput) {
+          removeLikeToTripPlan(tripPlanKey: ${'$'}tripPlanKey)
+        }
+    """.trimIndent()
+
+    val ADD_TRIP_PLAN_KEY_TO_QUOTE_ORIGIN = """
+        mutation AddTripPlanKeyToQuoteOrigin(${'$'}quoteOriginTripPlanKey: TripPlanKeyInput, ${'$'}quoteDestinationTripPlanKey: TripPlanKeyInput) {
+          addTripPlanKeyToQuoteOrigin(quoteOriginTripPlanKey: ${'$'}quoteOriginTripPlanKey, quoteDestinationTripPlanKey: ${'$'}quoteDestinationTripPlanKey)
+        }
+    """.trimIndent()
+
+    // ------------------------------------------------------------------ 通知
+
+    val LIST_NOTIFICATIONS_FROM_APP = """
+        query ListNotificationsFromApp(${'$'}limit: Int, ${'$'}getType: String, ${'$'}username: String, ${'$'}notificationID: String, ${'$'}notifiedOn: String) {
+          listNotificationsFromApp(limit: ${'$'}limit, getType: ${'$'}getType, username: ${'$'}username, notificationID: ${'$'}notificationID, notifiedOn: ${'$'}notifiedOn) {
+            lastEvaluatedKey { notifiedOn notificationID username }
+            notifications {
+              username notificationID notifiedOn type tripPlanID tripPlanName
+              fromUsername fromDisplayName fromIdentityID fromHasProfileImage
+              fromTripPlanID fromTripPlanName
+            }
+          }
+        }
+    """.trimIndent()
+
+    val UPDATE_USER = """
+        mutation UpdateUser(${'$'}input: UpdateUserInput!, ${'$'}condition: ModelUserConditionInput) {
+          updateUser(input: ${'$'}input, condition: ${'$'}condition) {
+            username identityID displayName readNotifications checkedLastNoticeOn isDisplayUnreadMark
+          }
+        }
+    """.trimIndent()
+
+    // ------------------------------------------------------------------ 掲示板(BBS)
+
+    val GET_BBS_CHANNELS_BY_PARENT = """
+        query GetBbsChannelsByParent(${'$'}parentChannelId: ID!) {
+          getBbsChannelsByParent(parentChannelId: ${'$'}parentChannelId) {
+            items {
+              channelId
+              channelName { language value }
+              parentChannelId
+              order
+              createdOn
+              deletedOn
+              topicCount
+              lastPostedOn
+            }
+            nextToken
+          }
+        }
+    """.trimIndent()
+
+    val LIST_CHANNEL_TOPICS = """
+        query ListChannelTopics(${'$'}channelId: String, ${'$'}ownername: String, ${'$'}topicId: String) {
+          listChannelTopics(channelId: ${'$'}channelId, ownername: ${'$'}ownername, topicId: ${'$'}topicId) {
+            ownername
+            topicId
+            topic
+            channelId
+            postCount
+            lastPostedOn
+            closedOn
+            pinTop
+            ownerOnly
+          }
+        }
+    """.trimIndent()
+
+    val LIST_TOPIC_POSTS = """
+        query ListTopicPosts(${'$'}ownername: String!, ${'$'}topicId: String, ${'$'}tripPlanID: String, ${'$'}routeID: String, ${'$'}spotId: String) {
+          listTopicPosts(ownername: ${'$'}ownername, topicId: ${'$'}topicId, tripPlanID: ${'$'}tripPlanID, routeID: ${'$'}routeID, spotId: ${'$'}spotId) {
+            username
+            displayName
+            profileId
+            postId
+            topicId
+            content
+            replyPostId
+            deleted
+            createdOn
+            updatedOn
+          }
+        }
+    """.trimIndent()
+
+    val POST_BBS = """
+        mutation PostBbs(${'$'}channelId: String, ${'$'}topicId: String, ${'$'}topic: String, ${'$'}topicModifyType: Int, ${'$'}content: String, ${'$'}replyPostId: String, ${'$'}postId: String, ${'$'}askAI: Boolean, ${'$'}anonymous: Boolean, ${'$'}ownername: String, ${'$'}tripPlanID: String, ${'$'}routeID: String, ${'$'}spotId: String) {
+          postBbs(channelId: ${'$'}channelId, topicId: ${'$'}topicId, topic: ${'$'}topic, topicModifyType: ${'$'}topicModifyType, content: ${'$'}content, replyPostId: ${'$'}replyPostId, postId: ${'$'}postId, askAI: ${'$'}askAI, anonymous: ${'$'}anonymous, ownername: ${'$'}ownername, tripPlanID: ${'$'}tripPlanID, routeID: ${'$'}routeID, spotId: ${'$'}spotId) {
+            channelId
+            ownername
+            topicId
+            postId
           }
         }
     """.trimIndent()
