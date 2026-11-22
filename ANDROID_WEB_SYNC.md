@@ -1,6 +1,6 @@
 # 网页版 ↔ Android APK 功能对照（同步文档）
 
-更新日期: 2026-11-22（第 7 版：移除 PR 横幅/移除预设检索标签/外部地图 App/酒店联盟检索/照片快速创建/AI 翻译/链接可点击/图片捏合缩放）
+更新日期: 2026-11-22（第 8 版：照片一次性导入 → AI 地点识别 → 保存前可编辑预览；第 7 版：移除 PR 横幅/移除预设检索标签/外部地图 App/酒店联盟检索/照片快速创建/AI 翻译/链接可点击/图片捏合缩放）
 对象:
 - 网页版: `app/src/`（Next.js / React / TypeScript）
 - APK: `tripqot-android/app/src/main/java/com/tripqot/app/`（Kotlin / Jetpack Compose）
@@ -61,7 +61,7 @@ APK 独有页面：
 | 浏览数统计 | `addTripPlanViews` | `AppViewModel` 内调用 | 已实现（未验证） |
 | 限定公开访问码 | `share-link.tsx` | `TripDetail` 路由含 `accessCode` | 部分实现 |
 | 旅程新建 | `create-new-trip-plan.tsx` | `TripCreateScreen.kt` | 已实现 |
-| 快速创建（照片自动生成） | `quick-create.tsx` | `ui/TripCreateScreen.kt`(写真から作成) + `ui/ImageUtils.kt` + `AppViewModel.quickCreateFromPhotos()` | 已实现（第 7 版：相册批量选图→读 EXIF 时间/GPS→`searchGeoCodes` 判定地点→自动生成 routes/spots 与介绍→`createTripPlan`） |
+| 快速创建（照片自动生成） | `quick-create.tsx` | `ui/TripCreateScreen.kt`(写真から作成) + `ui/ImageUtils.kt` + `data/PhotoAiRecognizer.kt` + `AppViewModel.prepareQuickCreateFromPhotos()`/`saveQuickCreate()` | 已实现（第 8 版：相册一次性批量选图→读 EXIF 时间/GPS→按日聚类→GPS 地点用 `searchGeoCodes`、**无 GPS 地点用客户端直连 OpenAI 视觉模型从图片内容识别**→生成后进入**保存前可编辑预览**（改标题/删地点/自宅・ホテル固定）→确认后 `createTripPlan`。与网页版不同，不直接保存） |
 | 旅程编辑（属性/标签/日程/地点） | `trip-plan-body/`, `edit-spot/` | `TripEditScreen.kt` | 已实现 |
 | 照片上传 | `post-trip-plan-photo.tsx` | `TripEditScreen.kt`(PlanPhotosCard) | 已实现 |
 | 设置缩略图 | `trip-plan-photo` | `TripEditScreen.kt` | 已实现 |
@@ -324,3 +324,34 @@ APK 独有页面：
 - 积分履历：网页版亦为开发中。
 
 > 尚未实测项：本轮无 Android 设备/模拟器连接，密码重置邮件链路、掲示板实时订阅推送、マイ旅程 Tab の実機表示は未検証。
+
+---
+
+## 11. 第 8 版变更摘要（本轮新增）
+
+目标：强化「一次性导入照片 → 生成旅程」，按手机 App 的操作习惯优化流程（不必与网页版一致），并强化 AI 对**地点/时间**的识别与生成支援。
+
+**AI 地点识别（客户端直连，服务端不改）**
+- 新增 `data/PhotoAiRecognizer.kt`：对每个地点簇的**代表照片**调用 OpenAI 视觉模型（`https://api.openai.com/v1/chat/completions`，多模态 `image_url` = base64 JPEG），要求返回 JSON：`placeName`/`address`/`country`/`category`/`latitude`/`longitude`/`description`/`confidence`。`category` 含「宿泊/ホテル」时映射为 `spotType="hotel"`。
+- 并发上限 `MAX_AI_CONCURRENCY=3`（`Semaphore`），解析上限 `MAX_AI_PHOTOS=24`；逐张完成即以进度回调节流 UI。
+- **无 GPS 的照片也能拿到地点名/介绍**，用于补全 `name`/`spotType`/`address`/`note`/国名；`name` 仍为空时兜底「思い出の場所」。
+- AI 不可用（key 未配置/网络失败/超限）时**优雅降级**：仅用 EXIF 时间 + GPS + `searchGeoCodes`，不报错。
+
+**时间识别**
+- `QuickPhoto.effectiveDate`：EXIF 无拍摄时间时用文件 `lastModified` 代用；地点到着/出発时刻取簇内首/末张照片时间。
+
+**Key 落地方式（构建时内嵌）**
+- `keystore.properties`（Git 管理外）新增 `OPENAI_API_KEY` / `OPENAI_VISION_MODEL`；`app/build.gradle.kts` 以 `buildConfigField` 注入 `BuildConfig`（未配置为空串 → 应用内自动禁用识别）。
+- 说明：key 会随 APK 分发，存在泄露风险；本次按用户要求采用「构建时内嵌」（未改后端）。
+
+**流程重设计（保存前预览 + 可编辑）**
+- `AppViewModel`：`prepareQuickCreateFromPhotos()`（上传→按日聚类→AI 识别→生成预览，**不保存**）、`updateQuickDraftTitle()`、`removeQuickDraftSpot()`（同步删除保存用 routes 中的对应 spot；自宅/ホテル固定不可删）、`saveQuickCreate()`（校验后 `createTripPlan` 并跳转详情）、`buildQuickDraft()`。
+- 预览数据模型：`QuickDraftSpot`/`QuickDraftDay`/`QuickCreateDraft`（含 `aiUsed`）。
+- `ui/TripCreateScreen.kt`：选图即开始解析（减少点击）；`QuickDraftPreview` 展示按天分组的日程（缩略图/名称/種別/到着→出発/住所/紹介/写真枚数）、可改标题、可删除地点，另有「この内容で旅程を作成」「やり直す」。
+- 与网页版差异：网页版选图后直接保存；APK 版插入**可编辑预览**再保存。
+
+**构建 / 发布**
+- `.\gradlew.bat :app:assembleDebug` / `:app:assembleRelease` 均 **BUILD SUCCESSFUL**（2026-11-22，JDK 17）。
+- release APK 已上传：`s3://tripqot.com/apk/tripqot.apk`、`s3://www.tripqot.com/apk/tripqot.apk`；CloudFront 失效已提交（`E187YS7HKSIUXA` / `E1CQ23WZIRA52S`）。
+
+> 尚未实测项：本轮无 Android 设备/模拟器连接，AI 识别与预览编辑（删除地点同步、标题变更保存）の実機動作は未検証。
