@@ -38,7 +38,8 @@ import kotlinx.coroutines.withContext
 
 @Composable
 fun TripCreateScreen(vm: AppViewModel) {
-    var mode by remember { mutableStateOf(0) }
+    // スマホでは写真から作るのが主な導線のため、既定で「写真から作成」を開く
+    var mode by remember { mutableStateOf(1) }
 
     Column(
         modifier = Modifier
@@ -57,8 +58,8 @@ fun TripCreateScreen(vm: AppViewModel) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            ModeButton("手動で作成", selected = mode == 0, modifier = Modifier.weight(1f)) { mode = 0 }
             ModeButton("写真から作成", selected = mode == 1, modifier = Modifier.weight(1f)) { mode = 1 }
+            ModeButton("手動で作成", selected = mode == 0, modifier = Modifier.weight(1f)) { mode = 0 }
         }
 
         if (mode == 0) {

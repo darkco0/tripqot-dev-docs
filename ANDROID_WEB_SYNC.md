@@ -1,6 +1,6 @@
 # 网页版 ↔ Android APK 功能对照（同步文档）
 
-更新日期: 2026-11-22（第 9 版：AI 检索时并行网络核对地点信息 → 后台生成 → 自动保存为非公开、可后续编辑删除；第 8 版：照片一次性导入 → AI 地点识别 → 保存前可编辑预览；第 7 版：移除 PR 横幅/移除预设检索标签/外部地图 App/酒店联盟检索/照片快速创建/AI 翻译/链接可点击/图片捏合缩放）
+更新日期: 2026-11-23（第 10 版：修复 AI 照片生成时 OkHttp 超时中断/延长 GraphQL 超时并加重试、新建旅程默认改为「写真から作成」、强化照片地点识别（EXIF 无 GPS 也尽量给出具体地名，不再总是「思い出の場所」）、修复 `web_search_options` 400 导致 OpenAI 核对失败；第 9 版：AI 检索时并行网络核对地点信息 → 后台生成 → 自动保存为非公开、可后续编辑删除；第 8 版：照片一次性导入 → AI 地点识别 → 保存前可编辑预览；第 7 版：移除 PR 横幅/移除预设检索标签/外部地图 App/酒店联盟检索/照片快速创建/AI 翻译/链接可点击/图片捏合缩放）
 对象:
 - 网页版: `app/src/`（Next.js / React / TypeScript）
 - APK: `tripqot-android/app/src/main/java/com/tripqot/app/`（Kotlin / Jetpack Compose）
@@ -61,7 +61,7 @@ APK 独有页面：
 | 浏览数统计 | `addTripPlanViews` | `AppViewModel` 内调用 | 已实现（未验证） |
 | 限定公开访问码 | `share-link.tsx` | `TripDetail` 路由含 `accessCode` | 部分实现 |
 | 旅程新建 | `create-new-trip-plan.tsx` | `TripCreateScreen.kt` | 已实现 |
-| 快速创建（照片自动生成） | `quick-create.tsx` | `ui/TripCreateScreen.kt`(写真から作成) + `ui/ImageUtils.kt` + `data/PhotoAiRecognizer.kt` + `data/PlaceVerifier.kt` + `AppViewModel.startQuickCreateFromPhotos()` | 已实现（第 9 版：相册一次性批量选图→读 EXIF 时间/GPS→按日聚类→GPS 地点用 `searchGeoCodes`、**无 GPS 地点用客户端直连 OpenAI 视觉模型从图片内容识别**→**并行调用 `PlaceVerifier` 网络核对（OpenAI 联网检索优先 → OpenStreetMap 地理编码兜底）名称/住所/国名**→**后台生成并自动 `createTripPlan(accessLevel="private")` 非公开保存**（已无保存前预览；生成中切换画面也继续）→完成卡片可「旅程を見る」/「別の写真で作成」。生成后可在旅程编辑画面删除任意地点（含 AI 判定的酒店）） |
+| 快速创建（照片自动生成） | `quick-create.tsx` | `ui/TripCreateScreen.kt`(写真から作成) + `ui/ImageUtils.kt` + `data/PhotoAiRecognizer.kt` + `data/PlaceVerifier.kt` + `AppViewModel.startQuickCreateFromPhotos()` | 已实现（第 9 版：相册一次性批量选图→读 EXIF 时间/GPS→按日聚类→GPS 地点用 `searchGeoCodes`、**无 GPS 地点用客户端直连 OpenAI 视觉模型从图片内容识别**→**并行调用 `PlaceVerifier` 网络核对（OpenAI 联网检索优先 → OpenStreetMap 地理编码兜底）名称/住所/国名**→**后台生成并自动 `createTripPlan(accessLevel="private")` 非公开保存**（已无保存前预览；生成中切换画面也继续）→完成卡片可「旅程を見る」/「別の写真で作成」。生成后可在旅程编辑画面删除任意地点（含 AI 判定的酒店）。第 10 版：新建画面**默认打开「写真から作成」**；强化识别提示词（设施名识别不出时退化为街道/地区/都道府県/国名），无 GPS 照片也尽量给出具体地名；修复生成耗时导致的 `OkHttp Client Request failed`（延长 GraphQL 超时 + 查询重试）；修复 `web_search_options` 不被支持时的 400（自动去掉该参数重试并缓存）） |
 | 旅程编辑（属性/标签/日程/地点） | `trip-plan-body/`, `edit-spot/` | `TripEditScreen.kt` | 已实现 |
 | 照片上传 | `post-trip-plan-photo.tsx` | `TripEditScreen.kt`(PlanPhotosCard) | 已实现 |
 | 设置缩略图 | `trip-plan-photo` | `TripEditScreen.kt` | 已实现 |
@@ -383,3 +383,36 @@ APK 独有页面：
 - release APK（约 17.8MB）已上传：`s3://tripqot.com/apk/tripqot.apk`、`s3://www.tripqot.com/apk/tripqot.apk`；CloudFront 失效已提交（`E187YS7HKSIUXA` / `E1CQ23WZIRA52S`）。
 
 > 尚未实测项：本轮无 Android 设备/模拟器连接。**OpenAI 联网检索（`web_search_options` + `gpt-6-luna`）是否被当前模型/Key 支持未经实测**；若不被支持会自动回退到 Nominatim 地理编码。后台生成/自动非公开保存/网络核对の実機動作は未検証。
+
+---
+
+## 13. 第 10 版变更摘要（本轮新增）
+
+本轮对应 3 项需求（均已在模拟器实测）：①修复 AI 照片生成时耗时过久导致的 `OkHttp Client Request failed`；②新建旅程**默认从「手动で作成」改为「写真から作成」**；③照片地点识别总是落到「思い出の場所」的问题。
+
+**① 修复 `OkHttp Client Request failed`（超时）**
+- 根因：AI 生成旅程耗时较长时，App 侧 GraphQL 的默认 read timeout（10 秒）过短；后端 `listPublishedTripPlans` 等 Lambda 在冷启动/长处理时超过该上限，`AppSyncGraphQLOperation$OkHttpCallback.onFailure` 抛出 `ApiException("OkHttp client request failed.")`（cause=`SocketTimeoutException`）。
+- `TripqotApplication.kt`：改用 `AWSApiPlugin.builder().configureClient(apiName, OkHttpConfigurator)` 为两个 API（`tripqotUserPools` / `tripqotIam`）统一设置 `connectTimeout=30s`、`readTimeout=120s`、`writeTimeout=120s`、`retryOnConnectionFailure=true`。
+- `data/ApiClient.kt`：`query()` 增加重试（`MAX_ATTEMPTS=3`，退避 800/1600ms）；**mutation 不重试**（避免二重登录）；抽出 `execute()` 以复用。
+- 说明：`AWSS3StoragePlugin`（S3）在 2.32.0 无 Builder，无法配置其超时，本次未改。
+
+**② 新建旅程默认「写真から作成」**
+- `ui/TripCreateScreen.kt`：模式初值由 `0`（手动）改为 `1`，按钮顺序调为「写真から作成 / 手動で作成」。进入「新しい旅程」即显示照片生成入口。（实测确认）
+
+**③ 强化照片地点识别（不再总是「思い出の場所」）**
+- `data/PhotoAiRecognizer.kt`：强化 `USER_PROMPT`——设施名识别不出时**退化为街道/地域/都道府県/国名**（例：「京都市」「北海道」「フランス」），仅当完全无地点线索（人像/料理特写）才留空；新增按 EXIF GPS 生成 `userPrompt(latitude, longitude)` 作为额外线索；`recognize(file, latitude, longitude)`；`MAX_ATTEMPTS=2` 重试；`requestCompletion` 超时 connect 30s / read 120s；失败打印日志。
+- `ui/AppViewModel.kt`：`recognizePlaces()` 把 EXIF 的 `photo.lat/lng` 一并传给视觉模型。
+- `data/PlaceVerifier.kt`：`verify()` 逻辑改为「OpenAI 无名称 → 再走地理编码」，优先返回带名称的结果；`verifyByReverse()` 可从坐标反查推导地名；新增 `nameFromAddress()`（按 tourism/attraction/city/town/… 顺序取最具体要素）。
+- **修复 `web_search_options` 400**：`gpt-6-luna` 不支持该参数（返回 `400 unknown_parameter`），导致 OpenAI 核对恒失败。现在先带 `web_search_options` 调用，遇非 2xx 则**去掉该参数重试**，并用 `@Volatile webSearchSupported` 缓存结果避免重复失败请求。
+- 实测结果（模拟器，东京塔照片，无 GPS EXIF）：地点名识别为 **「東京タワー」**，地址 **「東京都港区芝公園4丁目2-8」**；不再出现「思い出の場所」。
+
+**构建 / 发布**
+- `.\gradlew.bat :app:assembleDebug` / `:app:assembleRelease` 均 **BUILD SUCCESSFUL**（2026-11-23，JDK 17）。
+- release APK（17,794,115 bytes ≈ 17.0MiB）已上传：`s3://tripqot.com/apk/tripqot.apk`、`s3://www.tripqot.com/apk/tripqot.apk`；CloudFront 失效已提交（`IBIO4B8MD9D9A5RZ9S5BWZ3DUZ` @ `E187YS7HKSIUXA`、`IC1IVCXT1B37TLX67E7GONJYF3` @ `E1CQ23WZIRA52S`）。
+
+**实测记录（模拟器 emulator-5554）**
+- 相册一次性选图 → 后台生成 → 完成卡片「旅程を非公開で作成しました」；两次运行均成功创建非公开旅程，`createTripPlan` 正常提交，日志无 `OkHttp Client Request failed`。
+- 已修复项 `PlaceVerifier: OpenAI verify with web_search failed 400; retrying without it` 出现一次后即走无参数重试并成功。
+
+**测试遗留（建议清理）**
+- 为实测在 prod 临时创建了 Cognito 用户 `tripqot_emutest` 及对应 DynamoDB `User` 记录，并产生 2 件测试用非公开 TripPlan 与其 S3 图片，后续可清理。

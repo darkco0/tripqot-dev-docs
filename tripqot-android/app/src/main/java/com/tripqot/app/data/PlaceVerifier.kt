@@ -41,12 +41,28 @@ object PlaceVerifier {
     private val searchModel: String
         get() = BuildConfig.OPENAI_SEARCH_MODEL.ifBlank { BuildConfig.OPENAI_VISION_MODEL }
 
+    /**
+     * web_search_options に対応しているか。一部のモデル/エンドポイントは未対応で 400 を返すため、
+     * 一度判明したら以降はパラメータ無しで呼び出して無駄なリクエストを避ける。
+     * null = 未判定。
+     */
+    @Volatile
+    private var webSearchSupported: Boolean? = null
+
     /** 地点をネット検索で照合する。照合できなければ null。 */
     suspend fun verify(place: RecognizedPlace): VerifiedPlace? = withContext(Dispatchers.IO) {
-        if (BuildConfig.OPENAI_API_KEY.isNotBlank()) {
-            runCatching { verifyByOpenAi(place) }.getOrNull()?.let { return@withContext it }
+        val byOpenAi = if (BuildConfig.OPENAI_API_KEY.isNotBlank()) {
+            runCatching { verifyByOpenAi(place) }.getOrNull()
+        } else {
+            null
         }
-        runCatching { verifyByGeocoding(place) }.getOrNull()
+        // OpenAI の照合で名称が得られなかった場合は、地理コーディング(名称検索 → 座標の逆引き)でも照合する
+        val byOsm = if (byOpenAi?.name.isNullOrBlank()) {
+            runCatching { verifyByGeocoding(place) }.getOrNull()
+        } else {
+            null
+        }
+        byOpenAi?.takeIf { !it.name.isNullOrBlank() } ?: byOsm ?: byOpenAi
     }
 
     // ------------------------------------------------------------ OpenAI(ネット検索)
@@ -54,7 +70,7 @@ object PlaceVerifier {
     private const val SYSTEM_PROMPT =
         "あなたは旅行地点の情報をネット検索で照合する専門家です。指定されたJSONのみを返します。"
 
-    private fun buildOpenAiBody(place: RecognizedPlace): String {
+    private fun buildOpenAiBody(place: RecognizedPlace, useWebSearch: Boolean): String {
         val prompt = StringBuilder()
         prompt.append("次の地点情報をネット検索で確認し、正しい名称・住所・国名に直してください。\n")
         prompt.append("名称: ").append(place.name.orEmpty()).append('\n')
@@ -69,7 +85,7 @@ object PlaceVerifier {
 
         return buildString {
             append("{\"model\":\"").append(escape(searchModel)).append("\",")
-            append("\"web_search_options\":{},")
+            if (useWebSearch) append("\"web_search_options\":{},")
             append("\"messages\":[")
             append("{\"role\":\"system\",\"content\":\"").append(escape(SYSTEM_PROMPT)).append("\"},")
             append("{\"role\":\"user\",\"content\":\"").append(escape(prompt.toString())).append("\"}")
@@ -78,6 +94,39 @@ object PlaceVerifier {
     }
 
     private fun verifyByOpenAi(place: RecognizedPlace): VerifiedPlace? {
+        // web_search_options 未対応(400)の環境ではパラメータを外して再試行する
+        val first = postOpenAi(buildOpenAiBody(place, useWebSearch = webSearchSupported != false))
+        val response = if (first.first !in 200..299) {
+            if (webSearchSupported != false) {
+                Log.w(TAG, "OpenAI verify with web_search failed ${first.first}; retrying without it")
+                webSearchSupported = false
+            }
+            postOpenAi(buildOpenAiBody(place, useWebSearch = false))
+        } else {
+            first
+        }
+        val (code, text) = response
+        if (code !in 200..299) {
+            Log.w(TAG, "OpenAI verify error $code: ${text.take(300)}")
+            return null
+        }
+        if (webSearchSupported == null) webSearchSupported = true
+        val root = runCatching { JsonParser.parseString(text).asJsonObject }.getOrNull() ?: return null
+        val choices = root.getAsJsonArray("choices") ?: return null
+        if (choices.size() == 0) return null
+        val message = choices[0].asJsonObject.getAsJsonObject("message") ?: return null
+        val content = message.get("content")
+        if (content == null || content.isJsonNull) return null
+        val json = extractJsonObject(content.asString) ?: return null
+        val obj = runCatching { JsonParser.parseString(json).asJsonObject }.getOrNull() ?: return null
+        val name = str(obj, "placeName") ?: place.name
+        val address = (str(obj, "address") ?: place.address)?.take(MAX_ADDRESS_LENGTH)
+        if (name == null && address == null) return null
+        return VerifiedPlace(name, address, str(obj, "country") ?: place.country, "openai")
+    }
+
+    /** OpenAI Chat Completions へ POST し (HTTPステータス, レスポンス本文) を返す */
+    private fun postOpenAi(jsonBody: String): Pair<Int, String> {
         val conn = (URL(OPENAI_ENDPOINT).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 20_000
@@ -86,27 +135,12 @@ object PlaceVerifier {
             setRequestProperty("Content-Type", "application/json")
             setRequestProperty("Authorization", "Bearer ${BuildConfig.OPENAI_API_KEY}")
         }
-        try {
-            conn.outputStream.use { it.write(buildOpenAiBody(place).toByteArray(Charsets.UTF_8)) }
+        return try {
+            conn.outputStream.use { it.write(jsonBody.toByteArray(Charsets.UTF_8)) }
             val code = conn.responseCode
             val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
                 ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-            if (code !in 200..299) {
-                Log.w(TAG, "OpenAI verify error $code: ${text.take(300)}")
-                return null
-            }
-            val root = JsonParser.parseString(text).asJsonObject
-            val choices = root.getAsJsonArray("choices") ?: return null
-            if (choices.size() == 0) return null
-            val message = choices[0].asJsonObject.getAsJsonObject("message") ?: return null
-            val content = message.get("content")
-            if (content == null || content.isJsonNull) return null
-            val json = extractJsonObject(content.asString) ?: return null
-            val obj = runCatching { JsonParser.parseString(json).asJsonObject }.getOrNull() ?: return null
-            val name = str(obj, "placeName") ?: place.name
-            val address = (str(obj, "address") ?: place.address)?.take(MAX_ADDRESS_LENGTH)
-            if (name == null && address == null) return null
-            return VerifiedPlace(name, address, str(obj, "country") ?: place.country, "openai")
+            code to text
         } finally {
             conn.disconnect()
         }
@@ -146,7 +180,20 @@ object PlaceVerifier {
         } ?: return null
         val display = str(obj, "display_name")?.take(MAX_ADDRESS_LENGTH) ?: return null
         val country = obj.getAsJsonObject("address")?.let { str(it, "country") }
-        return VerifiedPlace(place.name, display, country ?: place.country, "osm")
+        // AI が地点名を出せなかった場合でも、座標から地名(施設名 → 市町村 → 都道府県…)を補う
+        val derived = place.name ?: str(obj, "name") ?: nameFromAddress(obj.getAsJsonObject("address"))
+            ?: display.substringBefore(',')
+        return VerifiedPlace(derived, display, country ?: place.country, "osm")
+    }
+
+    /** Nominatim の address から地点名として使える最も具体的な要素を取り出す */
+    private fun nameFromAddress(address: JsonObject?): String? {
+        if (address == null) return null
+        val keys = listOf(
+            "tourism", "attraction", "historic", "building", "amenity", "leisure", "shop",
+            "city", "town", "village", "municipality", "county", "state",
+        )
+        return keys.firstNotNullOfOrNull { str(address, it) }
     }
 
     /** Nominatim へ GET(直列 + レート制限配慮) */

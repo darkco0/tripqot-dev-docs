@@ -39,6 +39,9 @@ object PhotoAiRecognizer {
     /** 認識に使う画像の上限(圧縮済み JPEG でも肥大化を防ぐ) */
     private const val MAX_IMAGE_BYTES = 1_500_000
 
+    /** 一時的な通信失敗に備えた再試行回数 */
+    private const val MAX_ATTEMPTS = 2
+
     /** API キーが設定されているか */
     val isConfigured: Boolean get() = BuildConfig.OPENAI_API_KEY.isNotBlank()
 
@@ -52,31 +55,58 @@ object PhotoAiRecognizer {
             "\"country\":\"国名(日本語。不明なら空文字)\",\"category\":\"観光|食事|宿泊|自然|買い物|その他\"," +
             "\"latitude\":緯度(数値。不明ならnull),\"longitude\":経度(数値。不明ならnull)," +
             "\"description\":\"この場所の1〜2文の紹介(日本語)\",\"confidence\":0.0〜1.0の数値}\n" +
-            "人物の写真や料理の接写など、場所を特定できない写真の場合は placeName を空文字にしてください。"
+            "placeName は分かる範囲で最も具体的な名称を入れてください。施設名まで特定できなくても、" +
+            "写っている街・地域・都道府県・国名(例:「京都市」「北海道」「フランス」)を必ず入れてください。" +
+            "人物の写真や料理の接写など、場所の手がかりが全く無い写真のみ placeName を空文字にしてください。"
+
+    /** 撮影地点の座標が分かっている場合は、その情報も手がかりとして与える */
+    private fun userPrompt(latitude: Double?, longitude: Double?): String =
+        if (latitude != null && longitude != null) {
+            "この写真は緯度 $latitude ・経度 $longitude 付近で撮影されました。この座標も参考に特定してください。\n" +
+                USER_PROMPT
+        } else {
+            USER_PROMPT
+        }
 
     /**
      * 圧縮済み JPEG から地点を推定する。失敗・未設定時は null を返す(呼び出し側は EXIF 由来の情報をそのまま使う)。
+     * [latitude] / [longitude] は EXIF の GPS(あれば AI の手がかりとして使う)。
      */
-    suspend fun recognize(file: File): RecognizedPlace? = withContext(Dispatchers.IO) {
+    suspend fun recognize(
+        file: File,
+        latitude: Double? = null,
+        longitude: Double? = null,
+    ): RecognizedPlace? = withContext(Dispatchers.IO) {
         if (!isConfigured) return@withContext null
         if (!file.exists() || file.length() == 0L || file.length() > MAX_IMAGE_BYTES) return@withContext null
         try {
             val base64 = Base64.encodeToString(file.readBytes(), Base64.NO_WRAP)
-            val body = buildRequestBody(base64)
-            val content = requestCompletion(body) ?: return@withContext null
-            parsePlace(content)
+            val body = buildRequestBody(base64, latitude, longitude)
+            for (attempt in 1..MAX_ATTEMPTS) {
+                val content = requestCompletion(body)
+                if (content != null) {
+                    val parsed = parsePlace(content)
+                    if (parsed == null) Log.w(TAG, "place not recognized: ${content.take(200)}")
+                    return@withContext parsed
+                }
+                if (attempt < MAX_ATTEMPTS) {
+                    Log.w(TAG, "recognize attempt $attempt failed, retrying")
+                    Thread.sleep(600L * attempt)
+                }
+            }
+            null
         } catch (e: Exception) {
             Log.w(TAG, "recognize failed: ${e.message}")
             null
         }
     }
 
-    private fun buildRequestBody(base64: String): String {
+    private fun buildRequestBody(base64: String, latitude: Double?, longitude: Double?): String {
         val sb = StringBuilder()
         sb.append("{\"model\":\"").append(escape(BuildConfig.OPENAI_VISION_MODEL)).append("\",\"messages\":[")
         sb.append("{\"role\":\"system\",\"content\":\"").append(escape(SYSTEM_PROMPT)).append("\"},")
         sb.append("{\"role\":\"user\",\"content\":[")
-        sb.append("{\"type\":\"text\",\"text\":\"").append(escape(USER_PROMPT)).append("\"},")
+        sb.append("{\"type\":\"text\",\"text\":\"").append(escape(userPrompt(latitude, longitude))).append("\"},")
         sb.append("{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/jpeg;base64,")
             .append(base64).append("\"}}")
         sb.append("]}]}")
@@ -102,8 +132,8 @@ object PhotoAiRecognizer {
     private fun requestCompletion(jsonBody: String): String? {
         val conn = (URL(ENDPOINT).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
-            connectTimeout = 20_000
-            readTimeout = 60_000
+            connectTimeout = 30_000
+            readTimeout = 120_000
             doOutput = true
             setRequestProperty("Content-Type", "application/json")
             setRequestProperty("Authorization", "Bearer ${BuildConfig.OPENAI_API_KEY}")

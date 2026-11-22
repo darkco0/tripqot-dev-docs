@@ -1516,7 +1516,10 @@ class AppViewModel : ViewModel() {
             val jobs = targets.map { photo ->
                 async(Dispatchers.IO) {
                     semaphore.withPermit {
-                        runCatching { PhotoAiRecognizer.recognize(photo.input.file) }.getOrNull()
+                        // GPS がある写真は座標も手がかりとして AI に渡す
+                        runCatching {
+                            PhotoAiRecognizer.recognize(photo.input.file, photo.lat, photo.lng)
+                        }.getOrNull()
                     } to photo.id
                 }
             }

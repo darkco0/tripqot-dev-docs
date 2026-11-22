@@ -8,6 +8,7 @@ import com.amplifyframework.api.graphql.GraphQLResponse
 import com.amplifyframework.api.graphql.SimpleGraphQLRequest
 import com.amplifyframework.core.Amplify
 import com.tripqot.app.BuildConfig
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -26,6 +27,9 @@ object ApiClient {
     const val API_IAM = "tripqotIam"
 
     private const val TAG = "tripqot.net"
+
+    /** 一時的なネットワーク失敗(タイムアウト等)に備えた再試行回数 */
+    private const val MAX_ATTEMPTS = 3
 
     suspend fun <T : Any> query(
         apiName: String,
@@ -48,13 +52,31 @@ object ApiClient {
             Log.i(TAG, "query → api=$apiName doc=${document.firstLine()}")
         }
 
+        // mutation は再実行すると二重登録になり得るため再試行しない(query のみ再試行する)
+        val attempts = if (document.trimStart().startsWith("mutation")) 1 else MAX_ATTEMPTS
+        var lastError: Throwable? = null
+        for (attempt in 0 until attempts) {
+            try {
+                return execute(apiName, request)
+            } catch (e: Throwable) {
+                lastError = e
+                if (attempt < attempts - 1) {
+                    Log.w(TAG, "query retry ${attempt + 1}/$attempts api=$apiName: ${e.message}")
+                    delay(800L * (attempt + 1))
+                }
+            }
+        }
+        throw lastError ?: IllegalStateException("GraphQL request failed: api=$apiName")
+    }
+
+    private suspend fun <T : Any> execute(apiName: String, request: GraphQLRequest<T>): T? {
         val response: GraphQLResponse<T> = suspendCancellableCoroutine { cont ->
             Amplify.API.query(
                 apiName,
                 request,
                 { result -> cont.resume(result) },
                 { error ->
-                    Log.e(TAG, "query ✗ api=$apiName doc=${document.firstLine()}", error)
+                    Log.e(TAG, "query ✗ api=$apiName", error)
                     cont.resumeWithException(error)
                 },
             )
