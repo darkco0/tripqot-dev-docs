@@ -1,6 +1,7 @@
 package com.tripqot.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -72,7 +73,7 @@ fun NotificationsScreen(vm: AppViewModel) {
         }
 
         items(vm.notifications) { n ->
-            NotificationCard(n)
+            NotificationCard(n, vm)
         }
 
         item {
@@ -88,8 +89,35 @@ fun NotificationsScreen(vm: AppViewModel) {
 }
 
 @Composable
-private fun NotificationCard(n: AppNotification) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+private fun NotificationCard(n: AppNotification, vm: AppViewModel) {
+    // Web版 user-notification.tsx と同じ遷移先(旅程/掲示板トピック)を計算する
+    val onClick: (() -> Unit)? = when (n.type) {
+        "like", "quote" -> {
+            val u = n.username?.takeIf { it.isNotBlank() }
+            val id = n.tripPlanID?.takeIf { it.isNotBlank() }
+            if (u != null && id != null) ({ vm.navigate(AppRoute.TripDetail(u, id)) }) else null
+        }
+        "comment" -> {
+            val parts = n.fromTripPlanID?.split(":")
+            val u = parts?.getOrNull(0)?.takeIf { it.isNotBlank() }
+            val id = parts?.getOrNull(1)?.takeIf { it.isNotBlank() }
+            if (u != null && id != null) ({ vm.navigate(AppRoute.TripDetail(u, id)) }) else null
+        }
+        "bbs" -> {
+            val parts = n.fromTripPlanID?.split(":")
+            val u = parts?.getOrNull(0)?.takeIf { it.isNotBlank() }
+            val id = parts?.getOrNull(1)?.takeIf { it.isNotBlank() }
+            if (u != null && id != null) {
+                ({ vm.openBbsTopicFromNotification(u, id, n.fromTripPlanName ?: "") })
+            } else null
+        }
+        else -> null
+    }
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+    ) {
         Row(
             modifier = Modifier.padding(12.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),

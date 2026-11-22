@@ -1,7 +1,10 @@
 package com.tripqot.app.ui
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.ClickableText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Schedule
@@ -32,6 +36,7 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -39,9 +44,71 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+
+/** 外部 URL を既定のブラウザ等で開く(実機では Google マップ等のアプリが起動する)。 */
+fun openUrl(context: android.content.Context, url: String) {
+    val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return
+    runCatching {
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }
+}
+
+/** 文字列中に現れる URL を検出する(末尾の句読点・括弧を含めない)。 */
+private val URL_REGEX = Regex("""https?://[^\s<>"'）)】\]]+""")
+
+/**
+ * 本文中の URL を自動検出してタップ可能なリンクとして描画する。
+ * Web版の紹介文・地点メモ・住所など、外部リンクを含む可能性のある本文に使う。
+ */
+@Composable
+fun LinkifiedText(
+    text: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = MaterialTheme.typography.bodyMedium,
+    color: Color = Color.Unspecified,
+) {
+    val context = LocalContext.current
+    val linkColor = MaterialTheme.colorScheme.primary
+    val baseColor = if (color == Color.Unspecified) MaterialTheme.colorScheme.onSurface else color
+    val annotated = remember(text, baseColor, linkColor) {
+        buildAnnotatedString {
+            var last = 0
+            URL_REGEX.findAll(text).forEach { m ->
+                if (m.range.first > last) append(text.substring(last, m.range.first))
+                val url = m.value
+                pushStringAnnotation(tag = "url", annotation = url)
+                withStyle(SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline)) {
+                    append(url)
+                }
+                pop()
+                last = m.range.last + 1
+            }
+            if (last < text.length) append(text.substring(last))
+        }
+    }
+    ClickableText(
+        text = annotated,
+        modifier = modifier,
+        style = style.copy(color = baseColor),
+        onClick = { offset ->
+            annotated.getStringAnnotations(tag = "url", start = offset, end = offset)
+                .firstOrNull()?.let { openUrl(context, it.item) }
+        },
+    )
+}
 
 /** Web版ようなS3(protected)画像の表示。key はバケット内のキー。 */
 @Composable
@@ -421,15 +488,43 @@ fun EnlargePhotoDialog(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                S3Image(
-                    vm = vm,
-                    key = if (!planId.isNullOrBlank() && !current.isNullOrBlank()) "$planId/$current" else null,
-                    identityID = identityID,
-                    contentDescription = title,
+                // ピンチ/ドラッグで拡大・移動できるようにする(要件: 拡大後のズーム)
+                var scale by remember(current) { mutableFloatStateOf(1f) }
+                var offsetX by remember(current) { mutableFloatStateOf(0f) }
+                var offsetY by remember(current) { mutableFloatStateOf(0f) }
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(4f / 3f),
-                )
+                        .aspectRatio(4f / 3f)
+                        .pointerInput(current) {
+                            detectTransformGestures { _, pan, zoom, _ ->
+                                scale = (scale * zoom).coerceIn(1f, 5f)
+                                if (scale <= 1f) {
+                                    offsetX = 0f
+                                    offsetY = 0f
+                                } else {
+                                    offsetX += pan.x
+                                    offsetY += pan.y
+                                }
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    S3Image(
+                        vm = vm,
+                        key = if (!planId.isNullOrBlank() && !current.isNullOrBlank()) "$planId/$current" else null,
+                        identityID = identityID,
+                        contentDescription = title,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer(
+                                scaleX = scale,
+                                scaleY = scale,
+                                translationX = offsetX,
+                                translationY = offsetY,
+                            ),
+                    )
+                }
                 if (photoIDs.size > 1) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),

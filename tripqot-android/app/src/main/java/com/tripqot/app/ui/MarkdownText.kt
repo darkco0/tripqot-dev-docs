@@ -1,8 +1,10 @@
 package com.tripqot.app.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.ClickableText
 import androidx.compose.material3.MaterialTheme
@@ -10,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -20,10 +23,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+
+private val IMAGE_LINE = Regex("""^!\[(.*?)\]\((\S+?)\)\s*$""")
 
 /**
  * Web版の掲示板投稿(Markdown)を軽量に描画する。
- * 対応: 見出し(#/##/###)、太字、斜体、インラインコード、リンク、箇条書き、番号付きリスト、引用。
+ * 対応: 見出し(#/##/###)、太字、斜体、インラインコード、リンク、裸のURL、画像、箇条書き、番号付きリスト、引用。
  * 完全な CommonMark ではなく、実用上必要な範囲に限定した簡易レンダラ。
  */
 @Composable
@@ -75,6 +81,19 @@ fun MarkdownText(
                     style = style,
                     onLinkClick = onLinkClick,
                 )
+                line.startsWith("![") -> {
+                    val m = IMAGE_LINE.matchEntire(line)
+                    if (m != null) {
+                        MarkdownImage(url = m.groupValues[2], alt = m.groupValues[1], onLinkClick = onLinkClick)
+                    } else {
+                        InlineText(
+                            annotated = inline(line, color, linkColor),
+                            style = style,
+                            color = color,
+                            onLinkClick = onLinkClick,
+                        )
+                    }
+                }
                 else -> InlineText(
                     annotated = inline(line, color, linkColor),
                     style = style,
@@ -84,6 +103,23 @@ fun MarkdownText(
             }
         }
     }
+}
+
+@Composable
+private fun MarkdownImage(
+    url: String,
+    alt: String,
+    onLinkClick: ((String) -> Unit)?,
+) {
+    AsyncImage(
+        model = url,
+        contentDescription = alt.ifBlank { null },
+        contentScale = ContentScale.Crop,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(220.dp)
+            .then(if (onLinkClick != null) Modifier.clickable { onLinkClick(url) } else Modifier),
+    )
 }
 
 @Composable
@@ -153,6 +189,22 @@ private fun inline(source: String, baseColor: Color, linkColor: Color): Annotate
                         append(source[i]); i++
                     }
                 }
+                rest.startsWith("![") -> {
+                    val close = source.indexOf(']', i + 2)
+                    val open = if (close > i) source.indexOf('(', close) else -1
+                    val end = if (open == close + 1) source.indexOf(')', open) else -1
+                    if (close > i && open == close + 1 && end > open) {
+                        val url = source.substring(open + 1, end)
+                        pushStringAnnotation(tag = "url", annotation = url)
+                        withStyle(SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline)) {
+                            append(source.substring(i + 2, close))
+                        }
+                        pop()
+                        i = end + 1
+                    } else {
+                        append(source[i]); i++
+                    }
+                }
                 rest.startsWith("[") -> {
                     val close = source.indexOf(']', i + 1)
                     val open = if (close > i) source.indexOf('(', close) else -1
@@ -192,6 +244,22 @@ private fun inline(source: String, baseColor: Color, linkColor: Color): Annotate
                     } else {
                         append(source[i]); i++
                     }
+                }
+                rest.startsWith("http://") || rest.startsWith("https://") -> {
+                    var end = i
+                    while (end < source.length && !source[end].isWhitespace() &&
+                        source[end] != ')' && source[end] != '）' && source[end] != '<' && source[end] != '>'
+                    ) {
+                        end++
+                    }
+                    while (end > i && "、。,.!?;:".contains(source[end - 1])) end--
+                    val url = source.substring(i, end)
+                    pushStringAnnotation(tag = "url", annotation = url)
+                    withStyle(SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline)) {
+                        append(url)
+                    }
+                    pop()
+                    i = end
                 }
                 else -> {
                     append(source[i]); i++

@@ -28,6 +28,8 @@ import com.tripqot.app.data.model.UpdateUserProfileResult
 import com.tripqot.app.data.model.UserComment
 import com.tripqot.app.data.model.UserRequestResult
 import com.tripqot.app.data.model.WithdrawalRequestResult
+import com.tripqot.app.data.model.GeoCodeResult
+import com.tripqot.app.data.model.GeoLocation
 import com.tripqot.app.data.model.GetBbsChannelsByParentData
 import com.tripqot.app.data.model.GetPublishedTripPlanData
 import com.tripqot.app.data.model.GetTranslatedTripPlanData
@@ -46,6 +48,8 @@ import com.tripqot.app.data.model.NewAIBbsData
 import com.tripqot.app.data.model.PostBbsData
 import com.tripqot.app.data.model.PostBbsResult
 import com.tripqot.app.data.model.RemoveLikeToTripPlanData
+import com.tripqot.app.data.model.SearchGeoCodesData
+import com.tripqot.app.data.model.SearchLocationData
 import com.tripqot.app.data.model.SearchPublishedTripPlansData
 import com.tripqot.app.data.model.SpotCommentCount
 import com.tripqot.app.data.model.TripPlan
@@ -359,6 +363,40 @@ class AiChatRepository {
             ),
             GetTranslatedTripPlanData::class.java,
         )?.getTranslatedTripPlan
+
+    /**
+     * 場所名から緯度経度を取得する(Web版 hotel-search.tsx の searchLocation / USER_POOLS)。
+     * ホテル連盟検索(楽天)で使用する。
+     */
+    suspend fun searchLocation(location: String, language: String = "ja"): GeoLocation? =
+        ApiClient.query(
+            ApiClient.API_USER_POOLS,
+            GraphQLDocuments.SEARCH_LOCATION,
+            mapOf("location" to location, "language" to language),
+            SearchLocationData::class.java,
+        )?.searchLocation
+
+    /**
+     * 写真の EXIF(GPS/日時)から場所を推定する(Web版 create-button.tsx の searchGeoCodes / AWS_IAM)。
+     * geocodes は photoID/latitude/longitude を持つ Map のリスト。
+     */
+    suspend fun searchGeoCodes(
+        tripPlanID: String?,
+        geocodes: List<Map<String, Any?>>,
+        language: String = "ja",
+        weekday: Int? = null,
+    ): GeoCodeResult? =
+        ApiClient.query(
+            ApiClient.API_IAM,
+            GraphQLDocuments.SEARCH_GEO_CODES,
+            mapOf(
+                "tripPlanID" to tripPlanID,
+                "geocodes" to geocodes,
+                "language" to language,
+                "weekday" to weekday,
+            ),
+            SearchGeoCodesData::class.java,
+        )?.searchGeoCodes
 
     /** 新規旅程を作成(Web版 create-button.tsx と同じ input 形状) */
     suspend fun createTripPlan(input: Map<String, Any?>): TripPlan? =

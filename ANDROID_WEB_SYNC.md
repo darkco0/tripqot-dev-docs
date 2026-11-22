@@ -1,6 +1,6 @@
 # 网页版 ↔ Android APK 功能对照（同步文档）
 
-更新日期: 2026-11-22（第 6 版：密码重置/邮件杂志/积分显示/首页「我的旅程」Tab/掲示板实时订阅/EtcService 横幅）
+更新日期: 2026-11-22（第 7 版：移除 PR 横幅/移除预设检索标签/外部地图 App/酒店联盟检索/照片快速创建/AI 翻译/链接可点击/图片捏合缩放）
 对象:
 - 网页版: `app/src/`（Next.js / React / TypeScript）
 - APK: `tripqot-android/app/src/main/java/com/tripqot/app/`（Kotlin / Jetpack Compose）
@@ -45,7 +45,7 @@ APK 独有页面：
 | 排序切换（新着/推荐/点赞/引用/我的） | 有 Tab | `HomeScreen.kt` FilterChip（マイ旅程/新着/おすすめ/いいね順/引用順） | 已实现（第 6 版将「我的旅程」并入首页 Tab，`listTripPlans`） |
 | 旅程详情（正文/日程/地点） | `TripPlanBody` | `TripDetailScreen.kt` | 已实现 |
 | 缩略图显示 | `trip-plan-thumbnail` | `Components.kt` `TripPlanThumbnail` | 已实现 |
-| 照片画廊 + 放大 | `TripPlanPhoto` / `enlarge-trip-plan-photo` | `PlanPhotoGallery` + `EnlargePhotoDialog` | 已实现 |
+| 照片画廊 + 放大 | `TripPlanPhoto` / `enlarge-trip-plan-photo` | `PlanPhotoGallery` + `EnlargePhotoDialog` | 已实现（第 7 版：放大后支持捏合缩放/拖动/双击） |
 | 地点缩略图 + 放大 | `spot-thumbnail` | `SpotThumbnail` | 已实现 |
 | 交通方式显示 | `transportationIcons` | `Components.kt` `transportationLabels` | 已实现 |
 | 点赞 | `like-button.tsx` | `TripDetailScreen` + `toggleLike()` | 已实现 |
@@ -56,12 +56,12 @@ APK 独有页面：
 | 地点 AI 提问（AI Agent 互动） | `bbs/topic-body.tsx`（`postBbs(askAI)`） | `SpotCommentsDialog` + `AppViewModel.postSpotComment(askAI=true)` / `AiChatRepository.askSpotAI()` | 已实现（`postBbs(askAI=true)` 带 `routeID/spotId` → 轮询 AI 回答） |
 | 引用元链接（引用自……） | `quote-trip-plan` | `TripDetailScreen`（`quoteOriginTripPlanKey`） | 已实现 |
 | 分类按钮 | `category-button.tsx` | `HomeScreen.kt`(おすすめ) + `AppViewModel.loadRecommendPlans()` | 部分实现（おすすめ分类；其他 category 未接入） |
-| 地图显示（SpotMapping） | `spot-mapping.tsx` | 无 | 未实现 |
-| 翻译 | `getTranslatedTripPlan` | `TripDetailScreen`(翻訳按钮+语言菜单) + `AppViewModel.translatePlan()` | 已实现（ja/en/zh-CN/zh-TW/ko；覆盖说明/标签/地点名/备注/地址/最寄り駅/交通备注） |
+| 地图显示（地点→地図） | `spot-mapping.tsx` | `ui/Components.kt` `openUrl()` + `TripDetailScreen.kt` 地図ボタン | 已实现（第 7 版：地点坐标用 Intent 打开外部 Google 地图 App，无内嵌 SDK/无需 Key） |
+| 翻译 | `getTranslatedTripPlan` | `TripDetailScreen`(翻訳按钮+语言菜单) + `AppViewModel.translatePlan()` | 已实现（ja/en/zh-CN/zh-TW/ko；覆盖说明/标签/地点名/备注/地址/最寄り駅/交通备注。第 7 版：后端 Lambda 由机器翻译改为 AI 翻译） |
 | 浏览数统计 | `addTripPlanViews` | `AppViewModel` 内调用 | 已实现（未验证） |
 | 限定公开访问码 | `share-link.tsx` | `TripDetail` 路由含 `accessCode` | 部分实现 |
 | 旅程新建 | `create-new-trip-plan.tsx` | `TripCreateScreen.kt` | 已实现 |
-| 快速创建（照片自动生成） | `quick-create.tsx` | 无 | 未实现 |
+| 快速创建（照片自动生成） | `quick-create.tsx` | `ui/TripCreateScreen.kt`(写真から作成) + `ui/ImageUtils.kt` + `AppViewModel.quickCreateFromPhotos()` | 已实现（第 7 版：相册批量选图→读 EXIF 时间/GPS→`searchGeoCodes` 判定地点→自动生成 routes/spots 与介绍→`createTripPlan`） |
 | 旅程编辑（属性/标签/日程/地点） | `trip-plan-body/`, `edit-spot/` | `TripEditScreen.kt` | 已实现 |
 | 照片上传 | `post-trip-plan-photo.tsx` | `TripEditScreen.kt`(PlanPhotosCard) | 已实现 |
 | 设置缩略图 | `trip-plan-photo` | `TripEditScreen.kt` | 已实现 |
@@ -71,7 +71,7 @@ APK 独有页面：
 | 公开设置（非公开/限定/公开） | `public-settings.tsx` | `TripEditScreen.kt`(PublishCard) | 已实现 |
 | 旅程删除 | `delete-trip-plan.tsx` | `TripDetailScreen.kt`(削除按钮+确认) + `AppViewModel.deletePlan()` | 已实现 |
 | 属性/标签编辑弹窗 | `edit-attribute`/`edit-tags` | 并入 `TripEditScreen` | 已实现 |
-| 酒店检索（联盟） | `components/affiliate/` | 无 | 未实现 |
+| 酒店检索（联盟） | `components/affiliate/` | `data/HotelSearch.kt`（楽天トラベル SimpleHotelSearch） | 已实现（第 7 版：快速创建中按 GPS 检索最近酒店补全名称/地址/链接） |
 
 ### 2.2 认证 / 用户
 
@@ -106,7 +106,7 @@ APK 独有页面：
 | 话题置顶 | 有 | `BbsScreen.kt`(TopicRow ピン表示 + `pinTop` 並び替え) | 部分实现（显示/排序；无设置置顶的运营 UI） |
 | 面包屑 | 有 | `BbsScreen.kt`(「掲示板 › チャンネル」) | 已实现 |
 | 子频道列表 | 有 | `BbsScreen.kt`(BbsChannelScreen 子频道) + `AppViewModel.loadBbsChildChannels()` | 已实现 |
-| 投稿列表（Markdown 渲染） | `MdEditor`/Markdown | `ui/MarkdownText.kt`（标题/粗体/斜体/代码/链接/列表/引用/删除线） | 已实现（轻量渲染，非完全 CommonMark） |
+| 投稿列表（Markdown 渲染） | `MdEditor`/Markdown | `ui/MarkdownText.kt`（标题/粗体/斜体/代码/链接/列表/引用/删除线） | 已实现（轻量渲染，非完全 CommonMark。第 7 版：掲示板内の画像URL/外部リンクを実際に開けるようにした） |
 | 返回/回复（回帖） | 有 | `BbsTopicScreen` | 已实现 |
 | 对单个投稿回复（replyPostId） | 有 | `BbsTopicScreen`(返信メニュー) + `AppViewModel.replyBbsPost()` | 已实现 |
 | 投稿编辑/删除 | 有 | `BbsTopicScreen`(編集/削除メニュー) + `AppViewModel.updateBbsPost()`/`deleteBbsPost()` | 已实现（本人のみ編集削除） |
@@ -120,7 +120,7 @@ APK 独有页面：
 | 功能 | 网页版 | APK | 状态 |
 |---|---|---|---|
 | 应用内通知列表 | `user-notification.tsx` | `NotificationsScreen.kt` | 已实现 |
-| 按类型生成标题+正文（点赞/引用/评论/掲示板） | 有 | `NotificationsScreen.kt`（`notificationTitle`/`notificationBody`/`notificationDetail`） | 已实现（正文由客户端按 `type` 拼接；`NotificationFromAppForList` 无 body 字段） |
+| 按类型生成标题+正文（点赞/引用/评论/掲示板） | 有 | `NotificationsScreen.kt`（`notificationTitle`/`notificationBody`/`notificationDetail`） | 已实现（正文由客户端按 `type` 拼接；`NotificationFromAppForList` 无 body 字段。第 7 版：通知内の旅程リンクを実際に開けるようにした） |
 | 通知时间显示 | 有 | `formatNotifiedOn()` | 已实现（`yyyy/MM/dd HH:mm`） |
 | 未读徽标 | 有 | `MainActivity.kt`(Badge) | 已实现 |
 | 显示时自动已读 | 有 | `markNotificationsRead` | 已实现 |
@@ -133,10 +133,10 @@ APK 独有页面：
 | 功能 | 网页版 | APK | 状态 |
 |---|---|---|---|
 | 搜索（自由词/标签） | `pages/search.tsx` + `SearchBox` | `HomeScreen.kt`（搜索框）+ `AppViewModel.searchPlans()` | 已实现（自由词/标签） |
-| 搜索（都道府县/国家） | `SearchMap` | `HomeScreen.kt`(都道府県ダイアログ + 国チップ) + `AppViewModel.loadPublishedCountries()` | 已实现 |
-| 国家/类别筛选 | 有 | `HomeScreen.kt`(国チップ=`TAG`検索 / おすすめ=`listCategorizedTripPlans`) | 部分实现 |
+| 搜索（都道府县/国家） | `SearchMap` | `HomeScreen.kt`(都道府県ダイアログ) + `AppViewModel.searchPlans()` | 已实现（第 7 版：検索欄下の国プリセットタグ表示を削除） |
+| 国家/类别筛选 | 有 | `HomeScreen.kt`（都道府県=`TAG`検索 / おすすめ=`listCategorizedTripPlans`） | 部分实现（第 7 版で国チップは非表示に） |
 | 侧边菜单 | `side-menu.tsx` | `ui/SettingsScreens.kt`(SettingsScreen) | 部分实现（设置入口） |
-| 其他服务介绍（EtcService） | `etc-service.tsx` | `HomeScreen.kt`(EtcServiceBanner) | 已实现（PRバナー 2 件 + 閉じると 7 日間非表示=SharedPreferences） |
+| 其他服务介绍（EtcService） | `etc-service.tsx` | 无 | 已移除（第 7 版：PR バナーは表示しない） |
 | 功能建议/咨询表单 | `feature-request.tsx` | `ui/SettingsScreens.kt`(FeatureRequestScreen) + `AppViewModel.sendFeatureRequest()` | 已实现 |
 | 设置画面 | 无独立页 | `ui/SettingsScreens.kt`(SettingsScreen) | 已实现 |
 | 举报功能 | `reportInappropriate` | `BbsTopicScreen`(通報) + `AppViewModel.reportBbsPost()` | 已实现 |
@@ -172,7 +172,7 @@ APK 独有页面：
 10. 推送通知（FCM） ← 未实现（需 Firebase 项目 + `google-services.json`，仅改代码无法完成）
 
 **P2（增强）**
-11. 地图显示 / ~~翻译~~ ✅ / ~~照片备注~~ ✅ / 快速创建（`quick-create.tsx` 照片自动生成） ← 未实现
+11. ~~地图显示~~ ✅ 第 7 版（外部 Google マップ App） / ~~翻译~~ ✅ / ~~照片备注~~ ✅ / ~~快速创建（`quick-create.tsx` 照片自动生成）~~ ✅ 第 7 版
 12. ~~密码重置~~ ✅ 第 6 版 / ~~退会~~ ✅ / ~~邮件杂志设置~~ ✅ 第 6 版 / ~~语言切换~~ ✅ / ~~积分显示~~ ✅ 第 6 版
 13. 揭板：~~Markdown~~ ✅ / ~~投稿编辑删除~~ ✅ / ~~举报~~ ✅ / ~~匿名投稿~~ ✅ / ~~置顶（显示/排序）~~ ✅ / ~~实时订阅~~ ✅ 第 6 版
 

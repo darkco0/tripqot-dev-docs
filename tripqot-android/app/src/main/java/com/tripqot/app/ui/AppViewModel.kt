@@ -17,10 +17,14 @@ import com.amplifyframework.core.Amplify
 import com.tripqot.app.data.AiChatRepository
 import com.tripqot.app.data.ApiClient
 import com.tripqot.app.data.GraphQLDocuments
+import com.tripqot.app.data.HotelsInfo
+import com.tripqot.app.data.RakutenHotels
 import com.tripqot.app.data.model.AppNotification
 import com.tripqot.app.data.model.BbsChannel
 import com.tripqot.app.data.model.BbsPost
 import com.tripqot.app.data.model.BbsTopic
+import com.tripqot.app.data.model.GeoCodeResult
+import com.tripqot.app.data.model.GeoLocation
 import com.tripqot.app.data.model.OnCreateBbsPostData
 import com.tripqot.app.data.model.OnCreateBbsTopicData
 import com.tripqot.app.data.model.RouteModel
@@ -61,6 +65,19 @@ data class SpotCommentTarget(
     val spotId: String,
     val spotName: String,
 )
+
+/** クイック作成用の写真1枚分(Web版 create-button.tsx の PhotoInfo 相当) */
+private data class QuickPhoto(val id: String, val input: PhotoInput) {
+    val dateTime: java.util.Date? get() = input.dateTime
+    val lat: Double? get() = input.latitude
+    val lng: Double? get() = input.longitude
+}
+
+/** クイック作成で生成したルート群と、写真から判定した国 */
+private data class QuickRoutes(val routes: List<Map<String, Any?>>, val country: String?)
+
+/** クイック作成のルート1日分の生成結果 */
+private data class QuickRouteResult(val route: MutableMap<String, Any?>, val country: String?)
 
 class AppViewModel : ViewModel() {
 
@@ -153,6 +170,16 @@ class AppViewModel : ViewModel() {
     var createBusy by mutableStateOf(false)
         private set
     var createError by mutableStateOf<String?>(null)
+        private set
+
+    // ---- クイック作成(写真から自動作成) ----
+    var quickCreateBusy by mutableStateOf(false)
+        private set
+    var quickCreateMessage by mutableStateOf<String?>(null)
+        private set
+    var quickCreateProgress by mutableStateOf(0f)
+        private set
+    var quickCreateError by mutableStateOf<String?>(null)
         private set
 
     // ---- 旅程編集 ----
@@ -250,6 +277,14 @@ class AppViewModel : ViewModel() {
     var translateBusy by mutableStateOf(false)
         private set
     var translateError by mutableStateOf<String?>(null)
+        private set
+
+    // ---- ホテル連盟検索(楽天トラベル) ----
+    var hotelSearchBusy by mutableStateOf(false)
+        private set
+    var hotelSearchError by mutableStateOf<String?>(null)
+        private set
+    var hotelSearchResult by mutableStateOf<HotelsInfo?>(null)
         private set
 
     // ---- ホームのスクロール位置(旅程詳細から戻った時に復元する) ----
@@ -906,6 +941,47 @@ class AppViewModel : ViewModel() {
         translateError = null
     }
 
+    // ------------------------------------------------------------ ホテル連盟検索
+
+    /** 場所名から緯度経度を求め、楽天トラベルで周辺ホテルを検索する(Web版 hotel-search.tsx)。 */
+    fun searchHotels(location: String, radius: String) {
+        if (location.isBlank()) {
+            hotelSearchError = "場所を入力してください"
+            return
+        }
+        hotelSearchBusy = true
+        hotelSearchError = null
+        hotelSearchResult = null
+        viewModelScope.launch {
+            try {
+                val geo = parseLatLng(location) ?: repo.searchLocation(location.trim(), "ja")
+                if (geo?.latitude == null || geo.longitude == null) {
+                    throw IllegalStateException("場所が見つかりませんでした")
+                }
+                hotelSearchResult = RakutenHotels.search(geo.latitude, geo.longitude, radius)
+            } catch (e: Exception) {
+                hotelSearchError = e.message ?: "ホテル検索に失敗しました"
+            } finally {
+                hotelSearchBusy = false
+            }
+        }
+    }
+
+    fun clearHotelSearch() {
+        hotelSearchBusy = false
+        hotelSearchError = null
+        hotelSearchResult = null
+    }
+
+    /** "lat,lng" 形式の入力はそのまま座標として扱う(Web版 findLocationGeo と同じ) */
+    private fun parseLatLng(value: String): GeoLocation? {
+        val parts = value.split(",")
+        if (parts.size != 2) return null
+        val lat = parts[0].trim().toDoubleOrNull() ?: return null
+        val lng = parts[1].trim().toDoubleOrNull() ?: return null
+        return GeoLocation(lat, lng)
+    }
+
     /**
      * 公開旅程を引用して自分の旅程を作成する(Web版 execute-quote-button.tsx と同じ)。
      * 開始/終了地点で範囲を切り出し、写真/サムネイルの紐づけを外して新規の非公開旅程を作成する。
@@ -1149,6 +1225,405 @@ class AppViewModel : ViewModel() {
             }
         }
     }
+
+    // ------------------------------------------------------------ クイック作成(写真から)
+
+    /** クイック作成の状態をクリアする */
+    fun clearQuickCreate() {
+        quickCreateBusy = false
+        quickCreateMessage = null
+        quickCreateProgress = 0f
+        quickCreateError = null
+    }
+
+    /**
+     * ギャラリーで選択した写真から旅程を自動作成する
+     * (Web版 create-button.tsx の MODE_FROMPHOTOS)。EXIF の撮影日時で日付ごとにルートを分け、
+     * GPS の距離(0.5km以内)で地点をまとめ、searchGeoCodes で場所名・住所・営業時間を取得する。
+     * ホテルと判定された地点は楽天トラベルで周辺の宿を検索して補完する。
+     */
+    fun quickCreateFromPhotos(inputs: List<PhotoInput>) {
+        val user = username
+        if (user == null) {
+            quickCreateError = "旅程を作成するにはログインしてください"
+            return
+        }
+        if (inputs.isEmpty()) {
+            quickCreateError = "写真を選択してください"
+            return
+        }
+        val photos = inputs.map { QuickPhoto(repo.newId(), it) }
+        val sorted = photos.filter { it.dateTime != null }.sortedBy { it.dateTime!!.time }
+        if (sorted.isEmpty()) {
+            quickCreateError = "写真に撮影日時の情報がありません。日時情報付きの写真を選択してください。"
+            return
+        }
+        val firstDate = dateOnly(sorted.first().dateTime!!)
+        val startAt = toDateString(firstDate)
+        val month0 = java.util.Calendar.getInstance().apply { time = firstDate }
+            .get(java.util.Calendar.MONTH)
+        var days = 0
+        if (sorted.size > 1) {
+            val lastDate = dateOnly(sorted.last().dateTime!!)
+            days = ((lastDate.time - firstDate.time) / 86_400_000L).toInt()
+            if (days > MAX_DAY_NUM) {
+                quickCreateError =
+                    "写真の期間が${MAX_DAY_NUM}泊を超えています（${startAt}〜${toDateString(lastDate)}）"
+                return
+            }
+        }
+        val tripPlanName = makeQuickTripPlanName(days, month0)
+
+        quickCreateBusy = true
+        quickCreateError = null
+        quickCreateMessage = "写真をアップロードしています…"
+        quickCreateProgress = 0f
+        viewModelScope.launch {
+            try {
+                val me = profile ?: repo.getUser(user).also { profile = it }
+                if (me?.identityID.isNullOrBlank()) {
+                    throw IllegalStateException("ユーザー情報の取得に失敗しました。再度ログインしてください。")
+                }
+                val planId = repo.newId()
+
+                // 写真を S3(protected) へアップロード
+                photos.forEachIndexed { i, photo ->
+                    repo.uploadImage("$planId/${photo.id}", photo.input.file)
+                    quickCreateProgress = 0.35f * (i + 1) / photos.size
+                }
+
+                // 写真から日程・地点を生成
+                quickCreateMessage = "写真から場所を判定しています…"
+                val rc = makeQuickRoutesFromPhoto(planId, sorted) { idx, total ->
+                    quickCreateProgress = 0.35f + 0.45f * (idx + 1) / total.coerceAtLeast(1)
+                }
+
+                quickCreateMessage = "旅程を保存しています…"
+                quickCreateProgress = 0.85f
+                val input = mapOf<String, Any?>(
+                    "username" to user,
+                    "tripPlanID" to planId,
+                    "tripPlanName" to tripPlanName,
+                    "tripPlanTags" to makeQuickTags(days, rc.country),
+                    "accessLevel" to "private",
+                    "publicSettings" to mapOf(
+                        "endSpotID" to "",
+                        "startSpotName" to "",
+                        "endSpotName" to "",
+                        "isHideTime" to false,
+                        "startSpotID" to "",
+                    ),
+                    "identityID" to me?.identityID,
+                    "quoteOriginTripPlanKey" to emptyMap<String, Any?>(),
+                    "quoteDestinationTripPlanKeys" to emptyList<String>(),
+                    "likedUsernames" to emptyList<String>(),
+                    "startAt" to startAt,
+                    "displayName" to me?.displayName,
+                    "hasProfileImage" to (me?.hasProfileImage ?: false),
+                    "routes" to rc.routes,
+                    "description" to "",
+                    "tripVideos" to "",
+                    "tripExpenses" to 0,
+                    "tripExpensesUnit" to "円",
+                    "editingUser" to (me?.displayName?.takeIf { it.isNotBlank() } ?: user),
+                    "tripPlanThumbnailID" to photos.first().id,
+                    "tripPlanPhotoList" to photos.map { p ->
+                        mapOf("photoID" to p.id, "lastModifiedOn" to p.input.lastModifiedSec)
+                    },
+                )
+                val created = repo.createTripPlan(input)
+                    ?: throw IllegalStateException("旅程の作成に失敗しました")
+                quickCreateProgress = 1f
+                navigate(AppRoute.TripDetail(user, created.tripPlanID ?: planId))
+                loadProfile()
+                loadPlans()
+            } catch (e: Exception) {
+                quickCreateError = e.message ?: "旅程の作成に失敗しました"
+            } finally {
+                quickCreateBusy = false
+                quickCreateMessage = null
+            }
+        }
+    }
+
+    /** 写真(撮影日時・GPS)からルート群を生成する(Web版 makeRoutesFromPhoto) */
+    private suspend fun makeQuickRoutesFromPhoto(
+        planId: String,
+        photos: List<QuickPhoto>,
+        onProgress: (Int, Int) -> Unit,
+    ): QuickRoutes {
+        // 作業用: route -> spot -> photos
+        var curroute = mutableListOf<MutableList<QuickPhoto>>()
+        val proutes = mutableListOf(curroute)
+        var curdate: java.util.Date? = null
+        var lastLat: Double? = null
+        var lastLng: Double? = null
+        var spotCount = 0
+        photos.forEach { photo ->
+            val dt = dateOnly(photo.dateTime!!)
+            if (curdate != null) {
+                while (curdate!!.time < dt.time) {
+                    curdate = java.util.Date(curdate!!.time + 86_400_000L)
+                    curroute = mutableListOf()
+                    proutes.add(curroute)
+                    lastLat = null
+                    lastLng = null
+                }
+            } else {
+                curdate = dt
+            }
+            val lat = photo.lat
+            val lng = photo.lng
+            if (lat != null && lng != null) {
+                // 0.5km 以内の写真は同じ地点とみなす
+                if (lastLat != null && lastLng != null && distanceKm(lat, lng, lastLat!!, lastLng!!) < 0.5) {
+                    curroute.last().add(photo)
+                } else {
+                    curroute.add(mutableListOf(photo))
+                    spotCount++
+                }
+                lastLat = lat
+                lastLng = lng
+            } else {
+                if (curroute.isEmpty()) {
+                    curroute.add(mutableListOf(photo))
+                    spotCount++
+                } else {
+                    curroute.last().add(photo)
+                }
+            }
+        }
+
+        val routes = mutableListOf<Map<String, Any?>>()
+        var country: String? = null
+        var lastSpot: MutableMap<String, Any?> = mutableMapOf<String, Any?>(
+            "departureTime" to "",
+            "note" to "",
+            "spotId" to "",
+            "arrivalTime" to "",
+            "name" to "自宅",
+            "spotType" to "home",
+            "transportation" to "walk",
+        )
+        var st = 0
+        proutes.forEachIndexed { i, prt ->
+            val rt: MutableMap<String, Any?>
+            if (prt.isNotEmpty()) {
+                val rtc = quickCreateRoute(planId, lastSpot, prt, spotCount, st, onProgress)
+                rt = rtc.route
+                if (country == null && rtc.country != null) country = rtc.country
+                st += prt.size
+            } else {
+                rt = quickEmptyRoute(dayFirst = i == 0, dayFinal = i == proutes.size - 1)
+            }
+            routes.add(rt)
+            val spots = rt["spots"] as MutableList<MutableMap<String, Any?>>
+            var ls = spots.last()
+            if (ls["spotType"] != "home" && ls["spotType"] != "hotel") {
+                val isLastDay = i == proutes.size - 1
+                ls = mutableMapOf<String, Any?>(
+                    "departureTime" to "",
+                    "note" to "",
+                    "spotId" to repo.newId(),
+                    "arrivalTime" to "",
+                    "name" to if (isLastDay) "自宅" else "ホテル",
+                    "spotType" to if (isLastDay) "home" else "hotel",
+                    "transportation" to "",
+                )
+                spots.add(ls)
+            }
+            lastSpot = ls
+        }
+        return QuickRoutes(routes, country)
+    }
+
+    /** 1日分のルートを写真クラスタから生成する(Web版 createRoute) */
+    private suspend fun quickCreateRoute(
+        planId: String,
+        lastAccommodation: Map<String, Any?>,
+        prt: List<MutableList<QuickPhoto>>,
+        spotCount: Int,
+        st: Int,
+        onProgress: (Int, Int) -> Unit,
+    ): QuickRouteResult {
+        val lastSpot = lastAccommodation.toMutableMap()
+        lastSpot["spotId"] = repo.newId()
+        lastSpot["arrivalTime"] = ""
+        lastSpot["departureTime"] = ""
+        val spots = mutableListOf<MutableMap<String, Any?>>(lastSpot)
+        var country: String? = null
+        for (i in prt.indices) {
+            onProgress(st + i, spotCount)
+            val psp = prt[i]
+            val spt = mutableMapOf<String, Any?>(
+                "departureTime" to getTimeStr(psp.last().dateTime!!),
+                "note" to "",
+                "spotId" to repo.newId(),
+                "arrivalTime" to getTimeStr(psp.first().dateTime!!),
+                "name" to "",
+                "spotType" to "",
+                "transportation" to "",
+                "thumbnailID" to psp.first().id,
+                "photoIDs" to getPhotoIds(psp),
+            )
+            val locinf = findLocation(planId, psp)
+            if (locinf != null) {
+                var laddr = locinf.address
+                var lurl = locinf.url
+                if (!locinf.name.isNullOrBlank()) {
+                    spt["name"] = locinf.name.take(MAX_SPOT_NAME_LENGTH)
+                }
+                if (!locinf.type.isNullOrBlank()) {
+                    spt["spotType"] = locinf.type
+                    val lat = locinf.location?.latitude
+                    val lng = locinf.location?.longitude
+                    if (locinf.type == "hotel" && lat != null && lng != null) {
+                        val hotel = try {
+                            RakutenHotels.search(lat, lng, "0.3").hotels.firstOrNull()
+                        } catch (_: Exception) {
+                            null
+                        }
+                        if (hotel != null && hotel.name.isNotBlank()) {
+                            spt["name"] = hotel.name.take(MAX_SPOT_NAME_LENGTH)
+                            laddr = hotel.address ?: laddr
+                            lurl = hotel.link
+                        }
+                    }
+                }
+                if (!laddr.isNullOrBlank()) {
+                    spt["address"] = if (!lurl.isNullOrBlank()) "$laddr($lurl)" else laddr
+                }
+                if (!locinf.hourOpen.isNullOrBlank()) spt["businessHourOpen"] = locinf.hourOpen
+                if (!locinf.hourClose.isNullOrBlank()) spt["businessHourClose"] = locinf.hourClose
+                if (country == null && !locinf.country.isNullOrBlank()) country = locinf.country
+            }
+            if (!lastSpot["name"].toString().isNullOrBlank() && spt["name"] == lastSpot["name"]) {
+                // 直前の宿泊地と同じ場所なら写真を統合する
+                lastSpot["departureTime"] = spt["departureTime"]
+                val prev = (lastSpot["photoIDs"] as? List<*>)?.filterIsInstance<String>() ?: emptyList()
+                val added = (spt["photoIDs"] as? List<*>)?.filterIsInstance<String>() ?: emptyList()
+                lastSpot["photoIDs"] = (prev + added).distinct().take(MAX_SPOT_PHOTO_NUM)
+            } else {
+                spots.add(spt)
+                if (spots.size >= MAX_SPOT_NUM) break
+            }
+        }
+        return QuickRouteResult(mutableMapOf<String, Any?>("routeID" to repo.newId(), "spots" to spots), country)
+    }
+
+    /** 写真クラスタから searchGeoCodes で場所情報を取得する(Web版 findLocation) */
+    private suspend fun findLocation(planId: String, pspot: List<QuickPhoto>): GeoCodeResult? {
+        val geocodes = pspot.mapNotNull { photo ->
+            val lat = photo.lat
+            val lng = photo.lng
+            if (lat != null && lng != null) {
+                mapOf<String, Any?>("photoID" to photo.id, "latitude" to lat, "longitude" to lng)
+            } else {
+                null
+            }
+        }
+        if (geocodes.isEmpty()) return null
+        val weekday = pspot.first().dateTime?.let { dayOfWeekSun0(it) }
+        return repo.searchGeoCodes(planId, geocodes, "ja", weekday)
+    }
+
+    /** 写真がない日のテンプレートルート(Web版 createEmptyRoute) */
+    private fun quickEmptyRoute(dayFirst: Boolean, dayFinal: Boolean): MutableMap<String, Any?> =
+        mutableMapOf<String, Any?>(
+            "routeID" to repo.newId(),
+            "spots" to mutableListOf<MutableMap<String, Any?>>(
+                mutableMapOf<String, Any?>(
+                    "departureTime" to "09:00",
+                    "note" to "",
+                    "spotId" to repo.newId(),
+                    "arrivalTime" to "",
+                    "name" to if (dayFirst) "自宅" else "ホテル",
+                    "spotType" to if (dayFirst) "home" else "hotel",
+                    "transportation" to "walk",
+                ),
+                mutableMapOf<String, Any?>(
+                    "departureTime" to "17:30",
+                    "note" to "",
+                    "spotId" to repo.newId(),
+                    "arrivalTime" to "09:30",
+                    "name" to "観光スポット",
+                    "spotType" to "",
+                    "transportation" to "",
+                ),
+                mutableMapOf<String, Any?>(
+                    "departureTime" to "",
+                    "note" to "",
+                    "spotId" to repo.newId(),
+                    "arrivalTime" to "19:00",
+                    "name" to if (dayFinal) "自宅" else "ホテル",
+                    "spotType" to if (dayFinal) "home" else "hotel",
+                    "transportation" to "",
+                ),
+            ),
+        )
+
+    private fun dateOnly(dt: java.util.Date): java.util.Date {
+        val cal = java.util.Calendar.getInstance()
+        cal.time = dt
+        cal.set(java.util.Calendar.HOUR_OF_DAY, 0)
+        cal.set(java.util.Calendar.MINUTE, 0)
+        cal.set(java.util.Calendar.SECOND, 0)
+        cal.set(java.util.Calendar.MILLISECOND, 0)
+        return cal.time
+    }
+
+    private fun toDateString(dt: java.util.Date): String =
+        java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(dt)
+
+    private fun getTimeStr(dt: java.util.Date): String {
+        val cal = java.util.Calendar.getInstance()
+        cal.time = dt
+        val h = cal.get(java.util.Calendar.HOUR_OF_DAY)
+        val m = cal.get(java.util.Calendar.MINUTE)
+        return (if (h < 10) "0" else "") + h + ":" + (if (m < 10) "0" else "") + m
+    }
+
+    /** JS の Date.getDay() と同じ(日曜=0〜土曜=6) */
+    private fun dayOfWeekSun0(dt: java.util.Date): Int {
+        val cal = java.util.Calendar.getInstance()
+        cal.time = dt
+        return cal.get(java.util.Calendar.DAY_OF_WEEK) - 1
+    }
+
+    private fun distanceKm(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
+        val r = Math.PI / 180.0
+        val la1 = lat1 * r
+        val lo1 = lng1 * r
+        val la2 = lat2 * r
+        val lo2 = lng2 * r
+        return 6371.0 * Math.acos(
+            Math.cos(la1) * Math.cos(la2) * Math.cos(lo2 - lo1) + Math.sin(la1) * Math.sin(la2),
+        )
+    }
+
+    /** Web版 create-button.tsx の makeTripPlanName と同じく季節名を付与する */
+    private fun makeQuickTripPlanName(days: Int, month0: Int): String {
+        val season = when (month0) {
+            11, 0, 1 -> "冬"
+            2, 3, 4 -> "春"
+            5, 6, 7 -> "夏"
+            else -> "秋"
+        }
+        return "${season}の${daysTag(days)}の旅"
+    }
+
+    private fun makeQuickTags(days: Int, country: String?): List<String> {
+        val tags = mutableListOf(daysTag(days))
+        if (!country.isNullOrBlank()) {
+            country.split("|").forEach { tag ->
+                if (tag.isNotBlank() && !tags.contains(tag)) tags.add(tag)
+            }
+        }
+        return tags
+    }
+
+    private fun getPhotoIds(psp: List<QuickPhoto>): List<String> =
+        psp.take(MAX_SPOT_PHOTO_NUM).map { it.id }
 
     // ------------------------------------------------------------ 旅程編集
 
@@ -1701,6 +2176,29 @@ class AppViewModel : ViewModel() {
             } finally {
                 bbsPostsBusy = false
             }
+        }
+    }
+
+    /**
+     * 通知から掲示板トピックを開く。
+     * 通知には channelId が含まれないため、トピック情報から channelId を解決してから遷移する。
+     */
+    fun openBbsTopicFromNotification(ownername: String, topicId: String, topicTitle: String) {
+        viewModelScope.launch {
+            val channelId = try {
+                repo.listChannelTopics(ownername = ownername, topicId = topicId, member = username != null)
+                    .firstOrNull()?.channelId ?: ""
+            } catch (_: Exception) {
+                ""
+            }
+            navigate(
+                AppRoute.BbsTopic(
+                    channelId = channelId,
+                    ownername = ownername,
+                    topicId = topicId,
+                    topicTitle = topicTitle,
+                ),
+            )
         }
     }
 
@@ -2498,5 +2996,8 @@ class AppViewModel : ViewModel() {
         const val UPTYPE_SPOT_DEL = 7
         const val UPTYPE_ATTR_UPD = 8
         const val UPTYPE_END = 9
+
+        /** Web版 Constant.ts の MAX_SPOT_NAME_LENGTH と同じ値 */
+        const val MAX_SPOT_NAME_LENGTH = 30
     }
 }

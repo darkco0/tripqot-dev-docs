@@ -31,6 +31,77 @@ fun compressImageToJpeg(context: Context, uri: Uri): File {
     return outFile
 }
 
+/**
+ * クイック作成用に読み取った写真情報(Web版 create-button.tsx の PhotoInfo 相当)。
+ * file は圧縮済み JPEG。dateTime は EXIF の撮影日時、latitude/longitude は GPS。
+ */
+data class PhotoInput(
+    val file: File,
+    val lastModifiedSec: Long,
+    val dateTime: java.util.Date?,
+    val latitude: Double?,
+    val longitude: Double?,
+)
+
+/**
+ * ギャラリーで選択した複数写真から撮影日時(EXIF)・GPS を読み取り、
+ * 圧縮済み JPEG とともに返す(Web版 create-button.tsx の readPhotosInfo 相当)。
+ * EXIF が読めない写真は日時/GPS なしとして扱い、圧縮に失敗した写真は除外する。
+ */
+fun readPhotoInputs(context: Context, uris: List<Uri>): List<PhotoInput> {
+    val result = mutableListOf<PhotoInput>()
+    for (uri in uris) {
+        var dateTime: java.util.Date? = null
+        var latitude: Double? = null
+        var longitude: Double? = null
+        try {
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                val exif = ExifInterface(stream)
+                dateTime = parseExifDateTime(
+                    exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)
+                        ?: exif.getAttribute(ExifInterface.TAG_DATETIME),
+                )
+                val latLong = FloatArray(2)
+                if (exif.getLatLong(latLong)) {
+                    latitude = latLong[0].toDouble()
+                    longitude = latLong[1].toDouble()
+                }
+            }
+        } catch (_: Exception) {
+            // EXIF が読めない写真は日時/GPS なしとして扱う
+        }
+        val file = try {
+            compressImageToJpeg(context, uri)
+        } catch (_: Exception) {
+            continue
+        }
+        val lastModified = readLastModifiedSec(context, uri)
+            ?: ((dateTime?.time ?: System.currentTimeMillis()) / 1000)
+        result.add(PhotoInput(file, lastModified, dateTime, latitude, longitude))
+    }
+    return result
+}
+
+/** EXIF の "yyyy:MM:dd HH:mm:ss" 形式を Date に変換する */
+private fun parseExifDateTime(value: String?): java.util.Date? {
+    if (value.isNullOrBlank()) return null
+    return try {
+        java.text.SimpleDateFormat("yyyy:MM:dd HH:mm:ss", java.util.Locale.US).parse(value)
+    } catch (_: Exception) {
+        null
+    }
+}
+
+/** MediaStore から最終更新日時(秒)を取得する */
+private fun readLastModifiedSec(context: Context, uri: Uri): Long? =
+    try {
+        context.contentResolver
+            .query(uri, arrayOf(android.provider.MediaStore.MediaColumns.DATE_MODIFIED), null, null, null)
+            ?.use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else null }
+    } catch (_: Exception) {
+        null
+    }
+
 private fun loadScaledBitmap(context: Context, uri: Uri): Bitmap {
     val cr = context.contentResolver
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }

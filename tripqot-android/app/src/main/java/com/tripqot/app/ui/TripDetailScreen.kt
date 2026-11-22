@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -136,7 +137,7 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
         }
         val shownDesc = translated?.translatedDesc ?: plan.description
         shownDesc?.takeIf { it.isNotBlank() }?.let {
-            item { Text(text = it, style = MaterialTheme.typography.bodyMedium) }
+            item { LinkifiedText(text = it, style = MaterialTheme.typography.bodyMedium) }
         }
 
         // ---- 翻訳(Web版 getTranslatedTripPlan 相当) ----
@@ -703,7 +704,7 @@ private fun RouteCard(
                         )
                         val note = translatedSpot?.transportationNote ?: spot.transportationNote
                         note?.takeIf { it.isNotBlank() }?.let {
-                            Text(
+                            LinkifiedText(
                                 text = "　　　$it",
                                 style = MaterialTheme.typography.labelSmall,
                             )
@@ -779,7 +780,21 @@ private fun SpotRow(
             Text(text = time, style = MaterialTheme.typography.labelSmall)
         }
         (translatedSpot?.address ?: spot.address)?.takeIf { it.isNotBlank() }?.let {
-            Text(text = it, style = MaterialTheme.typography.labelSmall)
+            LinkifiedText(text = it, style = MaterialTheme.typography.labelSmall)
+        }
+        // Web版 search-map/spot-address 相当: 地点を外部 Google マップアプリで開く
+        val mapQuery = (translatedSpot?.address ?: spot.address)?.takeIf { it.isNotBlank() }
+            ?: spot.name?.takeIf { it.isNotBlank() }
+        if (mapQuery != null) {
+            val context = LocalContext.current
+            OutlinedButton(
+                onClick = {
+                    openUrl(
+                        context,
+                        "https://www.google.com/maps/search/?api=1&query=${Uri.encode(mapQuery)}",
+                    )
+                },
+            ) { Text("地図で開く") }
         }
         (translatedSpot?.nearestStation ?: spot.nearestStation)?.takeIf { it.isNotBlank() }?.let {
             Text(text = "最寄り駅: $it", style = MaterialTheme.typography.labelSmall)
@@ -798,7 +813,7 @@ private fun SpotRow(
             Text(text = businessHour, style = MaterialTheme.typography.labelSmall)
         }
         (translatedSpot?.note ?: spot.note)?.takeIf { it.isNotBlank() }?.let {
-            Text(text = it, style = MaterialTheme.typography.bodySmall)
+            LinkifiedText(text = it, style = MaterialTheme.typography.bodySmall)
         }
         val budget = spot.budget
         if (budget != null && budget > 0) {

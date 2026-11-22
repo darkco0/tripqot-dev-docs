@@ -34,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.tripqot.app.data.model.BbsChannel
@@ -43,6 +44,18 @@ import com.tripqot.app.data.model.BbsTopic
 private const val AI_NAME = "TripGPT"
 private const val MAX_TOPIC_LENGTH = 60
 private const val ANONYMOUS_NAME = "名無しさん"
+
+/** 掲示板画像の公開 S3 バケット(Web版 NEXT_PUBLIC_BBS_FILE_URL と同じ) */
+private const val BBS_FILE_URL = "https://tqmaterial-net.s3.ap-northeast-1.amazonaws.com/bbs/"
+
+/** 本文中の画像プレースホルダ (img://filename) を実際の S3 URL に置換する(Web版 markdown.tsx と同じ)。 */
+private fun resolveBbsImages(content: String?, postId: String?): String? {
+    if (content == null) return null
+    val pid = postId?.takeIf { it.isNotBlank() } ?: return content
+    return content.replace(Regex("""\(img://([^)]*)\)""")) { m ->
+        "($BBS_FILE_URL$pid/${m.groupValues[1]})"
+    }
+}
 
 /** Web版 getBbsChannelName と同じく指定言語の名称を返す */
 private fun channelName(channel: BbsChannel): String {
@@ -478,6 +491,7 @@ private fun PostCard(
     onReport: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     val author = post.displayName?.takeIf { it.isNotBlank() }
         ?: post.username
         ?: ANONYMOUS_NAME
@@ -522,7 +536,10 @@ private fun PostCard(
                     }
                 }
             }
-            MarkdownText(text = post.content)
+            MarkdownText(
+                text = resolveBbsImages(post.content, post.postId),
+                onLinkClick = { openUrl(context, it) },
+            )
             Text(
                 text = post.createdOn ?: "",
                 style = MaterialTheme.typography.labelSmall,

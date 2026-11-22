@@ -216,6 +216,34 @@ data class GetTripPlanData(val getTripPlan: TripPlan? = null)
 
 data class GetPublishedTripPlanData(val getPublishedTripPlan: TripPlan? = null)
 
+// ------------------------------------------------------------------ 位置情報/ホテル検索
+
+/** 緯度経度(Web版 GeoCodes / LocationInfo.location) */
+data class GeoLocation(
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+)
+
+/** searchLocation の戻り値(Web版 searchLocation / USER_POOLS) */
+data class SearchLocationData(val searchLocation: GeoLocation? = null)
+
+/**
+ * searchGeoCodes の戻り値(Web版 LocationInfo)。
+ * 写真の EXIF(GPS/日時)から場所を推定するために使用する。
+ */
+data class GeoCodeResult(
+    val name: String? = null,
+    val address: String? = null,
+    val hourOpen: String? = null,
+    val hourClose: String? = null,
+    val country: String? = null,
+    val url: String? = null,
+    val type: String? = null,
+    val location: GeoLocation? = null,
+)
+
+data class SearchGeoCodesData(val searchGeoCodes: GeoCodeResult? = null)
+
 data class CreateTripPlanData(val createTripPlan: TripPlan? = null)
 
 data class UpdateTripPlanData(val updateTripPlan: TripPlan? = null)

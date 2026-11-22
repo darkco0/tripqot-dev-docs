@@ -259,6 +259,38 @@ object GraphQLDocuments {
         }
     """.trimIndent()
 
+    /** 場所名から緯度経度を取得(Web版 affiliate/hotel-search.tsx の searchLocation / USER_POOLS) */
+    val SEARCH_LOCATION = """
+        query SearchLocation(${'$'}location: String!, ${'$'}language: String) {
+          searchLocation(location: ${'$'}location, language: ${'$'}language) {
+            latitude
+            longitude
+          }
+        }
+    """.trimIndent()
+
+    /**
+     * 写真の EXIF(GPS/日時)から場所を推定する(Web版 create-button.tsx の searchGeoCodes / AWS_IAM)。
+     * 変数 geocodes は [{photoID, latitude, longitude}] 形式。
+     */
+    val SEARCH_GEO_CODES = """
+        query SearchGeoCodes(${'$'}tripPlanID: String, ${'$'}geocodes: [GeoCodesInput!], ${'$'}language: String, ${'$'}weekday: Int) {
+          searchGeoCodes(tripPlanID: ${'$'}tripPlanID, geocodes: ${'$'}geocodes, language: ${'$'}language, weekday: ${'$'}weekday) {
+            name
+            address
+            hourOpen
+            hourClose
+            country
+            url
+            type
+            location {
+              latitude
+              longitude
+            }
+          }
+        }
+    """.trimIndent()
+
     val ADD_FIRST_PUBLISHED_ON = """
         mutation AddFirstPublishedOn(${'$'}tripPlanKey: TripPlanKeyInput) {
           addFirstPublishedOn(tripPlanKey: ${'$'}tripPlanKey)
