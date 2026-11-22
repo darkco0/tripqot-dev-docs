@@ -9,10 +9,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -24,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -33,6 +41,7 @@ import com.tripqot.app.data.model.BbsTopic
 
 private const val AI_NAME = "TripGPT"
 private const val MAX_TOPIC_LENGTH = 60
+private const val ANONYMOUS_NAME = "名無しさん"
 
 /** Web版 getBbsChannelName と同じく指定言語の名称を返す */
 private fun channelName(channel: BbsChannel): String {
@@ -131,7 +140,10 @@ private fun ChannelRow(vm: AppViewModel, channel: BbsChannel) {
 
 @Composable
 fun BbsChannelScreen(vm: AppViewModel, route: AppRoute.BbsChannel) {
-    LaunchedEffect(route) { vm.loadChannelTopics(route.channelId) }
+    LaunchedEffect(route) {
+        vm.loadChannelTopics(route.channelId)
+        vm.loadBbsChildChannels(route.channelId)
+    }
     var showCreate by remember { mutableStateOf(false) }
 
     LazyColumn(
@@ -140,12 +152,29 @@ fun BbsChannelScreen(vm: AppViewModel, route: AppRoute.BbsChannel) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        // パンくずリスト(Web版の breadcrumb 相当)
+        item {
+            Text(
+                text = "掲示板 › ${route.channelName}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         item {
             Text(
                 text = route.channelName,
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
             )
+        }
+
+        // 子チャンネル一覧
+        if (vm.bbsChildChannels.isNotEmpty()) {
+            item { Text("サブチャンネル", style = MaterialTheme.typography.labelMedium) }
+            items(vm.bbsChildChannels) { child ->
+                ChannelRow(vm, child)
+            }
+            item { HorizontalDivider() }
         }
 
         item {
@@ -174,8 +203,8 @@ fun BbsChannelScreen(vm: AppViewModel, route: AppRoute.BbsChannel) {
     if (showCreate) {
         CreateTopicDialog(
             onDismiss = { showCreate = false },
-            onCreate = { title, content, askAI ->
-                vm.createBbsTopic(route.channelId, title, content, askAI)
+            onCreate = { title, content, askAI, anonymous ->
+                vm.createBbsTopic(route.channelId, title, content, askAI, anonymous)
                 showCreate = false
             },
         )
@@ -201,11 +230,20 @@ private fun TopicRow(vm: AppViewModel, channelId: String, topic: BbsTopic) {
             },
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                text = topic.topic ?: "(無題)",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (topic.pinTop == true) {
+                    Icon(
+                        imageVector = Icons.Filled.PushPin,
+                        contentDescription = "ピン留め",
+                        modifier = Modifier.padding(end = 4.dp),
+                    )
+                }
+                Text(
+                    text = topic.topic ?: "(無題)",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
             Text(
                 text = "by ${topic.ownername ?: ""}  投稿 ${topic.postCount ?: 0}",
                 style = MaterialTheme.typography.labelSmall,
@@ -217,18 +255,19 @@ private fun TopicRow(vm: AppViewModel, channelId: String, topic: BbsTopic) {
 @Composable
 private fun CreateTopicDialog(
     onDismiss: () -> Unit,
-    onCreate: (String, String, Boolean) -> Unit,
+    onCreate: (String, String, Boolean, Boolean) -> Unit,
 ) {
     var title by remember { mutableStateOf("") }
     var content by remember { mutableStateOf("") }
     var askAI by remember { mutableStateOf(true) }
+    var anonymous by remember { mutableStateOf(false) }
     val titleError = title.length > MAX_TOPIC_LENGTH
 
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
             TextButton(
-                onClick = { onCreate(title.trim(), content, askAI) },
+                onClick = { onCreate(title.trim(), content, askAI, anonymous) },
                 enabled = title.isNotBlank() && !titleError && content.isNotBlank(),
             ) { Text("作成") }
         },
@@ -247,7 +286,7 @@ private fun CreateTopicDialog(
                 OutlinedTextField(
                     value = content,
                     onValueChange = { content = it },
-                    label = { Text("本文") },
+                    label = { Text("本文（Markdown 可）") },
                     minLines = 4,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -257,6 +296,13 @@ private fun CreateTopicDialog(
                 ) {
                     Text("AI に回答させる", style = MaterialTheme.typography.bodyMedium)
                     Switch(checked = askAI, onCheckedChange = { askAI = it })
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text("匿名で投稿", style = MaterialTheme.typography.bodyMedium)
+                    Switch(checked = anonymous, onCheckedChange = { anonymous = it })
                 }
             }
         },
@@ -269,6 +315,10 @@ private fun CreateTopicDialog(
 fun BbsTopicScreen(vm: AppViewModel, route: AppRoute.BbsTopic) {
     LaunchedEffect(route) { vm.loadTopicPosts(route.ownername, route.topicId) }
     var reply by remember { mutableStateOf("") }
+    var replyTo by remember { mutableStateOf<BbsPost?>(null) }
+    var anonymous by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<BbsPost?>(null) }
+    var editText by remember { mutableStateOf("") }
 
     LazyColumn(
         modifier = Modifier
@@ -276,6 +326,13 @@ fun BbsTopicScreen(vm: AppViewModel, route: AppRoute.BbsTopic) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        item {
+            Text(
+                text = "掲示板 › ${route.channelId}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         item {
             Text(
                 text = route.topicTitle.ifBlank { "トピック" },
@@ -288,24 +345,70 @@ fun BbsTopicScreen(vm: AppViewModel, route: AppRoute.BbsTopic) {
         vm.bbsPostsError?.let { item { ErrorText(it) } }
 
         items(vm.bbsPosts) { post ->
-            PostCard(post)
+            PostCard(
+                post = post,
+                isMine = vm.username != null && post.username == vm.username,
+                onReply = {
+                    replyTo = post
+                    reply = ""
+                },
+                onEdit = {
+                    editing = post
+                    editText = post.content ?: ""
+                },
+                onDelete = { post.postId?.let { vm.deleteBbsPost(route.ownername, route.topicId, it) } },
+                onReport = {
+                    post.postId?.let { vm.reportBbsPost(post.username, it) }
+                },
+            )
         }
 
         item {
+            if (replyTo != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "${replyTo?.displayName?.takeIf { it.isNotBlank() } ?: replyTo?.username ?: ""} への返信",
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                    TextButton(onClick = { replyTo = null }) { Text("解除") }
+                }
+            }
             OutlinedTextField(
                 value = reply,
                 onValueChange = { reply = it },
-                label = { Text("返信を入力") },
+                label = { Text(if (replyTo == null) "返信を入力（Markdown 可）" else "返信を入力") },
                 minLines = 3,
                 enabled = vm.username != null,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
         item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("匿名で投稿", style = MaterialTheme.typography.bodyMedium)
+                Switch(checked = anonymous, onCheckedChange = { anonymous = it })
+            }
+        }
+        item {
             Button(
                 onClick = {
-                    vm.replyBbsTopic(route.ownername, route.topicId, route.channelId, reply)
+                    val target = replyTo
+                    if (target != null) {
+                        target.postId?.let {
+                            vm.replyBbsPost(route.ownername, route.topicId, it, reply, anonymous)
+                        }
+                    } else {
+                        vm.replyBbsTopic(route.ownername, route.topicId, route.channelId, reply, anonymous)
+                    }
                     reply = ""
+                    replyTo = null
                 },
                 enabled = vm.username != null && reply.isNotBlank() && !vm.bbsPostBusy,
                 modifier = Modifier.fillMaxWidth(),
@@ -326,25 +429,100 @@ fun BbsTopicScreen(vm: AppViewModel, route: AppRoute.BbsTopic) {
             item { Text(it, style = MaterialTheme.typography.bodySmall) }
         }
     }
+
+    val target = editing
+    if (target != null) {
+        AlertDialog(
+            onDismissRequest = { editing = null },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        target.postId?.let { vm.updateBbsPost(route.ownername, route.topicId, it, editText) }
+                        editing = null
+                    },
+                    enabled = editText.isNotBlank() && !vm.bbsPostBusy,
+                ) { Text("保存") }
+            },
+            dismissButton = { TextButton(onClick = { editing = null }) { Text("キャンセル") } },
+            title = { Text("投稿を編集") },
+            text = {
+                OutlinedTextField(
+                    value = editText,
+                    onValueChange = { editText = it },
+                    minLines = 4,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+        )
+    }
 }
 
 @Composable
-private fun PostCard(post: BbsPost) {
+private fun PostCard(
+    post: BbsPost,
+    isMine: Boolean,
+    onReply: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onReport: () -> Unit,
+) {
+    var menu by remember { mutableStateOf(false) }
+    val author = post.displayName?.takeIf { it.isNotBlank() }
+        ?: post.username
+        ?: ANONYMOUS_NAME
+
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                text = post.displayName?.takeIf { it.isNotBlank() } ?: post.username ?: "",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                text = post.content ?: "",
-                style = MaterialTheme.typography.bodyMedium,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = author,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                if (post.postId != null) {
+                    IconButton(onClick = { menu = true }) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "メニュー")
+                    }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(
+                            text = { Text("返信") },
+                            onClick = { menu = false; onReply() },
+                        )
+                        if (isMine) {
+                            DropdownMenuItem(
+                                text = { Text("編集") },
+                                onClick = { menu = false; onEdit() },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("削除") },
+                                onClick = { menu = false; onDelete() },
+                            )
+                        } else {
+                            DropdownMenuItem(
+                                text = { Text("通報") },
+                                onClick = { menu = false; onReport() },
+                            )
+                        }
+                    }
+                }
+            }
+            MarkdownText(text = post.content)
             Text(
                 text = post.createdOn ?: "",
                 style = MaterialTheme.typography.labelSmall,
             )
+            if (post.replyPostId != null) {
+                Text(
+                    text = "（返信）",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             HorizontalDivider(modifier = Modifier.padding(top = 4.dp))
         }
     }

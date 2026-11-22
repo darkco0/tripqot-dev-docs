@@ -328,6 +328,27 @@ private fun PlanPhotosCard(vm: AppViewModel, plan: TripPlan) {
                         Text("削除")
                     }
                 }
+
+                if (selected.size == 1) {
+                    val photoId = selected.first()
+                    val currentNote = plan.tripPlanPhotoList
+                        ?.firstOrNull { it.photoID == photoId }?.note ?: ""
+                    var noteText by remember(photoId, currentNote) { mutableStateOf(currentNote) }
+                    OutlinedTextField(
+                        value = noteText,
+                        onValueChange = { noteText = it },
+                        label = { Text("写真のメモ") },
+                        minLines = 2,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Button(
+                        onClick = { vm.setTripPlanPhotoNote(photoId, noteText) },
+                        enabled = !vm.editBusy,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("メモを保存")
+                    }
+                }
             }
 
             OutlinedButton(

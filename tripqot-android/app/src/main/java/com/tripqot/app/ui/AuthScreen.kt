@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -92,6 +93,15 @@ private fun ProfileScreen(vm: AppViewModel) {
         }
         item {
             StatisticsGrid(vm.statistics, vm.profileBusy)
+        }
+
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                ProfileMenuRow("プロフィール編集") { vm.navigate(AppRoute.ProfileEdit) }
+                ProfileMenuRow("いいねした旅程") { vm.navigate(AppRoute.LikedPlans) }
+                ProfileMenuRow("コメントした旅程") { vm.navigate(AppRoute.CommentedPlans) }
+                ProfileMenuRow("設定") { vm.navigate(AppRoute.Settings) }
+            }
         }
 
         val sns = snsLinks(vm.profile)
@@ -225,6 +235,25 @@ private fun ProfileHeader(vm: AppViewModel) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+@Composable
+private fun ProfileMenuRow(label: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyLarge)
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

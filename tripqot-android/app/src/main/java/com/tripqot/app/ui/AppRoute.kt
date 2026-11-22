@@ -43,4 +43,25 @@ sealed class AppRoute {
 
     /** ユーザページ(他人・自分のプロフィール) */
     data class UserPage(val username: String) : AppRoute()
+
+    /** いいねした旅程一覧(自分のみ) */
+    object LikedPlans : AppRoute()
+
+    /** コメントした旅程一覧(自分のみ) */
+    object CommentedPlans : AppRoute()
+
+    /** プロフィール編集(表示名/自己紹介/SNS/アイコン) */
+    object ProfileEdit : AppRoute()
+
+    /** 設定画面 */
+    object Settings : AppRoute()
+
+    /** 運営からのお知らせ一覧 */
+    object Notices : AppRoute()
+
+    /** 機能要望/お問い合わせフォーム */
+    object FeatureRequest : AppRoute()
+
+    /** 退会リクエスト */
+    object Withdrawal : AppRoute()
 }

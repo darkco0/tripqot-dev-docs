@@ -72,6 +72,7 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
     var enlarge by remember { mutableStateOf<EnlargeTarget?>(null) }
     var showShare by remember { mutableStateOf(false) }
     var showQuote by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
     var commentText by remember { mutableStateOf("") }
     var translateMenu by remember { mutableStateOf(false) }
 
@@ -237,9 +238,14 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
                     ) {
                         Text("編集")
                     }
+                    OutlinedButton(onClick = { showDeleteConfirm = true }) {
+                        Text("削除")
+                    }
                 }
             }
         }
+
+        vm.deletePlanError?.let { item { ErrorText(it) } }
 
         if (vm.isMyPlan(plan) && !plan.editingUser.isNullOrBlank() && plan.editingUser != vm.username) {
             item {
@@ -359,6 +365,35 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
 
     if (vm.spotCommentTarget != null) {
         SpotCommentsDialog(vm)
+    }
+
+    if (showDeleteConfirm && plan != null) {
+        AlertDialog(
+            onDismissRequest = {
+                if (!vm.deletePlanBusy) showDeleteConfirm = false
+            },
+            title = { Text("旅程を削除") },
+            text = { Text("この旅程を削除します。よろしいですか？この操作は取り消せません。") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        vm.deletePlan()
+                        showDeleteConfirm = false
+                    },
+                    enabled = !vm.deletePlanBusy,
+                ) {
+                    Text("削除")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showDeleteConfirm = false },
+                    enabled = !vm.deletePlanBusy,
+                ) {
+                    Text("キャンセル")
+                }
+            },
+        )
     }
 }
 

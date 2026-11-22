@@ -7,14 +7,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -35,6 +39,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 
+/** Web版 Constant.ts の PREFECTURES と同じ都道府県リスト(検索用) */
+private val PREFECTURES = listOf(
+    "道北(北海道)", "道東(北海道)", "道央(北海道)", "道南(北海道)",
+    "青森県", "岩手県", "宮城県", "秋田県", "山形県", "福島県",
+    "茨城県", "栃木県", "群馬県", "埼玉県", "千葉県", "東京都", "神奈川県",
+    "新潟県", "富山県", "石川県", "福井県", "山梨県", "長野県",
+    "岐阜県", "静岡県", "愛知県", "三重県",
+    "滋賀県", "京都府", "大阪府", "兵庫県", "奈良県", "和歌山県",
+    "鳥取県", "島根県", "岡山県", "広島県", "山口県",
+    "徳島県", "香川県", "愛媛県", "高知県",
+    "福岡県", "佐賀県", "長崎県", "熊本県", "大分県", "宮崎県", "鹿児島県", "沖縄県",
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(vm: AppViewModel) {
@@ -46,11 +63,15 @@ fun HomeScreen(vm: AppViewModel) {
 
     var queryInput by remember { mutableStateOf(vm.searchQuery) }
     var searchType by remember { mutableStateOf(vm.searchType) }
+    var showPrefecturePicker by remember { mutableStateOf(false) }
 
     // 検索状態が外部(タブ切替等)で変わったら入力欄も同期する
     LaunchedEffect(vm.searchQuery) { queryInput = vm.searchQuery }
 
+    LaunchedEffect(Unit) { vm.loadPublishedCountries() }
+
     val searching = vm.searchQuery.isNotBlank()
+    val recommend = vm.plansOrderBy == "recommend"
 
     // スクロール位置を保存する(戻ってきた時に同じ位置へ復元するため)
     LaunchedEffect(listState) {
@@ -59,8 +80,8 @@ fun HomeScreen(vm: AppViewModel) {
     }
 
     // 下端付近まで到達したら次ページを読み込む(無限スクロール)
-    LaunchedEffect(listState, searching) {
-        if (searching) return@LaunchedEffect
+    LaunchedEffect(listState, searching, recommend) {
+        if (searching || recommend) return@LaunchedEffect
         snapshotFlow {
             val lastIndex = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
             lastIndex to listState.layoutInfo.totalItemsCount
@@ -75,11 +96,15 @@ fun HomeScreen(vm: AppViewModel) {
         vm.searchPlans(queryInput, searchType)
     }
 
-    val visiblePlans = if (searching) vm.searchResults else vm.plans
-    val errorText = if (searching) {
-        vm.searchError
-    } else {
-        vm.plansError?.takeIf { vm.plans.isEmpty() }
+    val visiblePlans = when {
+        searching -> vm.searchResults
+        recommend -> vm.recommendPlans
+        else -> vm.plans
+    }
+    val errorText = when {
+        searching -> vm.searchError
+        recommend -> vm.recommendError
+        else -> vm.plansError?.takeIf { vm.plans.isEmpty() }
     }
 
     LazyColumn(
@@ -103,6 +128,35 @@ fun HomeScreen(vm: AppViewModel) {
             )
         }
 
+        // ---- 並び替えタブ(新着/おすすめ/いいね順/引用順) ----
+        item {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                FilterChip(
+                    selected = !recommend && vm.plansOrderBy == "firstPublishedOn",
+                    onClick = { vm.setPlansOrder("firstPublishedOn") },
+                    label = { Text("新着") },
+                )
+                FilterChip(
+                    selected = recommend,
+                    onClick = { vm.setPlansOrder("recommend"); vm.loadRecommendPlans() },
+                    label = { Text("おすすめ") },
+                )
+                FilterChip(
+                    selected = !recommend && vm.plansOrderBy == "likedCount",
+                    onClick = { vm.setPlansOrder("likedCount") },
+                    label = { Text("いいね順") },
+                )
+                FilterChip(
+                    selected = !recommend && vm.plansOrderBy == "quotedCount",
+                    onClick = { vm.setPlansOrder("quotedCount") },
+                    label = { Text("引用順") },
+                )
+            }
+        }
+
         // ---- 検索ボックス(キーワード / タグ) ----
         item {
             Row(
@@ -120,6 +174,7 @@ fun HomeScreen(vm: AppViewModel) {
                     onClick = { searchType = "TAG" },
                     label = { Text("タグ") },
                 )
+                TextButton(onClick = { showPrefecturePicker = true }) { Text("都道府県") }
             }
         }
 
@@ -141,6 +196,26 @@ fun HomeScreen(vm: AppViewModel) {
                     modifier = Modifier.weight(1f),
                 )
                 Button(onClick = { submitSearch() }) { Text("検索") }
+            }
+        }
+
+        // ---- 国(ハッシュタグ)で探す ----
+        if (vm.publishedCountries.isNotEmpty()) {
+            item {
+                Text("国から探す", style = MaterialTheme.typography.labelMedium)
+            }
+            items(vm.publishedCountries.chunked(4)) { row ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    row.forEach { country ->
+                        AssistChip(
+                            onClick = { vm.searchPlans(country, "TAG") },
+                            label = { Text("#$country") },
+                        )
+                    }
+                }
             }
         }
 
@@ -188,7 +263,9 @@ fun HomeScreen(vm: AppViewModel) {
 
         if (searching && vm.searchBusy) {
             item { LoadingRow("検索中…") }
-        } else if (!searching && vm.plansBusy && vm.plans.isEmpty()) {
+        } else if (recommend && vm.recommendBusy) {
+            item { LoadingRow("おすすめを読み込み中…") }
+        } else if (!searching && !recommend && vm.plansBusy && vm.plans.isEmpty()) {
             item { LoadingRow("読み込み中…") }
         }
 
@@ -203,10 +280,10 @@ fun HomeScreen(vm: AppViewModel) {
         }
 
         items(visiblePlans) { plan ->
-            PlanCard(vm, plan)
+            PlanOverviewCard(vm, plan)
         }
 
-        if (!searching && vm.plansLoadingMore) {
+        if (!searching && !recommend && vm.plansLoadingMore) {
             item {
                 Box(
                     modifier = Modifier
@@ -219,7 +296,7 @@ fun HomeScreen(vm: AppViewModel) {
             }
         }
 
-        if (!searching && !vm.plansHasMore && vm.plans.isNotEmpty()) {
+        if (!searching && !recommend && !vm.plansHasMore && vm.plans.isNotEmpty()) {
             item {
                 Text(
                     text = "すべての旅程を表示しました。",
@@ -229,54 +306,35 @@ fun HomeScreen(vm: AppViewModel) {
             }
         }
     }
-}
 
-/** 旅程カード(タイムライン/検索結果で共通) */
-@Composable
-private fun PlanCard(vm: AppViewModel, plan: com.tripqot.app.data.model.TripPlanOverview) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable {
-                vm.navigate(
-                    AppRoute.TripDetail(
-                        username = plan.username ?: "",
-                        tripPlanID = plan.tripPlanID ?: "",
-                        accessCode = plan.accessCode,
-                    ),
-                )
+    if (showPrefecturePicker) {
+        AlertDialog(
+            onDismissRequest = { showPrefecturePicker = false },
+            confirmButton = {
+                TextButton(onClick = { showPrefecturePicker = false }) { Text("閉じる") }
             },
-    ) {
-        TripPlanThumbnail(
-            vm = vm,
-            planId = plan.tripPlanID,
-            thumbnailId = plan.tripPlanThumbnailID,
-            identityID = plan.identityID,
-            expenses = plan.tripExpenses,
-            expensesUnit = plan.tripExpensesUnit,
-            contentDescription = plan.tripPlanName,
+            title = { Text("都道府県で探す") },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 400.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    PREFECTURES.forEach { pref ->
+                        Text(
+                            text = pref,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    vm.searchPlans(pref, "PREFECTURE")
+                                    showPrefecturePicker = false
+                                }
+                                .padding(vertical = 10.dp),
+                        )
+                    }
+                }
+            },
         )
-        Column(modifier = Modifier.padding(12.dp)) {
-            Text(
-                text = plan.tripPlanName ?: "(無題の旅程)",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                text = "by ${plan.displayName ?: plan.username ?: "unknown"}",
-                style = MaterialTheme.typography.labelSmall,
-            )
-            val tags = plan.tripPlanTags?.joinToString(" ") { "#$it" }
-            if (!tags.isNullOrBlank()) {
-                Text(text = tags, style = MaterialTheme.typography.labelSmall)
-            }
-            plan.description?.takeIf { it.isNotBlank() }?.let {
-                Text(text = it, style = MaterialTheme.typography.bodySmall)
-            }
-            Text(
-                text = "いいね ${plan.likedCount ?: 0}  引用 ${plan.quotedCount ?: 0}",
-                style = MaterialTheme.typography.labelSmall,
-            )
-        }
     }
 }

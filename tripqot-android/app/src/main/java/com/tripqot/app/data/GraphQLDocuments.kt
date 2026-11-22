@@ -99,6 +99,7 @@ object GraphQLDocuments {
             introduction
             createdOn
             updatedOn
+            likedTripPlanKeys { username tripPlanID }
             owner
           }
         }
@@ -230,6 +231,141 @@ object GraphQLDocuments {
     val ADD_TRIP_PLAN_KEY_TO_QUOTE_ORIGIN = """
         mutation AddTripPlanKeyToQuoteOrigin(${'$'}quoteOriginTripPlanKey: TripPlanKeyInput, ${'$'}quoteDestinationTripPlanKey: TripPlanKeyInput) {
           addTripPlanKeyToQuoteOrigin(quoteOriginTripPlanKey: ${'$'}quoteOriginTripPlanKey, quoteDestinationTripPlanKey: ${'$'}quoteDestinationTripPlanKey)
+        }
+    """.trimIndent()
+
+    /** 旅程を削除する(Web版 delete-trip-plan.tsx と同じ @model の delete ミューテーション) */
+    val DELETE_TRIP_PLAN = """
+        mutation DeleteTripPlan(${'$'}input: DeleteTripPlanInput!, ${'$'}condition: ModelTripPlanConditionInput) {
+          deleteTripPlan(input: ${'$'}input, condition: ${'$'}condition) {
+            username
+            tripPlanID
+          }
+        }
+    """.trimIndent()
+
+    /** 自分の「いいねした旅程」一覧(Web版 liked-trip-plans.tsx / AWS_USER_POOLS) */
+    val LIST_LIKED_TRIP_PLANS = """
+        query ListLikedTripPlans(${'$'}likedTripPlanKeys: [TripPlanKeyInput]) {
+          listLikedTripPlans(likedTripPlanKeys: ${'$'}likedTripPlanKeys) {
+            username
+            tripPlanID
+            tripPlanName
+            tripPlanTags
+            tripPlanThumbnailID
+            identityID
+            likedCount
+            quotedCount
+            tripExpenses
+            tripExpensesUnit
+            description
+            displayName
+            hasProfileImage
+            accessLevel
+            accessCode
+            createdOn
+            updatedOn
+            firstPublishedOn
+            commentCount
+          }
+        }
+    """.trimIndent()
+
+    /** 自分の「コメントした旅程」一覧(Web版 commented-trip-plans.tsx / AWS_USER_POOLS) */
+    val LIST_USER_COMMENTS = """
+        query ListUserComments {
+          listUserComments {
+            ownername
+            tripPlanID
+            tripPlanName
+            identityID
+            tripPlanThumbnailID
+            commentCount
+          }
+        }
+    """.trimIndent()
+
+    /** ユーザ情報を更新(プロフィール編集)。Web版 edit-display-name / edit-introduction / edit-sns 相当 */
+    val UPDATE_USER_PROFILE = """
+        mutation UpdateUserProfile(${'$'}input: UpdateUserInput!) {
+          updateUser(input: ${'$'}input) {
+            username
+            displayName
+            introduction
+            hasProfileImage
+            linkToTwitter
+            linkToFacebook
+            linkToInstagram
+            linkToTikTok
+            linkToYouTube
+            linkToNicoVideo
+            linkToHomepage
+            isDisplayUnreadMark
+          }
+        }
+    """.trimIndent()
+
+    /** 通報(Web版 reportInappropriate) */
+    val REPORT_INAPPROPRIATE = """
+        mutation ReportInappropriate(${'$'}ownername: String!, ${'$'}postId: String!) {
+          reportInappropriate(ownername: ${'$'}ownername, postId: ${'$'}postId)
+        }
+    """.trimIndent()
+
+    /** 公開旅程の国/都道府県一覧(Web版 listPublishedCountries) */
+    val LIST_PUBLISHED_COUNTRIES = """
+        query ListPublishedCountries(${'$'}refresh: Boolean, ${'$'}countries: Boolean, ${'$'}language: String) {
+          listPublishedCountries(refresh: ${'$'}refresh, countries: ${'$'}countries, language: ${'$'}language)
+        }
+    """.trimIndent()
+
+    /** 分類済み旅程一覧(Web版 listCategorizedTripPlans) */
+    val LIST_CATEGORIZED_TRIP_PLANS = """
+        query ListCategorizedTripPlans(${'$'}categoryName: String, ${'$'}refresh: Boolean) {
+          listCategorizedTripPlans(categoryName: ${'$'}categoryName, refresh: ${'$'}refresh) {
+            username
+            tripPlanID
+            tripPlanName
+            tripPlanTags
+            tripPlanThumbnailID
+            identityID
+            likedCount
+            quotedCount
+            tripExpenses
+            tripExpensesUnit
+            description
+            displayName
+            hasProfileImage
+            accessLevel
+            accessCode
+            createdOn
+            updatedOn
+            firstPublishedOn
+            commentCount
+          }
+        }
+    """.trimIndent()
+
+    /** 機能要望の送信(Web版 feature-request.tsx) */
+    val CREATE_USER_REQUEST = """
+        mutation CreateUserRequest(${'$'}input: CreateUserRequestInput!) {
+          createUserRequest(input: ${'$'}input) { username requestID }
+        }
+    """.trimIndent()
+
+    /** 運営からのお知らせ(Web版 notification-list.tsx / AWS_IAM) */
+    val LIST_TRANSLATED_NTFS_FROM_MNG = """
+        query ListTranslatedNtfsFromMng(${'$'}target: String) {
+          listTranslatedNtfsFromMng(target: ${'$'}target) {
+            type title bodies notifyOn isMain translatedTitle translatedBody
+          }
+        }
+    """.trimIndent()
+
+    /** 退会リクエスト(Web版 /withdrawal) */
+    val CREATE_WITHDRAWAL_REQUEST = """
+        mutation CreateWithdrawalRequest(${'$'}input: CreateWithdrawalRequestInput!) {
+          createWithdrawalRequest(input: ${'$'}input) { username requestID }
         }
     """.trimIndent()
 

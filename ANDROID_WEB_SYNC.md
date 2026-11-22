@@ -1,6 +1,6 @@
 # 网页版 ↔ Android APK 功能对照（同步文档）
 
-更新日期: 2026-11-22（第 4 版：地点评论/AI 互动、翻译、通知正文、日历控件、滚动位置恢复）
+更新日期: 2026-11-22（第 5 版：旅程削除/资料编辑/点赞评论列表/掲示板增强/排序分类国家搜索/设置-语言-退会-通知）
 对象:
 - 网页版: `app/src/`（Next.js / React / TypeScript）
 - APK: `tripqot-android/app/src/main/java/com/tripqot/app/`（Kotlin / Jetpack Compose）
@@ -21,8 +21,9 @@
 | 揭板频道 | `/bbs/[channel]` | `ui/BbsScreen.kt`(BbsChannelScreen) | 部分实现 |
 | 揭板话题 | `/[username]/bbs/[topic]` | `ui/BbsScreen.kt`(BbsTopicScreen) | 部分实现 |
 | 搜索 | `/search` | `ui/HomeScreen.kt`（搜索框：自由词/标签） | 部分实现 |
-| 联系/运营通知 | `/contact` | 无 | 未实现 |
-| 退会 | `/withdrawal` | 无 | 未实现 |
+| 联系/运营通知 | `/contact` | `ui/SettingsScreens.kt`(NoticesScreen) + `AppViewModel.loadNotices()` | 已实现 |
+| 退会 | `/withdrawal` | `ui/SettingsScreens.kt`(WithdrawalScreen) + `AppViewModel.requestWithdrawal()` | 已实现（退会リクエスト送信） |
+| 设置 | 无独立页 | `ui/SettingsScreens.kt`(SettingsScreen) | 已实现 |
 | 积分历史 | `/settings/points_history` | 无 | 未实现（网页版亦为开发中） |
 | Trip-GPT（AI） | `/trip-gpt` → `/bbs/ai` | `ui/AiChatScreen.kt`（首页有入口按钮） | 已接入（第 3 版改为 `newAIBbs` 流程） |
 | 通知 | 用户页「通知」标签 | `ui/NotificationsScreen.kt` | 已实现（含类型图标/正文/时间） |
@@ -39,9 +40,9 @@ APK 独有页面：
 
 | 功能 | 网页版实现 | APK 实现 | 状态 |
 |---|---|---|---|
-| 公开旅程列表（时间线） | `pages/index.tsx` | `HomeScreen.kt` | 部分（仅新着顺序） |
+| 公开旅程列表（时间线） | `pages/index.tsx` | `HomeScreen.kt` | 已实现 |
 | 无限下拉分页 | 页码分页 | `HomeScreen.kt` + `AppViewModel.loadMorePlans()` | 已实现 |
-| 排序切换（新着/推荐/点赞/引用/我的） | 有 Tab | 无 | 未实现 |
+| 排序切换（新着/推荐/点赞/引用/我的） | 有 Tab | `HomeScreen.kt` FilterChip（新着/おすすめ/いいね順/引用順） | 部分实现（「我的」由账号页旅程列表承担） |
 | 旅程详情（正文/日程/地点） | `TripPlanBody` | `TripDetailScreen.kt` | 已实现 |
 | 缩略图显示 | `trip-plan-thumbnail` | `Components.kt` `TripPlanThumbnail` | 已实现 |
 | 照片画廊 + 放大 | `TripPlanPhoto` / `enlarge-trip-plan-photo` | `PlanPhotoGallery` + `EnlargePhotoDialog` | 已实现 |
@@ -54,7 +55,7 @@ APK 独有页面：
 | 地点评论 + 计数（Spot 级） | `comment/icon.tsx` + `listCommentCounts` | `TripDetailScreen`(SpotRow 评论图标) + `AppViewModel.loadSpotCommentCounts()` | 已实现（`listCommentCounts` 显示 `[routeID/spotId]` 计数） |
 | 地点 AI 提问（AI Agent 互动） | `bbs/topic-body.tsx`（`postBbs(askAI)`） | `SpotCommentsDialog` + `AppViewModel.postSpotComment(askAI=true)` / `AiChatRepository.askSpotAI()` | 已实现（`postBbs(askAI=true)` 带 `routeID/spotId` → 轮询 AI 回答） |
 | 引用元链接（引用自……） | `quote-trip-plan` | `TripDetailScreen`（`quoteOriginTripPlanKey`） | 已实现 |
-| 分类按钮 | `category-button.tsx` | 无 | 未实现 |
+| 分类按钮 | `category-button.tsx` | `HomeScreen.kt`(おすすめ) + `AppViewModel.loadRecommendPlans()` | 部分实现（おすすめ分类；其他 category 未接入） |
 | 地图显示（SpotMapping） | `spot-mapping.tsx` | 无 | 未实现 |
 | 翻译 | `getTranslatedTripPlan` | `TripDetailScreen`(翻訳按钮+语言菜单) + `AppViewModel.translatePlan()` | 已实现（ja/en/zh-CN/zh-TW/ko；覆盖说明/标签/地点名/备注/地址/最寄り駅/交通备注） |
 | 浏览数统计 | `addTripPlanViews` | `AppViewModel` 内调用 | 已实现（未验证） |
@@ -66,9 +67,9 @@ APK 独有页面：
 | 设置缩略图 | `trip-plan-photo` | `TripEditScreen.kt` | 已实现 |
 | 照片删除 | `trip-plan-photo` | `TripEditScreen.kt` | 已实现 |
 | 地点关联照片 | `spot-photos.tsx` | `TripEditScreen.kt`(SpotEditDialog) | 已实现 |
-| 照片备注（note） | `trip-plan-photo-note.tsx` | 无（模型有字段，无 UI） | 未实现 |
+| 照片备注（note） | `trip-plan-photo-note.tsx` | `TripEditScreen.kt`(PlanPhotosCard 备注编辑) + `AppViewModel.setTripPlanPhotoNote()` | 已实现 |
 | 公开设置（非公开/限定/公开） | `public-settings.tsx` | `TripEditScreen.kt`(PublishCard) | 已实现 |
-| 旅程删除 | `delete-trip-plan.tsx` | 无 | 未实现 |
+| 旅程删除 | `delete-trip-plan.tsx` | `TripDetailScreen.kt`(削除按钮+确认) + `AppViewModel.deletePlan()` | 已实现 |
 | 属性/标签编辑弹窗 | `edit-attribute`/`edit-tags` | 并入 `TripEditScreen` | 已实现 |
 | 酒店检索（联盟） | `components/affiliate/` | 无 | 未实现 |
 
@@ -82,17 +83,17 @@ APK 独有页面：
 | 登出 | 个人菜单 | `AuthScreen.kt` | 已实现 |
 | 密码重置 | `reset-password.tsx` | 无 | 未实现 |
 | 个人资料（头像/显示名/自我介绍/SNS）显示 | `user-page/` | `AuthScreen.kt`(ProfileScreen) | 部分实现 |
-| 个人资料编辑（显示名/自我介绍/SNS/头像） | `edit-display-name` 等 | 无 | 未实现 |
+| 个人资料编辑（显示名/自我介绍/SNS/头像） | `edit-display-name` 等 | `ui/ProfileEditScreen.kt` + `AppViewModel.saveProfile()`/`uploadProfileImage()` | 已实现 |
 | 统计信息 | `statistics.tsx`（6 项） | `StatisticsGrid`（4 项） | 部分实现 |
 | 我的旅程列表 | 用户页 | `ProfileScreen` | 已实现 |
-| 点赞的旅程列表 | `liked-trip-plans.tsx` | 无 | 未实现 |
-| 评论的旅程列表 | `commented-trip-plans.tsx` | 无 | 未实现 |
+| 点赞的旅程列表 | `liked-trip-plans.tsx` | `ui/MyPlansScreens.kt`(LikedPlansScreen) + `AppViewModel.loadLikedPlans()` | 已实现 |
+| 评论的旅程列表 | `commented-trip-plans.tsx` | `ui/MyPlansScreens.kt`(CommentedPlansScreen) + `AppViewModel.loadCommentedPlans()` | 已实现 |
 | 他人的用户页 | `pages/[username]` | `ui/UserPageScreen.kt` + `AppViewModel.openUserPage()` | 已实现（头像/自我介绍/SNS/统计/公开旅程；从旅程详情的作者名进入） |
 | 积分信息 / 积分历史 | `point-info.tsx` | 无 | 未实现 |
 | 杂志（magazine）编辑 | `edit-magazine.tsx` | 无 | 未实现 |
 | 邮件杂志设置 | `profile-menu.tsx` | 无 | 未实现 |
-| 退会 | `/withdrawal` | 无 | 未实现 |
-| 语言切换 | `language-box.tsx` | 无（固定日语） | 未实现 |
+| 退会 | `/withdrawal` | `ui/SettingsScreens.kt`(WithdrawalScreen) + `AppViewModel.requestWithdrawal()` | 已实现（`createWithdrawalRequest` 送信） |
+| 语言切换 | `language-box.tsx` | `ui/SettingsScreens.kt`(SettingsScreen) + `AppViewModel.changeAppLanguage()` | 已实现（ja/en/zh-CN/zh-TW/ko；影响お知らせ/国一覧の取得言語） |
 
 ### 2.3 揭板（BBS）
 
@@ -102,15 +103,15 @@ APK 独有页面：
 | 频道多语言名称 | 有 | `BbsHomeScreen` | 已实现 |
 | 话题列表 | `pages/bbs/[channel].tsx` | `BbsChannelScreen` | 已实现 |
 | 话题新建 | `CreateNewTopic` | `BbsChannelScreen`(新建对话框) | 已实现 |
-| 话题置顶 | 有 | 无 | 未实现 |
-| 面包屑 | 有 | 无 | 未实现 |
-| 子频道列表 | 有 | 无（仅显示层级） | 部分实现 |
-| 投稿列表（Markdown 渲染） | `MdEditor`/Markdown | 纯文本 | 部分实现 |
+| 话题置顶 | 有 | `BbsScreen.kt`(TopicRow ピン表示 + `pinTop` 並び替え) | 部分实现（显示/排序；无设置置顶的运营 UI） |
+| 面包屑 | 有 | `BbsScreen.kt`(「掲示板 › チャンネル」) | 已实现 |
+| 子频道列表 | 有 | `BbsScreen.kt`(BbsChannelScreen 子频道) + `AppViewModel.loadBbsChildChannels()` | 已实现 |
+| 投稿列表（Markdown 渲染） | `MdEditor`/Markdown | `ui/MarkdownText.kt`（标题/粗体/斜体/代码/链接/列表/引用/删除线） | 已实现（轻量渲染，非完全 CommonMark） |
 | 返回/回复（回帖） | 有 | `BbsTopicScreen` | 已实现 |
-| 对单个投稿回复（replyPostId） | 有 | 无 | 未实现 |
-| 投稿编辑/删除 | 有 | 无 | 未实现 |
-| 投稿举报 | `reportInappropriate` | 无 | 未实现 |
-| 匿名投稿 | 有 | 无 | 未实现 |
+| 对单个投稿回复（replyPostId） | 有 | `BbsTopicScreen`(返信メニュー) + `AppViewModel.replyBbsPost()` | 已实现 |
+| 投稿编辑/删除 | 有 | `BbsTopicScreen`(編集/削除メニュー) + `AppViewModel.updateBbsPost()`/`deleteBbsPost()` | 已实现（本人のみ編集削除） |
+| 投稿举报 | `reportInappropriate` | `BbsTopicScreen`(通報メニュー) + `AppViewModel.reportBbsPost()` | 已实现 |
+| 匿名投稿 | 有 | `CreateTopicDialog`/`BbsTopicScreen` の匿名スイッチ | 已实现 |
 | AI 频道 / AI 回答 | `create-aitheme.tsx` + `aiPostBbs` | 新建话题含「AI 回答」开关 | 部分实现 |
 | 实时订阅更新 | 有 | 无 | 未实现 |
 
@@ -123,8 +124,8 @@ APK 独有页面：
 | 通知时间显示 | 有 | `formatNotifiedOn()` | 已实现（`yyyy/MM/dd HH:mm`） |
 | 未读徽标 | 有 | `MainActivity.kt`(Badge) | 已实现 |
 | 显示时自动已读 | 有 | `markNotificationsRead` | 已实现 |
-| 未读标记设置 | `confirm-hidden-unread-mark.tsx` | 无 | 未实现 |
-| 运营通知（/contact） | `notification-list.tsx` | 无 | 未实现 |
+| 未读标记设置 | `confirm-hidden-unread-mark.tsx` | `ui/SettingsScreens.kt`(SettingsScreen スイッチ) + `AppViewModel.setDisplayUnreadMark()` | 已实现 |
+| 运营通知（/contact） | `notification-list.tsx` | `ui/SettingsScreens.kt`(NoticesScreen) + `AppViewModel.loadNotices()` | 已实现 |
 | **推送通知（FCM）** | 网页版无（浏览器通知） | 无 | 未实现 |
 
 ### 2.5 其他
@@ -132,13 +133,13 @@ APK 独有页面：
 | 功能 | 网页版 | APK | 状态 |
 |---|---|---|---|
 | 搜索（自由词/标签） | `pages/search.tsx` + `SearchBox` | `HomeScreen.kt`（搜索框）+ `AppViewModel.searchPlans()` | 已实现（自由词/标签） |
-| 搜索（都道府县/国家） | `SearchMap` | 无 | 未实现 |
-| 国家/类别筛选 | 有 | 无 | 未实现 |
-| 侧边菜单 | `side-menu.tsx` | 无 | 未实现 |
+| 搜索（都道府县/国家） | `SearchMap` | `HomeScreen.kt`(都道府県ダイアログ + 国チップ) + `AppViewModel.loadPublishedCountries()` | 已实现 |
+| 国家/类别筛选 | 有 | `HomeScreen.kt`(国チップ=`TAG`検索 / おすすめ=`listCategorizedTripPlans`) | 部分实现 |
+| 侧边菜单 | `side-menu.tsx` | `ui/SettingsScreens.kt`(SettingsScreen) | 部分实现（设置入口） |
 | 其他服务介绍（EtcService） | `etc-service.tsx` | 无 | 未实现 |
-| 功能建议/咨询表单 | `feature-request.tsx` | 无 | 未实现 |
-| 设置画面 | 无独立页 | 无 | 未实现 |
-| 举报功能 | `reportInappropriate` | 无 | 未实现 |
+| 功能建议/咨询表单 | `feature-request.tsx` | `ui/SettingsScreens.kt`(FeatureRequestScreen) + `AppViewModel.sendFeatureRequest()` | 已实现 |
+| 设置画面 | 无独立页 | `ui/SettingsScreens.kt`(SettingsScreen) | 已实现 |
+| 举报功能 | `reportInappropriate` | `BbsTopicScreen`(通報) + `AppViewModel.reportBbsPost()` | 已实现 |
 
 ---
 
@@ -156,24 +157,24 @@ APK 独有页面：
 
 > 「把网页版功能完全复制到 APK」尚有大量缺口（见第 2 节）。建议按下列优先级分阶段实施。
 
-**P0（核心体验）— 本轮已完成 1/2/3/4/5，仅剩 6**
+**P0（核心体验）— 全部完成**
 1. ~~评论（浏览 + 发表）~~ ✅ 已实现
 2. ~~引用（quote）~~ ✅ 已实现
 3. ~~分享（SNS / 复制链接）~~ ✅ 已实现（复制 + 系统分享；SNS SDK 未接入）
-4. ~~搜索 + 筛选~~ ✅ 自由词/标签已实现（都道府县/国家筛选未实现）
+4. ~~搜索 + 筛选~~ ✅ 自由词/标签/都道府县/国家已实现
 5. ~~他人的用户页~~ ✅ 已实现
-6. 旅程删除 ← 未实现
+6. ~~旅程删除~~ ✅ 第 5 版已实现（详情页「削除」+ 确认对话框）
 
 **P1（重要）**
-7. 个人资料编辑（显示名 / 自我介绍 / SNS / 头像）
-8. 点赞的旅程 / 评论的旅程列表
+7. ~~个人资料编辑（显示名 / 自我介绍 / SNS / 头像）~~ ✅ 第 5 版已实现（`ProfileEditScreen`）
+8. ~~点赞的旅程 / 评论的旅程列表~~ ✅ 第 5 版已实现（`MyPlansScreens`）
 9. ~~AI 画面接入~~ ✅ 已接入（首页「AIアドバイザーに相談する」入口；`/bbs/ai` 打通）
-10. 推送通知（FCM）
+10. 推送通知（FCM） ← 未实现（需 Firebase 项目 + `google-services.json`，仅改代码无法完成）
 
 **P2（增强）**
-11. 地图显示 / ~~翻译~~ ✅ 第 4 版已实现 / 照片备注 / 快速创建
-12. 密码重置 / 退会 / 邮件杂志设置 / 语言切换
-13. 揭板：Markdown、投稿编辑删除、举报、匿名投稿、置顶
+11. 地图显示 / ~~翻译~~ ✅ / ~~照片备注~~ ✅ / 快速创建（`quick-create.tsx` 照片自动生成） ← 未实现
+12. 密码重置 ← 未实现 / ~~退会~~ ✅ / 邮件杂志设置 ← 未实现 / ~~语言切换~~ ✅
+13. 揭板：~~Markdown~~ ✅ / ~~投稿编辑删除~~ ✅ / ~~举报~~ ✅ / ~~匿名投稿~~ ✅ / ~~置顶（显示/排序）~~ ✅ / 实时订阅 ← 未实现
 
 ---
 
@@ -252,3 +253,40 @@ APK 独有页面：
 
 未同步项
 - 翻译依赖后端 Lambda `getTranslatedTripPlan-${env}`（Google Translate），需确认 prod 已部署该 Lambda。
+
+---
+
+## 9. 第 5 版变更摘要（本轮新增）
+
+本轮按第 2 节「未实现/部分实现」清单继续落地，分四个分组：
+
+**P0+P1 核心**
+- `data/GraphQLDocuments.kt`：新增 `DELETE_TRIP_PLAN`、`LIST_LIKED_TRIP_PLANS`、`LIST_USER_COMMENTS`、`UPDATE_USER_PROFILE`、`REPORT_INAPPROPRIATE`、`LIST_PUBLISHED_COUNTRIES`、`LIST_CATEGORIZED_TRIP_PLANS`、`CREATE_USER_REQUEST`、`LIST_TRANSLATED_NTFS_FROM_MNG`、`CREATE_WITHDRAWAL_REQUEST`；`GET_USER` 追加 `likedTripPlanKeys`。
+- `data/model/Models.kt`：新增 `DeleteTripPlanData`/`ListLikedTripPlansData`/`UserComment`/`ListUserCommentsData`/`UpdateUserProfileResult`/`ReportInappropriateData`/`ListPublishedCountriesData`/`ListCategorizedTripPlansData`/`UserRequestResult`/`WithdrawalRequestResult`/`TranslatedNtfFromMng` 等；`UserProfile` 追加 `likedTripPlanKeys`。
+- `data/AiChatRepository.kt`：新增 `deleteTripPlan()`/`listLikedTripPlans()`/`listUserComments()`/`updateUserProfile()`/`reportInappropriate()`/`listPublishedCountries()`/`listCategorizedTripPlans()`/`createUserRequest()`/`createWithdrawalRequest()`/`listTranslatedNtfsFromMng()`。
+- `ui/AppViewModel.kt`：新增旅程删除、プロフィール編集（`saveProfile`/`uploadProfileImage`/`setDisplayUnreadMark`）、点赞/评论列表、排序（`setPlansOrder`）/おすすめ分类（`loadRecommendPlans`）、国/都道府県（`loadPublishedCountries`）、语言（`appLanguage`/`changeAppLanguage`）、功能要望、退会、お知らせ、掲示板拡張（`updateBbsPost`/`deleteBbsPost`/`replyBbsPost`/`reportBbsPost`/`loadBbsChildChannels`）等状态与方法。
+- 新增画面：`ui/ProfileEditScreen.kt`、`ui/MyPlansScreens.kt`（LikedPlans/CommentedPlans）、`ui/SettingsScreens.kt`（Settings/Notices/FeatureRequest/Withdrawal）。
+- `ui/TripDetailScreen.kt`：旅程「削除」按钮 + 确认对话框（仅本人显示）。
+- `ui/AuthScreen.kt`：账号页新增「プロフィール編集/いいねした旅程/コメントした旅程/設定」入口。
+
+**掲示板（BBS）增强**
+- 新增 `ui/MarkdownText.kt`（轻量 Markdown：标题/粗体/斜体/行内代码/链接/列表/引用/删除线）。
+- `ui/BbsScreen.kt` 重写：面包屑、子频道列表、`pinTop` 置顶显示与排序、`MoreVert` 菜单（返信/編集/削除/通報）、匿名投稿开关、`replyPostId` 对单帖回复、编辑对话框、`reportInappropriate` 通報。
+
+**旅程/首页增强**
+- `ui/HomeScreen.kt` 重写：排序 FilterChip（新着/おすすめ/いいね順/引用順）、都道府県选择对话框（50 项，与网页版 `Constant.ts` 一致）、「国から探す」チップ（`listPublishedCountries`）。
+- `ui/Components.kt`：抽取公共 `PlanOverviewCard`（首页/いいね一覧复用）。
+- `ui/TripEditScreen.kt`：照片备注（note）编辑 + `AppViewModel.setTripPlanPhotoNote()`。
+
+**其它设置类**
+- 语言切换（ja/en/zh-CN/zh-TW/ko）、设置画面、未读标记开关、登出。
+- 功能建议表单（`createUserRequest`）、退会申请（`createWithdrawalRequest`）、运营通知（`listTranslatedNtfsFromMng`）。
+
+构建
+- `.\gradlew.bat :app:assembleDebug` **BUILD SUCCESSFUL**（2026-11-22，JDK 17）。
+
+未同步项（本轮明确不做）
+- 推送通知（FCM）：需 Firebase 项目 + `google-services.json`。
+- 快速创建（`quick-create.tsx` 照片自动生成旅程）：依赖 AI 图像理解，尚未实现。
+- 密码重置、邮件杂志设置、地图显示、掲示板实时订阅：仍未实现。
+- 「我的旅程」排序 Tab：由账号页旅程列表承担，未并入首页 Tab。

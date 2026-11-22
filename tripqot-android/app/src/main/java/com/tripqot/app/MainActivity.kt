@@ -43,13 +43,20 @@ import com.tripqot.app.ui.AuthScreen
 import com.tripqot.app.ui.BbsChannelScreen
 import com.tripqot.app.ui.BbsHomeScreen
 import com.tripqot.app.ui.BbsTopicScreen
+import com.tripqot.app.ui.CommentedPlansScreen
+import com.tripqot.app.ui.FeatureRequestScreen
 import com.tripqot.app.ui.HomeScreen
+import com.tripqot.app.ui.LikedPlansScreen
+import com.tripqot.app.ui.NoticesScreen
 import com.tripqot.app.ui.NotificationsScreen
+import com.tripqot.app.ui.ProfileEditScreen
+import com.tripqot.app.ui.SettingsScreen
 import com.tripqot.app.ui.TripCreateScreen
 import com.tripqot.app.ui.TripDetailScreen
 import com.tripqot.app.ui.TripEditScreen
 import com.tripqot.app.ui.TripqotTheme
 import com.tripqot.app.ui.UserPageScreen
+import com.tripqot.app.ui.WithdrawalScreen
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -161,6 +168,13 @@ private fun TripqotApp(vm: AppViewModel = viewModel()) {
                 is AppRoute.TripEdit -> TripEditScreen(vm, route)
                 AppRoute.AiChat -> AiChatScreen(vm)
                 is AppRoute.UserPage -> UserPageScreen(vm, route)
+                AppRoute.LikedPlans -> LikedPlansScreen(vm)
+                AppRoute.CommentedPlans -> CommentedPlansScreen(vm)
+                AppRoute.ProfileEdit -> ProfileEditScreen(vm)
+                AppRoute.Settings -> SettingsScreen(vm)
+                AppRoute.Notices -> NoticesScreen(vm)
+                AppRoute.FeatureRequest -> FeatureRequestScreen(vm)
+                AppRoute.Withdrawal -> WithdrawalScreen(vm)
             }
         }
     }
@@ -175,5 +189,12 @@ private fun subRouteTitle(route: AppRoute): String = when (route) {
     is AppRoute.UserPage -> route.username
     is AppRoute.BbsChannel -> route.channelName
     is AppRoute.BbsTopic -> route.topicTitle.ifBlank { "トピック" }
+    AppRoute.LikedPlans -> "いいねした旅程"
+    AppRoute.CommentedPlans -> "コメントした旅程"
+    AppRoute.ProfileEdit -> "プロフィール編集"
+    AppRoute.Settings -> "設定"
+    AppRoute.Notices -> "運営からのお知らせ"
+    AppRoute.FeatureRequest -> "機能のご要望"
+    AppRoute.Withdrawal -> "退会"
     else -> "tripqot"
 }

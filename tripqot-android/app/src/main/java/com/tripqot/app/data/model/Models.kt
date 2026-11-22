@@ -67,6 +67,7 @@ data class UserProfile(
     val introduction: String? = null,
     val createdOn: String? = null,
     val updatedOn: String? = null,
+    val likedTripPlanKeys: List<TripPlanKey>? = null,
 )
 
 data class GetUserData(
@@ -320,3 +321,68 @@ data class ListCommentCountsData(
 
 /** newAIBbs の戻り値(BbsKeys と同形) */
 data class NewAIBbsData(val newAIBbs: PostBbsResult? = null)
+
+// ------------------------------------------------------------------ 追加機能(削除/プロフィール/一覧など)
+
+data class DeleteTripPlanData(val deleteTripPlan: TripPlan? = null)
+
+data class ListLikedTripPlansData(val listLikedTripPlans: List<TripPlanOverview>? = null)
+
+/** コメントした旅程(listUserComments) */
+data class UserComment(
+    val ownername: String? = null,
+    val tripPlanID: String? = null,
+    val tripPlanName: String? = null,
+    val identityID: String? = null,
+    val tripPlanThumbnailID: String? = null,
+    val commentCount: Int? = null,
+)
+
+data class ListUserCommentsData(val listUserComments: List<UserComment>? = null)
+
+/** プロフィール更新(updateUser)の戻り値 */
+data class UpdateUserProfileResult(
+    val username: String? = null,
+    val displayName: String? = null,
+    val introduction: String? = null,
+    val hasProfileImage: Boolean? = null,
+    val linkToTwitter: String? = null,
+    val linkToFacebook: String? = null,
+    val linkToInstagram: String? = null,
+    val linkToTikTok: String? = null,
+    val linkToYouTube: String? = null,
+    val linkToNicoVideo: String? = null,
+    val linkToHomepage: String? = null,
+    val isDisplayUnreadMark: Boolean? = null,
+)
+
+data class UpdateUserProfileData(val updateUser: UpdateUserProfileResult? = null)
+
+data class ReportInappropriateData(val reportInappropriate: Boolean? = null)
+
+data class ListPublishedCountriesData(val listPublishedCountries: List<String>? = null)
+
+data class ListCategorizedTripPlansData(val listCategorizedTripPlans: List<TripPlanOverview>? = null)
+
+data class UserRequestResult(val username: String? = null, val requestID: String? = null)
+
+data class CreateUserRequestData(val createUserRequest: UserRequestResult? = null)
+
+data class WithdrawalRequestResult(val username: String? = null)
+
+data class CreateWithdrawalRequestData(val createWithdrawalRequest: WithdrawalRequestResult? = null)
+
+/** 運営からのお知らせ(listTranslatedNtfsFromMng) */
+data class TranslatedNtfFromMng(
+    val type: String? = null,
+    val title: String? = null,
+    val bodies: List<String>? = null,
+    val notifyOn: String? = null,
+    val isMain: Boolean? = null,
+    val translatedTitle: String? = null,
+    val translatedBody: List<String>? = null,
+)
+
+data class ListTranslatedNtfsFromMngData(
+    val listTranslatedNtfsFromMng: List<TranslatedNtfFromMng>? = null,
+)

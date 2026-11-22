@@ -22,6 +22,8 @@ import com.tripqot.app.data.model.SpotModel
 import com.tripqot.app.data.model.TripPlan
 import com.tripqot.app.data.model.TripPlanOverview
 import com.tripqot.app.data.model.TripPlanPhoto
+import com.tripqot.app.data.model.TranslatedNtfFromMng
+import com.tripqot.app.data.model.UserComment
 import com.tripqot.app.data.model.UserProfile
 import com.tripqot.app.data.model.UserStatistics
 import kotlinx.coroutines.launch
@@ -407,6 +409,10 @@ class AppViewModel : ViewModel() {
             null
         }
 
+    /** タイムラインの並び順(新着=firstPublishedOn / いいね順=likedCount / 引用順=quotedCount) */
+    var plansOrderBy by mutableStateOf("firstPublishedOn")
+        private set
+
     /** 先頭ページから読み込み直す */
     fun loadPlans() {
         plansBusy = true
@@ -414,7 +420,7 @@ class AppViewModel : ViewModel() {
         plansPage = 1
         viewModelScope.launch {
             try {
-                val result = repo.listPublishedTripPlansPage(page = 1, orderBy = "firstPublishedOn")
+                val result = repo.listPublishedTripPlansPage(page = 1, orderBy = plansOrderBy)
                 val items = result?.tripPlanOverviews ?: emptyList()
                 plans = items
                 plansTotal = result?.count ?: items.size
@@ -434,7 +440,7 @@ class AppViewModel : ViewModel() {
         val next = plansPage + 1
         viewModelScope.launch {
             try {
-                val result = repo.listPublishedTripPlansPage(page = next, orderBy = "firstPublishedOn")
+                val result = repo.listPublishedTripPlansPage(page = next, orderBy = plansOrderBy)
                 val items = result?.tripPlanOverviews ?: emptyList()
                 if (items.isEmpty()) {
                     plansHasMore = false
@@ -1313,6 +1319,36 @@ class AppViewModel : ViewModel() {
         }
     }
 
+    /** 旅程の写真のメモ(note)を保存する(Web版 post-trip-plan-photo.tsx の note 相当) */
+    fun setTripPlanPhotoNote(photoID: String, note: String) {
+        val plan = editPlan ?: return
+        val owner = plan.username ?: return
+        val planId = plan.tripPlanID ?: return
+        editBusy = true
+        editError = null
+        editMessage = null
+        viewModelScope.launch {
+            try {
+                val updatedList = plan.tripPlanPhotoList?.map { p ->
+                    if (p.photoID == photoID) p.copy(note = note) else p
+                } ?: return@launch
+                val updated = repo.updateUserTripPlan(
+                    username = owner,
+                    tripPlanID = planId,
+                    accessCode = plan.accessCode,
+                    type = UPTYPE_ATTR_UPD,
+                    attributes = mapOf("tripPlanPhotoList" to updatedList.map { photoToMap(it) }),
+                )
+                if (updated != null) editPlan = updated
+                editMessage = "写真のメモを保存しました"
+            } catch (e: Exception) {
+                editError = e.message ?: "写真のメモの保存に失敗しました"
+            } finally {
+                editBusy = false
+            }
+        }
+    }
+
     /**
      * 旅程の写真を削除する。Web版 delete-trip-plan-photo.tsx と同じく
      * S3 から削除し、地点との紐づけ解除・サムネイル再設定・ルート更新をまとめて行う。
@@ -1560,6 +1596,7 @@ class AppViewModel : ViewModel() {
         viewModelScope.launch {
             try {
                 bbsTopics = repo.listChannelTopics(channelId = channelId, member = username != null)
+                    .sortedByDescending { it.pinTop == true }
             } catch (e: Exception) {
                 bbsTopicsError = e.message ?: "トピックの読み込みに失敗しました"
             } finally {
@@ -1583,7 +1620,13 @@ class AppViewModel : ViewModel() {
     }
 
     /** 新規トピックを作成(ログイン必須) */
-    fun createBbsTopic(channelId: String, title: String, content: String, askAI: Boolean) {
+    fun createBbsTopic(
+        channelId: String,
+        title: String,
+        content: String,
+        askAI: Boolean,
+        anonymous: Boolean = false,
+    ) {
         if (username == null) {
             bbsPostMessage = "投稿するにはログインしてください"
             return
@@ -1601,7 +1644,7 @@ class AppViewModel : ViewModel() {
                     topic = title.trim(),
                     content = content,
                     askAI = askAI,
-                    anonymous = false,
+                    anonymous = anonymous,
                 )
                 bbsPostMessage = "トピックを作成しました"
                 loadChannelTopics(channelId)
@@ -1614,7 +1657,13 @@ class AppViewModel : ViewModel() {
     }
 
     /** トピックへ返信(ログイン必須) */
-    fun replyBbsTopic(ownername: String, topicId: String, channelId: String?, content: String) {
+    fun replyBbsTopic(
+        ownername: String,
+        topicId: String,
+        channelId: String?,
+        content: String,
+        anonymous: Boolean = false,
+    ) {
         if (username == null) {
             bbsPostMessage = "投稿するにはログインしてください"
             return
@@ -1632,12 +1681,453 @@ class AppViewModel : ViewModel() {
                     topicId = topicId,
                     content = content,
                     askAI = false,
-                    anonymous = false,
+                    anonymous = anonymous,
                 )
                 bbsPostMessage = null
                 loadTopicPosts(ownername, topicId)
             } catch (e: Exception) {
                 bbsPostMessage = e.message ?: "返信に失敗しました"
+            } finally {
+                bbsPostBusy = false
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ 旅程削除
+
+    var deletePlanBusy by mutableStateOf(false)
+        private set
+    var deletePlanError by mutableStateOf<String?>(null)
+        private set
+
+    /** 自分の旅程を削除する(Web版 delete-trip-plan.tsx) */
+    fun deletePlan() {
+        val plan = detailPlan ?: editPlan ?: return
+        val owner = plan.username ?: return
+        val planId = plan.tripPlanID ?: return
+        deletePlanBusy = true
+        deletePlanError = null
+        viewModelScope.launch {
+            try {
+                repo.deleteTripPlan(owner, planId)
+                detailPlan = null
+                loadPlans()
+                loadProfile()
+                goBack()
+            } catch (e: Exception) {
+                deletePlanError = e.message ?: "旅程の削除に失敗しました"
+            } finally {
+                deletePlanBusy = false
+            }
+        }
+    }
+
+    fun clearDeletePlanError() {
+        deletePlanError = null
+    }
+
+    // ------------------------------------------------------ プロフィール編集
+
+    var profileEditBusy by mutableStateOf(false)
+        private set
+    var profileEditMessage by mutableStateOf<String?>(null)
+        private set
+
+    /** 表示名/自己紹介/SNSリンクを更新する(Web版 edit-display-name / edit-introduction / edit-sns) */
+    fun saveProfile(
+        displayName: String,
+        introduction: String,
+        twitter: String,
+        facebook: String,
+        instagram: String,
+        tiktok: String,
+        youtube: String,
+        nicoVideo: String,
+        homepage: String,
+    ) {
+        val user = username ?: run { profileEditMessage = "ログインしてください"; return }
+        if (displayName.isBlank()) {
+            profileEditMessage = "表示名を入力してください"
+            return
+        }
+        profileEditBusy = true
+        profileEditMessage = null
+        viewModelScope.launch {
+            try {
+                repo.updateUserProfile(
+                    mapOf(
+                        "username" to user,
+                        "displayName" to displayName.trim(),
+                        "introduction" to introduction.trim(),
+                        "linkToTwitter" to twitter.trim(),
+                        "linkToFacebook" to facebook.trim(),
+                        "linkToInstagram" to instagram.trim(),
+                        "linkToTikTok" to tiktok.trim(),
+                        "linkToYouTube" to youtube.trim(),
+                        "linkToNicoVideo" to nicoVideo.trim(),
+                        "linkToHomepage" to homepage.trim(),
+                    ),
+                )
+                profileEditMessage = "プロフィールを更新しました"
+                loadProfile()
+            } catch (e: Exception) {
+                profileEditMessage = e.message ?: "プロフィールの更新に失敗しました"
+            } finally {
+                profileEditBusy = false
+            }
+        }
+    }
+
+    /** プロフィールアイコンをアップロードする(キーは Web版と同じ "profile") */
+    fun uploadProfileImage(file: File) {
+        val me = profile ?: return
+        val user = me.username ?: return
+        profileEditBusy = true
+        profileEditMessage = null
+        viewModelScope.launch {
+            try {
+                repo.uploadImage("profile", file)
+                repo.updateUserProfile(mapOf("username" to user, "hasProfileImage" to true))
+                avatarUrl = try {
+                    repo.getImageUrl("profile", me.identityID)
+                } catch (_: Exception) {
+                    avatarUrl
+                }
+                profile = me.copy(hasProfileImage = true)
+                profileEditMessage = "アイコンを更新しました"
+            } catch (e: Exception) {
+                profileEditMessage = e.message ?: "アイコンの更新に失敗しました"
+            } finally {
+                profileEditBusy = false
+            }
+        }
+    }
+
+    /** 未読マーク表示設定の切り替え(Web版 confirm-hidden-unread-mark.tsx) */
+    fun setDisplayUnreadMark(enabled: Boolean) {
+        val user = username ?: return
+        profile = profile?.copy(isDisplayUnreadMark = enabled)
+        if (!enabled) hasUnreadNotifications = false
+        viewModelScope.launch {
+            try {
+                repo.updateUserProfile(mapOf("username" to user, "isDisplayUnreadMark" to enabled))
+            } catch (_: Exception) {
+                // 設定保存の失敗は無視
+            }
+        }
+    }
+
+    fun clearProfileEditMessage() {
+        profileEditMessage = null
+    }
+
+    // ------------------------------------------ いいねした旅程 / コメントした旅程
+
+    var likedPlans by mutableStateOf<List<TripPlanOverview>>(emptyList())
+        private set
+    var likedPlansBusy by mutableStateOf(false)
+        private set
+    var likedPlansError by mutableStateOf<String?>(null)
+        private set
+
+    var commentedPlans by mutableStateOf<List<UserComment>>(emptyList())
+        private set
+    var commentedPlansBusy by mutableStateOf(false)
+        private set
+    var commentedPlansError by mutableStateOf<String?>(null)
+        private set
+
+    /** いいねした旅程一覧を取得(Web版 liked-trip-plans.tsx) */
+    fun loadLikedPlans() {
+        likedPlansBusy = true
+        likedPlansError = null
+        viewModelScope.launch {
+            try {
+                val keys = profile?.likedTripPlanKeys
+                    ?: username?.let { repo.getUser(it)?.likedTripPlanKeys }
+                val input = (keys ?: emptyList()).mapNotNull { key ->
+                    val u = key.username
+                    val id = key.tripPlanID
+                    if (u != null && id != null) {
+                        mapOf<String, Any?>("username" to u, "tripPlanID" to id)
+                    } else {
+                        null
+                    }
+                }
+                likedPlans = if (input.isEmpty()) emptyList() else repo.listLikedTripPlans(input)
+            } catch (e: Exception) {
+                likedPlansError = e.message ?: "読み込みに失敗しました"
+            } finally {
+                likedPlansBusy = false
+            }
+        }
+    }
+
+    /** コメントした旅程一覧を取得(Web版 commented-trip-plans.tsx) */
+    fun loadCommentedPlans() {
+        commentedPlansBusy = true
+        commentedPlansError = null
+        viewModelScope.launch {
+            try {
+                commentedPlans = repo.listUserComments()
+            } catch (e: Exception) {
+                commentedPlansError = e.message ?: "読み込みに失敗しました"
+            } finally {
+                commentedPlansBusy = false
+            }
+        }
+    }
+
+    // -------------------------------------------------- タイムライン(並び替え/分類)
+
+    var recommendPlans by mutableStateOf<List<TripPlanOverview>>(emptyList())
+        private set
+    var recommendBusy by mutableStateOf(false)
+        private set
+    var recommendError by mutableStateOf<String?>(null)
+        private set
+
+    /** 並び順を切り替えて再読み込みする(orderBy: firstPublishedOn / likedCount / quotedCount / recommend) */
+    fun setPlansOrder(orderBy: String) {
+        if (plansOrderBy == orderBy) return
+        plansOrderBy = orderBy
+        // "recommend" は別API(listCategorizedTripPlans)を使うためここでは再読み込みしない
+        if (orderBy != "recommend") loadPlans()
+    }
+
+    /** おすすめカテゴリの旅程を取得(Web版 index.tsx / listCategorizedTripPlans) */
+    fun loadRecommendPlans() {
+        recommendBusy = true
+        recommendError = null
+        viewModelScope.launch {
+            try {
+                recommendPlans = repo.listCategorizedTripPlans(categoryName = RECOMMEND_CATEGORY)
+            } catch (e: Exception) {
+                recommendError = e.message ?: "おすすめの読み込みに失敗しました"
+            } finally {
+                recommendBusy = false
+            }
+        }
+    }
+
+    // -------------------------------------------------- 国 / 都道府県検索
+
+    var publishedCountries by mutableStateOf<List<String>>(emptyList())
+        private set
+    var countriesBusy by mutableStateOf(false)
+        private set
+
+    /** 公開旅程に含まれる国(ハッシュタグ)一覧を取得 */
+    fun loadPublishedCountries() {
+        if (publishedCountries.isNotEmpty() || countriesBusy) return
+        countriesBusy = true
+        viewModelScope.launch {
+            try {
+                publishedCountries = repo.listPublishedCountries(countries = true, language = appLanguage)
+            } catch (_: Exception) {
+                // 取得失敗は無視
+            } finally {
+                countriesBusy = false
+            }
+        }
+    }
+
+    // -------------------------------------------------- 言語 / 設定
+
+    var appLanguage by mutableStateOf("ja")
+        private set
+
+    fun changeAppLanguage(code: String) {
+        appLanguage = code
+        publishedCountries = emptyList()
+    }
+
+    var featureRequestBusy by mutableStateOf(false)
+        private set
+    var featureRequestMessage by mutableStateOf<String?>(null)
+        private set
+
+    /** 機能要望/お問い合わせを送信(Web版 feature-request.tsx) */
+    fun sendFeatureRequest(abstract: String, detail: String) {
+        val user = username ?: run { featureRequestMessage = "ログインしてください"; return }
+        if (abstract.isBlank()) {
+            featureRequestMessage = "件名を入力してください"
+            return
+        }
+        featureRequestBusy = true
+        featureRequestMessage = null
+        viewModelScope.launch {
+            try {
+                repo.createUserRequest(
+                    mapOf(
+                        "username" to user,
+                        "requestID" to repo.newId(),
+                        "abstract" to abstract.trim(),
+                        "detail" to detail.trim(),
+                    ),
+                )
+                featureRequestMessage = "送信しました。ありがとうございます。"
+            } catch (e: Exception) {
+                featureRequestMessage = e.message ?: "送信に失敗しました"
+            } finally {
+                featureRequestBusy = false
+            }
+        }
+    }
+
+    fun clearFeatureRequestMessage() {
+        featureRequestMessage = null
+    }
+
+    var withdrawalBusy by mutableStateOf(false)
+        private set
+    var withdrawalMessage by mutableStateOf<String?>(null)
+        private set
+
+    /** 退会リクエストを送信(Web版 /withdrawal) */
+    fun requestWithdrawal() {
+        val user = username ?: run { withdrawalMessage = "ログインしてください"; return }
+        withdrawalBusy = true
+        withdrawalMessage = null
+        viewModelScope.launch {
+            try {
+                repo.createWithdrawalRequest(user)
+                withdrawalMessage = "退会リクエストを受け付けました。"
+            } catch (e: Exception) {
+                withdrawalMessage = e.message ?: "送信に失敗しました"
+            } finally {
+                withdrawalBusy = false
+            }
+        }
+    }
+
+    fun clearWithdrawalMessage() {
+        withdrawalMessage = null
+    }
+
+    var notices by mutableStateOf<List<TranslatedNtfFromMng>>(emptyList())
+        private set
+    var noticesBusy by mutableStateOf(false)
+        private set
+    var noticesError by mutableStateOf<String?>(null)
+        private set
+
+    /** 運営からのお知らせ一覧を取得(Web版 notification-list.tsx) */
+    fun loadNotices() {
+        noticesBusy = true
+        noticesError = null
+        viewModelScope.launch {
+            try {
+                notices = repo.listTranslatedNtfsFromMng(target = appLanguage)
+            } catch (e: Exception) {
+                noticesError = e.message ?: "お知らせの読み込みに失敗しました"
+            } finally {
+                noticesBusy = false
+            }
+        }
+    }
+
+    // -------------------------------------------------- 掲示板(BBS) 拡張
+
+    var bbsChildChannels by mutableStateOf<List<BbsChannel>>(emptyList())
+        private set
+
+    /** チャンネル直下の子チャンネル一覧を取得 */
+    fun loadBbsChildChannels(channelId: String) {
+        viewModelScope.launch {
+            try {
+                bbsChildChannels = repo.getBbsChannelsByParent(channelId)
+            } catch (_: Exception) {
+                bbsChildChannels = emptyList()
+            }
+        }
+    }
+
+    /** 投稿の編集(Web版 postBbs(postId, content)) */
+    fun updateBbsPost(ownername: String, topicId: String, postId: String, content: String) {
+        if (content.isBlank()) {
+            bbsPostMessage = "本文を入力してください"
+            return
+        }
+        bbsPostBusy = true
+        bbsPostMessage = null
+        viewModelScope.launch {
+            try {
+                repo.postBbs(postId = postId, content = content)
+                bbsPostMessage = "投稿を更新しました"
+                loadTopicPosts(ownername, topicId)
+            } catch (e: Exception) {
+                bbsPostMessage = e.message ?: "投稿の更新に失敗しました"
+            } finally {
+                bbsPostBusy = false
+            }
+        }
+    }
+
+    /** 投稿の削除(Web版 postBbs(postId, content=null)) */
+    fun deleteBbsPost(ownername: String, topicId: String, postId: String) {
+        bbsPostBusy = true
+        bbsPostMessage = null
+        viewModelScope.launch {
+            try {
+                repo.postBbs(postId = postId)
+                bbsPostMessage = "投稿を削除しました"
+                loadTopicPosts(ownername, topicId)
+            } catch (e: Exception) {
+                bbsPostMessage = e.message ?: "投稿の削除に失敗しました"
+            } finally {
+                bbsPostBusy = false
+            }
+        }
+    }
+
+    /** 投稿へ返信する(replyPostId を指定) */
+    fun replyBbsPost(
+        ownername: String,
+        topicId: String,
+        replyPostId: String,
+        content: String,
+        anonymous: Boolean,
+    ) {
+        if (username == null) {
+            bbsPostMessage = "投稿するにはログインしてください"
+            return
+        }
+        if (content.isBlank()) {
+            bbsPostMessage = "本文を入力してください"
+            return
+        }
+        bbsPostBusy = true
+        bbsPostMessage = null
+        viewModelScope.launch {
+            try {
+                repo.postBbs(
+                    topicId = topicId,
+                    content = content,
+                    replyPostId = replyPostId,
+                    anonymous = anonymous,
+                )
+                bbsPostMessage = null
+                loadTopicPosts(ownername, topicId)
+            } catch (e: Exception) {
+                bbsPostMessage = e.message ?: "返信に失敗しました"
+            } finally {
+                bbsPostBusy = false
+            }
+        }
+    }
+
+    /** 投稿を通報する(Web版 reportInappropriate) */
+    fun reportBbsPost(ownername: String?, postId: String) {
+        val owner = ownername ?: return
+        bbsPostBusy = true
+        bbsPostMessage = null
+        viewModelScope.launch {
+            try {
+                repo.reportInappropriate(ownername = owner, postId = postId)
+                bbsPostMessage = "通報しました。ご協力ありがとうございます。"
+            } catch (e: Exception) {
+                bbsPostMessage = e.message ?: "通報に失敗しました"
             } finally {
                 bbsPostBusy = false
             }
@@ -1790,6 +2280,9 @@ class AppViewModel : ViewModel() {
         const val MAX_SPOT_NUM = 10
         const val MAX_SPOT_PHOTO_NUM = 10
         const val NOTIFICATIONS_LIMIT = 20
+
+        /** Web版 Constant.ts の recommendCategory と同じ値 */
+        const val RECOMMEND_CATEGORY = "おすすめ"
 
         // Web版 TRIPPLAN_UPTYPE と同じ値
         const val UPTYPE_START = 1

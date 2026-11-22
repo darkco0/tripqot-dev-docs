@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -134,6 +135,56 @@ fun ErrorText(message: String?) {
         color = MaterialTheme.colorScheme.error,
         style = MaterialTheme.typography.bodySmall,
     )
+}
+
+/** 旅程カード(タイムライン/検索結果/いいね一覧などで共通) */
+@Composable
+fun PlanOverviewCard(vm: AppViewModel, plan: com.tripqot.app.data.model.TripPlanOverview) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable {
+                vm.navigate(
+                    AppRoute.TripDetail(
+                        username = plan.username ?: "",
+                        tripPlanID = plan.tripPlanID ?: "",
+                        accessCode = plan.accessCode,
+                    ),
+                )
+            },
+    ) {
+        TripPlanThumbnail(
+            vm = vm,
+            planId = plan.tripPlanID,
+            thumbnailId = plan.tripPlanThumbnailID,
+            identityID = plan.identityID,
+            expenses = plan.tripExpenses,
+            expensesUnit = plan.tripExpensesUnit,
+            contentDescription = plan.tripPlanName,
+        )
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+                text = plan.tripPlanName ?: "(無題の旅程)",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+            )
+            Text(
+                text = "by ${plan.displayName ?: plan.username ?: "unknown"}",
+                style = MaterialTheme.typography.labelSmall,
+            )
+            val tags = plan.tripPlanTags?.joinToString(" ") { "#$it" }
+            if (!tags.isNullOrBlank()) {
+                Text(text = tags, style = MaterialTheme.typography.labelSmall)
+            }
+            plan.description?.takeIf { it.isNotBlank() }?.let {
+                Text(text = it, style = MaterialTheme.typography.bodySmall)
+            }
+            Text(
+                text = "いいね ${plan.likedCount ?: 0}  引用 ${plan.quotedCount ?: 0}",
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
+    }
 }
 
 /** Web版 Constant.ts の transportationIcons に対応する日本語ラベル */

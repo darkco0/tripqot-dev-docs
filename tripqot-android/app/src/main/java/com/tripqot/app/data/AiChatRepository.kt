@@ -13,6 +13,21 @@ import com.tripqot.app.data.model.BbsChannel
 import com.tripqot.app.data.model.BbsPost
 import com.tripqot.app.data.model.BbsTopic
 import com.tripqot.app.data.model.CreateTripPlanData
+import com.tripqot.app.data.model.CreateUserRequestData
+import com.tripqot.app.data.model.CreateWithdrawalRequestData
+import com.tripqot.app.data.model.DeleteTripPlanData
+import com.tripqot.app.data.model.ListCategorizedTripPlansData
+import com.tripqot.app.data.model.ListLikedTripPlansData
+import com.tripqot.app.data.model.ListPublishedCountriesData
+import com.tripqot.app.data.model.ListTranslatedNtfsFromMngData
+import com.tripqot.app.data.model.ListUserCommentsData
+import com.tripqot.app.data.model.ReportInappropriateData
+import com.tripqot.app.data.model.TranslatedNtfFromMng
+import com.tripqot.app.data.model.UpdateUserProfileData
+import com.tripqot.app.data.model.UpdateUserProfileResult
+import com.tripqot.app.data.model.UserComment
+import com.tripqot.app.data.model.UserRequestResult
+import com.tripqot.app.data.model.WithdrawalRequestResult
 import com.tripqot.app.data.model.GetBbsChannelsByParentData
 import com.tripqot.app.data.model.GetPublishedTripPlanData
 import com.tripqot.app.data.model.GetTranslatedTripPlanData
@@ -575,4 +590,112 @@ class AiChatRepository {
             ),
             AddTripPlanKeyToQuoteOriginData::class.java,
         )?.addTripPlanKeyToQuoteOrigin
+
+    /** 旅程を削除する(Web版 delete-trip-plan.tsx / @auth owner) */
+    suspend fun deleteTripPlan(username: String, tripPlanID: String): TripPlan? =
+        ApiClient.query(
+            ApiClient.API_USER_POOLS,
+            GraphQLDocuments.DELETE_TRIP_PLAN,
+            mapOf(
+                "input" to mapOf(
+                    "username" to username,
+                    "tripPlanID" to tripPlanID,
+                ),
+            ),
+            DeleteTripPlanData::class.java,
+        )?.deleteTripPlan
+
+    /** いいねした旅程一覧(Web版 liked-trip-plans.tsx / @auth private,userPools) */
+    suspend fun listLikedTripPlans(
+        likedTripPlanKeys: List<Map<String, Any?>>,
+    ): List<TripPlanOverview> =
+        ApiClient.query(
+            ApiClient.API_USER_POOLS,
+            GraphQLDocuments.LIST_LIKED_TRIP_PLANS,
+            mapOf("likedTripPlanKeys" to likedTripPlanKeys),
+            ListLikedTripPlansData::class.java,
+        )?.listLikedTripPlans ?: emptyList()
+
+    /** コメントした旅程一覧(Web版 commented-trip-plans.tsx / @auth private,userPools) */
+    suspend fun listUserComments(): List<UserComment> =
+        ApiClient.query(
+            ApiClient.API_USER_POOLS,
+            GraphQLDocuments.LIST_USER_COMMENTS,
+            emptyMap(),
+            ListUserCommentsData::class.java,
+        )?.listUserComments ?: emptyList()
+
+    /** プロフィール(表示名/自己紹介/SNSリンク等)を更新(Web版 edit-* 相当) */
+    suspend fun updateUserProfile(input: Map<String, Any?>): UpdateUserProfileResult? =
+        ApiClient.query(
+            ApiClient.API_USER_POOLS,
+            GraphQLDocuments.UPDATE_USER_PROFILE,
+            mapOf("input" to input),
+            UpdateUserProfileData::class.java,
+        )?.updateUser
+
+    /** 不適切な投稿を通報する(Web版 reportInappropriate) */
+    suspend fun reportInappropriate(ownername: String, postId: String): Boolean? =
+        ApiClient.query(
+            ApiClient.API_USER_POOLS,
+            GraphQLDocuments.REPORT_INAPPROPRIATE,
+            mapOf("ownername" to ownername, "postId" to postId),
+            ReportInappropriateData::class.java,
+        )?.reportInappropriate
+
+    /** 公開旅程の国/都道府県一覧(Web版 listPublishedCountries / AWS_IAM) */
+    suspend fun listPublishedCountries(
+        countries: Boolean,
+        language: String?,
+        refresh: Boolean? = null,
+    ): List<String> =
+        ApiClient.query(
+            ApiClient.API_IAM,
+            GraphQLDocuments.LIST_PUBLISHED_COUNTRIES,
+            mapOf(
+                "countries" to countries,
+                "language" to language,
+                "refresh" to refresh,
+            ),
+            ListPublishedCountriesData::class.java,
+        )?.listPublishedCountries ?: emptyList()
+
+    /** 分類済みの公開旅程一覧(Web版 listCategorizedTripPlans / AWS_IAM) */
+    suspend fun listCategorizedTripPlans(
+        categoryName: String?,
+        refresh: Boolean? = null,
+    ): List<TripPlanOverview> =
+        ApiClient.query(
+            ApiClient.API_IAM,
+            GraphQLDocuments.LIST_CATEGORIZED_TRIP_PLANS,
+            mapOf("categoryName" to categoryName, "refresh" to refresh),
+            ListCategorizedTripPlansData::class.java,
+        )?.listCategorizedTripPlans ?: emptyList()
+
+    /** 機能要望を送信する(Web版 feature-request.tsx) */
+    suspend fun createUserRequest(input: Map<String, Any?>): UserRequestResult? =
+        ApiClient.query(
+            ApiClient.API_USER_POOLS,
+            GraphQLDocuments.CREATE_USER_REQUEST,
+            mapOf("input" to input),
+            CreateUserRequestData::class.java,
+        )?.createUserRequest
+
+    /** 退会リクエストを送信する(Web版 /withdrawal) */
+    suspend fun createWithdrawalRequest(username: String): WithdrawalRequestResult? =
+        ApiClient.query(
+            ApiClient.API_USER_POOLS,
+            GraphQLDocuments.CREATE_WITHDRAWAL_REQUEST,
+            mapOf("input" to mapOf("username" to username)),
+            CreateWithdrawalRequestData::class.java,
+        )?.createWithdrawalRequest
+
+    /** 運営からのお知らせ一覧(Web版 notification-list.tsx / AWS_IAM) */
+    suspend fun listTranslatedNtfsFromMng(target: String?): List<TranslatedNtfFromMng> =
+        ApiClient.query(
+            ApiClient.API_IAM,
+            GraphQLDocuments.LIST_TRANSLATED_NTFS_FROM_MNG,
+            mapOf("target" to target),
+            ListTranslatedNtfsFromMngData::class.java,
+        )?.listTranslatedNtfsFromMng ?: emptyList()
 }
