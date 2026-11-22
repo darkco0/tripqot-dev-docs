@@ -18,7 +18,9 @@ import com.tripqot.app.data.AiChatRepository
 import com.tripqot.app.data.ApiClient
 import com.tripqot.app.data.GraphQLDocuments
 import com.tripqot.app.data.HotelsInfo
+import com.tripqot.app.data.PhotoAiRecognizer
 import com.tripqot.app.data.RakutenHotels
+import com.tripqot.app.data.RecognizedPlace
 import com.tripqot.app.data.model.AppNotification
 import com.tripqot.app.data.model.BbsChannel
 import com.tripqot.app.data.model.BbsPost
@@ -36,8 +38,14 @@ import com.tripqot.app.data.model.TranslatedNtfFromMng
 import com.tripqot.app.data.model.UserComment
 import com.tripqot.app.data.model.UserProfile
 import com.tripqot.app.data.model.UserStatistics
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.io.File
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -69,6 +77,9 @@ data class SpotCommentTarget(
 /** クイック作成用の写真1枚分(Web版 create-button.tsx の PhotoInfo 相当) */
 private data class QuickPhoto(val id: String, val input: PhotoInput) {
     val dateTime: java.util.Date? get() = input.dateTime
+    /** 撮影日時(EXIF)。無い場合はファイル更新日時で代用する */
+    val effectiveDate: java.util.Date
+        get() = dateTime ?: java.util.Date(input.lastModifiedSec * 1000L)
     val lat: Double? get() = input.latitude
     val lng: Double? get() = input.longitude
 }
@@ -78,6 +89,35 @@ private data class QuickRoutes(val routes: List<Map<String, Any?>>, val country:
 
 /** クイック作成のルート1日分の生成結果 */
 private data class QuickRouteResult(val route: MutableMap<String, Any?>, val country: String?)
+
+/** クイック作成プレビューの1地点(保存前にユーザーが確認・編集する) */
+data class QuickDraftSpot(
+    val name: String,
+    val spotType: String,
+    val arrivalTime: String,
+    val departureTime: String,
+    val address: String?,
+    val description: String?,
+    val thumbnail: File?,
+    val photoCount: Int,
+    /** 自宅・ホテルなど、削除させたくない固定の地点 */
+    val fixed: Boolean,
+)
+
+/** クイック作成プレビューの1日分 */
+data class QuickDraftDay(val date: String, val spots: List<QuickDraftSpot>)
+
+/** クイック作成プレビュー全体(保存前の確認・編集用) */
+data class QuickCreateDraft(
+    val title: String,
+    val tags: List<String>,
+    val startAt: String,
+    val daysCount: Int,
+    val country: String?,
+    val days: List<QuickDraftDay>,
+    /** 地点判定にAI(視覚モデル)を使ったか */
+    val aiUsed: Boolean,
+)
 
 class AppViewModel : ViewModel() {
 
@@ -181,6 +221,17 @@ class AppViewModel : ViewModel() {
         private set
     var quickCreateError by mutableStateOf<String?>(null)
         private set
+
+    /** 保存前に確認・編集するプレビュー(生成中/未生成なら null) */
+    var quickDraft by mutableStateOf<QuickCreateDraft?>(null)
+        private set
+
+    /** プレビュー生成済みで保存待ちの写真群・ルート(編集内容を反映するため保持) */
+    private var pendingQuickPhotos: List<QuickPhoto> = emptyList()
+    private var pendingQuickRoutes: MutableList<Map<String, Any?>> = mutableListOf()
+    private var pendingQuickPlanId: String? = null
+    private var pendingQuickIdentityId: String? = null
+    private var pendingQuickDefaultTitle: String? = null
 
     // ---- 旅程編集 ----
     var editPlan by mutableStateOf<TripPlan?>(null)
@@ -1234,15 +1285,21 @@ class AppViewModel : ViewModel() {
         quickCreateMessage = null
         quickCreateProgress = 0f
         quickCreateError = null
+        quickDraft = null
+        pendingQuickPhotos = emptyList()
+        pendingQuickRoutes = mutableListOf()
+        pendingQuickPlanId = null
+        pendingQuickIdentityId = null
+        pendingQuickDefaultTitle = null
     }
 
     /**
-     * ギャラリーで選択した写真から旅程を自動作成する
-     * (Web版 create-button.tsx の MODE_FROMPHOTOS)。EXIF の撮影日時で日付ごとにルートを分け、
-     * GPS の距離(0.5km以内)で地点をまとめ、searchGeoCodes で場所名・住所・営業時間を取得する。
-     * ホテルと判定された地点は楽天トラベルで周辺の宿を検索して補完する。
+     * ギャラリーで選択した写真から旅程のプレビューを生成する(まだ保存しない)。
+     * 1) 写真を S3 へアップロード、2) EXIF(撮影日時・GPS)で日付ごとにルートを分け、
+     * 3) GPS が無い/不足する地点は AI(OpenAI 視覚モデル)が写真内容から場所を推定して補完する。
+     * 生成結果は [quickDraft] にセットされ、ユーザーが確認・編集したうえで [saveQuickCreate] で保存する。
      */
-    fun quickCreateFromPhotos(inputs: List<PhotoInput>) {
+    fun prepareQuickCreateFromPhotos(inputs: List<PhotoInput>) {
         val user = username
         if (user == null) {
             quickCreateError = "旅程を作成するにはログインしてください"
@@ -1253,18 +1310,14 @@ class AppViewModel : ViewModel() {
             return
         }
         val photos = inputs.map { QuickPhoto(repo.newId(), it) }
-        val sorted = photos.filter { it.dateTime != null }.sortedBy { it.dateTime!!.time }
-        if (sorted.isEmpty()) {
-            quickCreateError = "写真に撮影日時の情報がありません。日時情報付きの写真を選択してください。"
-            return
-        }
-        val firstDate = dateOnly(sorted.first().dateTime!!)
+        val sorted = photos.sortedBy { it.effectiveDate.time }
+        val firstDate = dateOnly(sorted.first().effectiveDate)
         val startAt = toDateString(firstDate)
         val month0 = java.util.Calendar.getInstance().apply { time = firstDate }
             .get(java.util.Calendar.MONTH)
         var days = 0
         if (sorted.size > 1) {
-            val lastDate = dateOnly(sorted.last().dateTime!!)
+            val lastDate = dateOnly(sorted.last().effectiveDate)
             days = ((lastDate.time - firstDate.time) / 86_400_000L).toInt()
             if (days > MAX_DAY_NUM) {
                 quickCreateError =
@@ -1272,10 +1325,9 @@ class AppViewModel : ViewModel() {
                 return
             }
         }
-        val tripPlanName = makeQuickTripPlanName(days, month0)
 
+        clearQuickCreate()
         quickCreateBusy = true
-        quickCreateError = null
         quickCreateMessage = "写真をアップロードしています…"
         quickCreateProgress = 0f
         viewModelScope.launch {
@@ -1286,25 +1338,109 @@ class AppViewModel : ViewModel() {
                 }
                 val planId = repo.newId()
 
-                // 写真を S3(protected) へアップロード
+                // 1) 写真を S3(protected) へアップロード
                 photos.forEachIndexed { i, photo ->
                     repo.uploadImage("$planId/${photo.id}", photo.input.file)
-                    quickCreateProgress = 0.35f * (i + 1) / photos.size
+                    quickCreateProgress = 0.30f * (i + 1) / photos.size
                 }
 
-                // 写真から日程・地点を生成
-                quickCreateMessage = "写真から場所を判定しています…"
-                val rc = makeQuickRoutesFromPhoto(planId, sorted) { idx, total ->
-                    quickCreateProgress = 0.35f + 0.45f * (idx + 1) / total.coerceAtLeast(1)
+                // 2) 写真から日程・地点を生成(GPS が無い地点は AI が画像内容から推定)
+                quickCreateMessage = if (PhotoAiRecognizer.isConfigured) {
+                    "AIが写真を解析しています…"
+                } else {
+                    "写真から場所を判定しています…"
                 }
+                val rc = makeQuickRoutesFromPhoto(
+                    planId = planId,
+                    photos = sorted,
+                    onAiProgress = { done, total ->
+                        quickCreateProgress = 0.30f + 0.40f * done / total.coerceAtLeast(1)
+                    },
+                    onProgress = { idx, total ->
+                        quickCreateProgress = 0.70f + 0.25f * (idx + 1) / total.coerceAtLeast(1)
+                    },
+                )
 
-                quickCreateMessage = "旅程を保存しています…"
-                quickCreateProgress = 0.85f
+                // 3) 保存前の確認・編集用プレビューを組み立てる
+                val title = makeQuickTripPlanName(days, month0)
+                pendingQuickPhotos = sorted
+                pendingQuickRoutes = rc.routes.toMutableList()
+                pendingQuickPlanId = planId
+                pendingQuickIdentityId = me?.identityID
+                pendingQuickDefaultTitle = title
+                quickDraft = buildQuickDraft(
+                    routes = rc.routes,
+                    photos = sorted,
+                    title = title,
+                    tags = makeQuickTags(days, rc.country),
+                    startAt = startAt,
+                    days = days,
+                    country = rc.country,
+                )
+                quickCreateProgress = 1f
+                quickCreateMessage = null
+            } catch (e: Exception) {
+                quickCreateError = e.message ?: "写真の解析に失敗しました"
+                quickCreateMessage = null
+            } finally {
+                quickCreateBusy = false
+            }
+        }
+    }
+
+    /** プレビューの旅程タイトルを変更する */
+    fun updateQuickDraftTitle(title: String) {
+        val draft = quickDraft ?: return
+        quickDraft = draft.copy(title = title)
+    }
+
+    /** プレビューから地点を1つ削除する(自宅・ホテルなどの固定地点は対象外) */
+    fun removeQuickDraftSpot(dayIndex: Int, spotIndex: Int) {
+        val draft = quickDraft ?: return
+        val day = draft.days.getOrNull(dayIndex) ?: return
+        val spot = day.spots.getOrNull(spotIndex) ?: return
+        if (spot.fixed) return
+
+        // 保存用ルート側からも同じ位置の地点を取り除く(プレビューと並びは1対1)
+        val route = pendingQuickRoutes.getOrNull(dayIndex)
+        @Suppress("UNCHECKED_CAST")
+        val routeSpots = route?.get("spots") as? MutableList<MutableMap<String, Any?>>
+        if (routeSpots != null && spotIndex < routeSpots.size) routeSpots.removeAt(spotIndex)
+
+        val newDays = draft.days.toMutableList()
+        newDays[dayIndex] = day.copy(spots = day.spots.filterIndexed { i, _ -> i != spotIndex })
+        quickDraft = draft.copy(days = newDays)
+    }
+
+    /** プレビューの内容で旅程を保存する */
+    fun saveQuickCreate() {
+        val user = username
+        val draft = quickDraft
+        val planId = pendingQuickPlanId
+        if (user == null) {
+            quickCreateError = "旅程を作成するにはログインしてください"
+            return
+        }
+        if (draft == null || planId == null) return
+        if (draft.days.sumOf { d -> d.spots.count { !it.fixed } } == 0) {
+            quickCreateError = "地点がありません。写真を選び直してください。"
+            return
+        }
+
+        quickCreateBusy = true
+        quickCreateError = null
+        quickCreateMessage = "旅程を保存しています…"
+        quickCreateProgress = 0.9f
+        viewModelScope.launch {
+            try {
+                val me = profile
+                val title = draft.title.trim()
+                    .ifBlank { pendingQuickDefaultTitle ?: "写真から作成した旅程" }
                 val input = mapOf<String, Any?>(
                     "username" to user,
                     "tripPlanID" to planId,
-                    "tripPlanName" to tripPlanName,
-                    "tripPlanTags" to makeQuickTags(days, rc.country),
+                    "tripPlanName" to title,
+                    "tripPlanTags" to draft.tags,
                     "accessLevel" to "private",
                     "publicSettings" to mapOf(
                         "endSpotID" to "",
@@ -1313,27 +1449,28 @@ class AppViewModel : ViewModel() {
                         "isHideTime" to false,
                         "startSpotID" to "",
                     ),
-                    "identityID" to me?.identityID,
+                    "identityID" to pendingQuickIdentityId,
                     "quoteOriginTripPlanKey" to emptyMap<String, Any?>(),
                     "quoteDestinationTripPlanKeys" to emptyList<String>(),
                     "likedUsernames" to emptyList<String>(),
-                    "startAt" to startAt,
+                    "startAt" to draft.startAt,
                     "displayName" to me?.displayName,
                     "hasProfileImage" to (me?.hasProfileImage ?: false),
-                    "routes" to rc.routes,
+                    "routes" to pendingQuickRoutes,
                     "description" to "",
                     "tripVideos" to "",
                     "tripExpenses" to 0,
                     "tripExpensesUnit" to "円",
                     "editingUser" to (me?.displayName?.takeIf { it.isNotBlank() } ?: user),
-                    "tripPlanThumbnailID" to photos.first().id,
-                    "tripPlanPhotoList" to photos.map { p ->
+                    "tripPlanThumbnailID" to pendingQuickPhotos.firstOrNull()?.id,
+                    "tripPlanPhotoList" to pendingQuickPhotos.map { p ->
                         mapOf("photoID" to p.id, "lastModifiedOn" to p.input.lastModifiedSec)
                     },
                 )
                 val created = repo.createTripPlan(input)
                     ?: throw IllegalStateException("旅程の作成に失敗しました")
                 quickCreateProgress = 1f
+                clearQuickCreate()
                 navigate(AppRoute.TripDetail(user, created.tripPlanID ?: planId))
                 loadProfile()
                 loadPlans()
@@ -1346,53 +1483,70 @@ class AppViewModel : ViewModel() {
         }
     }
 
+    /** 生成済みルートと写真から、確認・編集用のプレビューを組み立てる */
+    private fun buildQuickDraft(
+        routes: List<Map<String, Any?>>,
+        photos: List<QuickPhoto>,
+        title: String,
+        tags: List<String>,
+        startAt: String,
+        days: Int,
+        country: String?,
+    ): QuickCreateDraft {
+        val fileById = photos.associate { it.id to it.input.file }
+        val firstDate = dateOnly(photos.first().effectiveDate)
+        val draftDays = routes.mapIndexed { i, route ->
+            @Suppress("UNCHECKED_CAST")
+            val spotMaps = route["spots"] as? List<Map<String, Any?>> ?: emptyList()
+            QuickDraftDay(
+                date = toDateString(java.util.Date(firstDate.time + i * 86_400_000L)),
+                spots = spotMaps.map { sm ->
+                    val thumbId = sm["thumbnailID"] as? String
+                    QuickDraftSpot(
+                        name = (sm["name"] as? String).orEmpty(),
+                        spotType = (sm["spotType"] as? String).orEmpty(),
+                        arrivalTime = (sm["arrivalTime"] as? String).orEmpty(),
+                        departureTime = (sm["departureTime"] as? String).orEmpty(),
+                        address = (sm["address"] as? String)?.ifBlank { null },
+                        description = (sm["note"] as? String)?.ifBlank { null },
+                        thumbnail = thumbId?.let { fileById[it] },
+                        photoCount = ((sm["photoIDs"] as? List<*>)?.size ?: 0),
+                        fixed = isFixedSpot(sm),
+                    )
+                },
+            )
+        }
+        return QuickCreateDraft(
+            title = title,
+            tags = tags,
+            startAt = startAt,
+            daysCount = days,
+            country = country,
+            days = draftDays,
+            aiUsed = PhotoAiRecognizer.isConfigured,
+        )
+    }
+
+    /** 自宅・ホテルなど、ユーザーに削除させない固定種別の地点か */
+    private fun isFixedSpot(spot: Map<String, Any?>): Boolean {
+        val type = spot["spotType"] as? String
+        return type == "home" || type == "hotel"
+    }
+
     /** 写真(撮影日時・GPS)からルート群を生成する(Web版 makeRoutesFromPhoto) */
     private suspend fun makeQuickRoutesFromPhoto(
         planId: String,
         photos: List<QuickPhoto>,
+        onAiProgress: (Int, Int) -> Unit,
         onProgress: (Int, Int) -> Unit,
     ): QuickRoutes {
-        // 作業用: route -> spot -> photos
-        var curroute = mutableListOf<MutableList<QuickPhoto>>()
-        val proutes = mutableListOf(curroute)
-        var curdate: java.util.Date? = null
-        var lastLat: Double? = null
-        var lastLng: Double? = null
-        var spotCount = 0
-        photos.forEach { photo ->
-            val dt = dateOnly(photo.dateTime!!)
-            if (curdate != null) {
-                while (curdate!!.time < dt.time) {
-                    curdate = java.util.Date(curdate!!.time + 86_400_000L)
-                    curroute = mutableListOf()
-                    proutes.add(curroute)
-                    lastLat = null
-                    lastLng = null
-                }
-            } else {
-                curdate = dt
-            }
-            val lat = photo.lat
-            val lng = photo.lng
-            if (lat != null && lng != null) {
-                // 0.5km 以内の写真は同じ地点とみなす
-                if (lastLat != null && lastLng != null && distanceKm(lat, lng, lastLat!!, lastLng!!) < 0.5) {
-                    curroute.last().add(photo)
-                } else {
-                    curroute.add(mutableListOf(photo))
-                    spotCount++
-                }
-                lastLat = lat
-                lastLng = lng
-            } else {
-                if (curroute.isEmpty()) {
-                    curroute.add(mutableListOf(photo))
-                    spotCount++
-                } else {
-                    curroute.last().add(photo)
-                }
-            }
-        }
+        // 撮影日ごとにまとめ、GPS が 0.5km 以内の写真を同じ地点とする
+        val proutes = clusterPhotosByDay(photos)
+        val spotCount = proutes.sumOf { it.size }
+
+        // 各地点の代表写真を AI で解析(GPS が無い地点の場所名・紹介文の補完に使う)
+        val representatives = proutes.flatten().map { it.first() }
+        val aiPlaces = recognizePlaces(representatives, onAiProgress)
 
         val routes = mutableListOf<Map<String, Any?>>()
         var country: String? = null
@@ -1409,7 +1563,7 @@ class AppViewModel : ViewModel() {
         proutes.forEachIndexed { i, prt ->
             val rt: MutableMap<String, Any?>
             if (prt.isNotEmpty()) {
-                val rtc = quickCreateRoute(planId, lastSpot, prt, spotCount, st, onProgress)
+                val rtc = quickCreateRoute(planId, lastSpot, prt, spotCount, st, aiPlaces, onProgress)
                 rt = rtc.route
                 if (country == null && rtc.country != null) country = rtc.country
                 st += prt.size
@@ -1437,6 +1591,86 @@ class AppViewModel : ViewModel() {
         return QuickRoutes(routes, country)
     }
 
+    /**
+     * 撮影日ごとにグループ化し、GPS が 0.5km 以内の写真を同じ地点としてまとめる。
+     * 戻り値は「日 → 地点 → 写真」の入れ子リスト(写真が無い日は空リスト)。
+     */
+    private fun clusterPhotosByDay(
+        photos: List<QuickPhoto>,
+    ): List<MutableList<MutableList<QuickPhoto>>> {
+        var curroute = mutableListOf<MutableList<QuickPhoto>>()
+        val proutes = mutableListOf(curroute)
+        var curdate: java.util.Date? = null
+        var lastLat: Double? = null
+        var lastLng: Double? = null
+        photos.forEach { photo ->
+            val dt = dateOnly(photo.effectiveDate)
+            if (curdate != null) {
+                while (curdate!!.time < dt.time) {
+                    curdate = java.util.Date(curdate!!.time + 86_400_000L)
+                    curroute = mutableListOf()
+                    proutes.add(curroute)
+                    lastLat = null
+                    lastLng = null
+                }
+            } else {
+                curdate = dt
+            }
+            val lat = photo.lat
+            val lng = photo.lng
+            if (lat != null && lng != null) {
+                // 0.5km 以内の写真は同じ地点とみなす
+                if (lastLat != null && lastLng != null && distanceKm(lat, lng, lastLat!!, lastLng!!) < 0.5) {
+                    curroute.last().add(photo)
+                } else {
+                    curroute.add(mutableListOf(photo))
+                }
+                lastLat = lat
+                lastLng = lng
+            } else {
+                if (curroute.isEmpty()) {
+                    curroute.add(mutableListOf(photo))
+                } else {
+                    curroute.last().add(photo)
+                }
+            }
+        }
+        return proutes
+    }
+
+    /**
+     * 各地点の代表写真を AI(視覚モデル)で解析し、写真ID → 推定地点 の対応を返す。
+     * 解析は並列(最大 [MAX_AI_CONCURRENCY] 件)で行い、進捗は完了順に [onProgress] へ通知する。
+     * API キー未設定時や枚数超過時は解析せず空を返す(EXIF/GPS 由来の情報のみで生成する)。
+     */
+    private suspend fun recognizePlaces(
+        representatives: List<QuickPhoto>,
+        onProgress: (Int, Int) -> Unit,
+    ): Map<String, RecognizedPlace> {
+        val targets = representatives.take(MAX_AI_PHOTOS)
+        if (!PhotoAiRecognizer.isConfigured || targets.isEmpty()) {
+            onProgress(1, 1)
+            return emptyMap()
+        }
+        val results = HashMap<String, RecognizedPlace>()
+        val semaphore = Semaphore(MAX_AI_CONCURRENCY)
+        coroutineScope {
+            val jobs = targets.map { photo ->
+                async(Dispatchers.IO) {
+                    semaphore.withPermit {
+                        runCatching { PhotoAiRecognizer.recognize(photo.input.file) }.getOrNull()
+                    } to photo.id
+                }
+            }
+            jobs.forEachIndexed { i, job ->
+                val (place, id) = job.await()
+                if (place != null) results[id] = place
+                onProgress(i + 1, targets.size)
+            }
+        }
+        return results
+    }
+
     /** 1日分のルートを写真クラスタから生成する(Web版 createRoute) */
     private suspend fun quickCreateRoute(
         planId: String,
@@ -1444,6 +1678,7 @@ class AppViewModel : ViewModel() {
         prt: List<MutableList<QuickPhoto>>,
         spotCount: Int,
         st: Int,
+        aiPlaces: Map<String, RecognizedPlace>,
         onProgress: (Int, Int) -> Unit,
     ): QuickRouteResult {
         val lastSpot = lastAccommodation.toMutableMap()
@@ -1456,16 +1691,17 @@ class AppViewModel : ViewModel() {
             onProgress(st + i, spotCount)
             val psp = prt[i]
             val spt = mutableMapOf<String, Any?>(
-                "departureTime" to getTimeStr(psp.last().dateTime!!),
+                "departureTime" to getTimeStr(psp.last().effectiveDate),
                 "note" to "",
                 "spotId" to repo.newId(),
-                "arrivalTime" to getTimeStr(psp.first().dateTime!!),
+                "arrivalTime" to getTimeStr(psp.first().effectiveDate),
                 "name" to "",
                 "spotType" to "",
                 "transportation" to "",
                 "thumbnailID" to psp.first().id,
                 "photoIDs" to getPhotoIds(psp),
             )
+            val ai = aiPlaces[psp.first().id]
             val locinf = findLocation(planId, psp)
             if (locinf != null) {
                 var laddr = locinf.address
@@ -1496,6 +1732,25 @@ class AppViewModel : ViewModel() {
                 if (!locinf.hourOpen.isNullOrBlank()) spt["businessHourOpen"] = locinf.hourOpen
                 if (!locinf.hourClose.isNullOrBlank()) spt["businessHourClose"] = locinf.hourClose
                 if (country == null && !locinf.country.isNullOrBlank()) country = locinf.country
+            }
+            // AI が写真内容から推定した場所で不足分を補完する(GPS が無い写真でも地点名が付く)
+            if (ai != null) {
+                if (spt["name"].toString().isBlank() && !ai.name.isNullOrBlank()) {
+                    spt["name"] = ai.name.take(MAX_SPOT_NAME_LENGTH)
+                }
+                if (spt["spotType"].toString().isBlank() && ai.spotType.isNotBlank()) {
+                    spt["spotType"] = ai.spotType
+                }
+                if (spt["address"] == null && !ai.address.isNullOrBlank()) {
+                    spt["address"] = ai.address
+                }
+                if (!ai.description.isNullOrBlank()) {
+                    spt["note"] = ai.description
+                }
+                if (country == null && !ai.country.isNullOrBlank()) country = ai.country
+            }
+            if (spt["name"].toString().isBlank()) {
+                spt["name"] = "思い出の場所"
             }
             if (!lastSpot["name"].toString().isNullOrBlank() && spt["name"] == lastSpot["name"]) {
                 // 直前の宿泊地と同じ場所なら写真を統合する
@@ -2983,6 +3238,12 @@ class AppViewModel : ViewModel() {
         const val MAX_SPOT_NUM = 10
         const val MAX_SPOT_PHOTO_NUM = 10
         const val NOTIFICATIONS_LIMIT = 20
+
+        /** 写真からの地点推定に使う AI 呼び出しの上限枚数 */
+        const val MAX_AI_PHOTOS = 24
+
+        /** AI 呼び出しの同時実行数 */
+        const val MAX_AI_CONCURRENCY = 3
 
         /** Web版 Constant.ts の recommendCategory と同じ値 */
         const val RECOMMEND_CATEGORY = "おすすめ"

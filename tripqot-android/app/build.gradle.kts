@@ -24,6 +24,13 @@ android {
         targetSdk = 34
         versionCode = 1
         versionName = "1.0.0"
+
+        // 写真からの地点認識(OpenAI 視覚モデル)。キーは keystore.properties(Git 管理外)から
+        // 読み込み、APK に埋め込む。未設定の場合は空文字となり、アプリ側で認識機能を無効化する。
+        val openAiKey = keystoreProps.getProperty("OPENAI_API_KEY").orEmpty()
+        buildConfigField("String", "OPENAI_API_KEY", "\"$openAiKey\"")
+        val openAiVisionModel = keystoreProps.getProperty("OPENAI_VISION_MODEL") ?: "gpt-6-luna"
+        buildConfigField("String", "OPENAI_VISION_MODEL", "\"$openAiVisionModel\"")
     }
 
     signingConfigs {
