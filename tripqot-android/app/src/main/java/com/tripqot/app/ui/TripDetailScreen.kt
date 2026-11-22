@@ -9,21 +9,30 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -35,6 +44,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
@@ -43,6 +53,8 @@ import androidx.compose.ui.unit.dp
 import com.tripqot.app.data.model.BbsPost
 import com.tripqot.app.data.model.RouteModel
 import com.tripqot.app.data.model.SpotModel
+import com.tripqot.app.data.model.TranslatedRoute
+import com.tripqot.app.data.model.TranslatedSpot
 import com.tripqot.app.data.model.TripPlan
 
 /** 拡大表示する写真(title と photoID の一覧) */
@@ -56,10 +68,12 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
     }
 
     val plan = vm.detailPlan
+    val translated = vm.translatedPlan
     var enlarge by remember { mutableStateOf<EnlargeTarget?>(null) }
     var showShare by remember { mutableStateOf(false) }
     var showQuote by remember { mutableStateOf(false) }
     var commentText by remember { mutableStateOf("") }
+    var translateMenu by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier
@@ -114,12 +128,61 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
             )
         }
 
-        val tags = plan.tripPlanTags?.joinToString(" ") { "#$it" }
-        if (!tags.isNullOrBlank()) {
-            item { Text(text = tags, style = MaterialTheme.typography.labelMedium) }
+        val shownTags = translated?.translatedTags ?: plan.tripPlanTags
+        val tagText = shownTags?.joinToString(" ") { "#$it" }
+        if (!tagText.isNullOrBlank()) {
+            item { Text(text = tagText, style = MaterialTheme.typography.labelMedium) }
         }
-        plan.description?.takeIf { it.isNotBlank() }?.let {
+        val shownDesc = translated?.translatedDesc ?: plan.description
+        shownDesc?.takeIf { it.isNotBlank() }?.let {
             item { Text(text = it, style = MaterialTheme.typography.bodyMedium) }
+        }
+
+        // ---- 翻訳(Web版 getTranslatedTripPlan 相当) ----
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box {
+                    OutlinedButton(
+                        onClick = { translateMenu = true },
+                        enabled = !vm.translateBusy,
+                    ) {
+                        Text(if (vm.translateBusy) "翻訳中…" else "翻訳")
+                    }
+                    DropdownMenu(
+                        expanded = translateMenu,
+                        onDismissRequest = { translateMenu = false },
+                    ) {
+                        TRANSLATE_LANGUAGES.forEach { (code, label) ->
+                            DropdownMenuItem(
+                                text = { Text(label) },
+                                onClick = {
+                                    translateMenu = false
+                                    vm.translatePlan(
+                                        owner = plan.username ?: route.username,
+                                        planId = plan.tripPlanID ?: route.tripPlanID,
+                                        accessCode = route.accessCode,
+                                        target = code,
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
+                if (translated != null) {
+                    OutlinedButton(onClick = { vm.clearTranslation() }) {
+                        Text("原文表示")
+                    }
+                }
+            }
+        }
+        vm.translateError?.let { item { ErrorText(it) } }
+        if (translated != null) {
+            item {
+                Text(
+                    text = "翻訳言語: ${TRANSLATE_LANGUAGES.firstOrNull { it.first == vm.translateTarget }?.second ?: vm.translateTarget}",
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
         }
 
         plan.quoteOriginTripPlanKey?.let { key ->
@@ -197,12 +260,17 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
         }
 
         val routes = plan.routes ?: emptyList()
+        val owner = plan.username ?: route.username
+        val planId = plan.tripPlanID ?: route.tripPlanID
         itemsIndexed(routes) { index, r ->
             RouteCard(
                 index = index,
                 route = r,
                 vm = vm,
                 plan = plan,
+                owner = owner,
+                planId = planId,
+                translatedPlan = translated,
                 onEnlarge = { enlarge = it },
             )
         }
@@ -288,6 +356,118 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
             },
         )
     }
+
+    if (vm.spotCommentTarget != null) {
+        SpotCommentsDialog(vm)
+    }
+}
+
+/** 翻訳対応言語(Web版の target 言語コードに合わせる) */
+private val TRANSLATE_LANGUAGES = listOf(
+    "ja" to "日本語",
+    "en" to "English",
+    "zh-CN" to "简体中文",
+    "zh-TW" to "繁體中文",
+    "ko" to "한국어",
+)
+
+/** 地点(spot)のコメント & AI 質問ダイアログ(Web版 comment/list.tsx 相当) */
+@Composable
+private fun SpotCommentsDialog(vm: AppViewModel) {
+    val target = vm.spotCommentTarget ?: return
+    var text by remember(target) { mutableStateOf("") }
+    var askAI by remember(target) { mutableStateOf(false) }
+    var anonymous by remember(target) { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = { vm.closeSpotComments() },
+        confirmButton = {
+            TextButton(onClick = { vm.closeSpotComments() }) { Text("閉じる") }
+        },
+        title = {
+            Text("${target.spotName.ifBlank { "地点" }} のコメント")
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (vm.spotCommentsBusy) {
+                    LoadingRow("コメントを読み込み中…")
+                }
+                vm.spotCommentsError?.let { ErrorText(it) }
+
+                val visible = vm.spotComments.filter { it.deleted != true }
+                if (!vm.spotCommentsBusy && visible.isEmpty()) {
+                    Text("まだコメントはありません。", style = MaterialTheme.typography.bodySmall)
+                }
+                if (visible.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 240.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        visible.forEach { CommentRow(it) }
+                    }
+                }
+
+                HorizontalDivider()
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = askAI,
+                        onCheckedChange = { askAI = it },
+                        enabled = !vm.spotCommentSending,
+                    )
+                    Text("AIに質問", style = MaterialTheme.typography.bodySmall)
+                    Spacer(modifier = Modifier.size(8.dp))
+                    Checkbox(
+                        checked = anonymous,
+                        onCheckedChange = { anonymous = it },
+                        enabled = !vm.spotCommentSending,
+                    )
+                    Text("匿名", style = MaterialTheme.typography.bodySmall)
+                }
+
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    label = { Text(if (askAI) "AIへの質問" else "コメントを入力") },
+                    minLines = 2,
+                    enabled = vm.username != null && !vm.spotCommentSending,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Button(
+                    onClick = {
+                        vm.postSpotComment(text, askAI, anonymous)
+                        text = ""
+                    },
+                    enabled = vm.username != null && text.isNotBlank() && !vm.spotCommentSending,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        when {
+                            vm.spotCommentSending -> "送信中…"
+                            askAI -> "AIに質問"
+                            else -> "コメントする"
+                        },
+                    )
+                }
+                vm.spotCommentMessage?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall)
+                }
+                if (vm.username == null) {
+                    Text(
+                        "コメントするにはログインしてください。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        },
+    )
 }
 
 @Composable
@@ -462,8 +642,13 @@ private fun RouteCard(
     route: RouteModel,
     vm: AppViewModel,
     plan: TripPlan,
+    owner: String,
+    planId: String,
+    translatedPlan: TripPlan?,
     onEnlarge: (EnlargeTarget) -> Unit,
 ) {
+    val routeId = route.routeID ?: ""
+    val translatedRoute = translatedPlan?.translatedRoutes?.firstOrNull { it.routeID == route.routeID }
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
@@ -473,6 +658,7 @@ private fun RouteCard(
             )
             val spots = route.spots ?: emptyList()
             spots.forEachIndexed { i, spot ->
+                val translatedSpot = translatedRoute?.spots?.firstOrNull { it.spotId == spot.spotId }
                 if (i > 0) {
                     val transport = transportationLabel(spot.transportation)
                     if (transport.isNotBlank()) {
@@ -480,7 +666,8 @@ private fun RouteCard(
                             text = "　↓ $transport",
                             style = MaterialTheme.typography.labelSmall,
                         )
-                        spot.transportationNote?.takeIf { it.isNotBlank() }?.let {
+                        val note = translatedSpot?.transportationNote ?: spot.transportationNote
+                        note?.takeIf { it.isNotBlank() }?.let {
                             Text(
                                 text = "　　　$it",
                                 style = MaterialTheme.typography.labelSmall,
@@ -488,7 +675,16 @@ private fun RouteCard(
                         }
                     }
                 }
-                SpotRow(spot = spot, vm = vm, plan = plan, onEnlarge = onEnlarge)
+                SpotRow(
+                    spot = spot,
+                    translatedSpot = translatedSpot,
+                    routeId = routeId,
+                    owner = owner,
+                    planId = planId,
+                    vm = vm,
+                    plan = plan,
+                    onEnlarge = onEnlarge,
+                )
             }
         }
     }
@@ -497,16 +693,46 @@ private fun RouteCard(
 @Composable
 private fun SpotRow(
     spot: SpotModel,
+    translatedSpot: TranslatedSpot?,
+    routeId: String,
+    owner: String,
+    planId: String,
     vm: AppViewModel,
     plan: TripPlan,
     onEnlarge: (EnlargeTarget) -> Unit,
 ) {
+    val spotId = spot.spotId ?: ""
+    val commentCount = vm.spotCommentCounts["$routeId/$spotId"] ?: 0
+    val canComment = routeId.isNotBlank() && spotId.isNotBlank()
+
     Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = spot.name ?: "(名称未設定)",
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.SemiBold,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = translatedSpot?.name ?: spot.name ?: "(名称未設定)",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+            )
+            if (canComment) {
+                if (commentCount > 0) {
+                    Text("$commentCount", style = MaterialTheme.typography.labelSmall)
+                }
+                IconButton(
+                    onClick = {
+                        vm.openSpotComments(owner, planId, routeId, spotId, spot.name ?: "")
+                    },
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.ChatBubbleOutline,
+                        contentDescription = "コメント",
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
         val time = buildString {
             spot.arrivalTime?.takeIf { it.isNotBlank() }?.let { append(it) }
             spot.departureTime?.takeIf { it.isNotBlank() }?.let {
@@ -517,10 +743,10 @@ private fun SpotRow(
         if (time.isNotBlank()) {
             Text(text = time, style = MaterialTheme.typography.labelSmall)
         }
-        spot.address?.takeIf { it.isNotBlank() }?.let {
+        (translatedSpot?.address ?: spot.address)?.takeIf { it.isNotBlank() }?.let {
             Text(text = it, style = MaterialTheme.typography.labelSmall)
         }
-        spot.nearestStation?.takeIf { it.isNotBlank() }?.let {
+        (translatedSpot?.nearestStation ?: spot.nearestStation)?.takeIf { it.isNotBlank() }?.let {
             Text(text = "最寄り駅: $it", style = MaterialTheme.typography.labelSmall)
         }
         val businessHour = buildString {
@@ -536,7 +762,7 @@ private fun SpotRow(
         if (businessHour.isNotBlank()) {
             Text(text = businessHour, style = MaterialTheme.typography.labelSmall)
         }
-        spot.note?.takeIf { it.isNotBlank() }?.let {
+        (translatedSpot?.note ?: spot.note)?.takeIf { it.isNotBlank() }?.let {
             Text(text = it, style = MaterialTheme.typography.bodySmall)
         }
         val budget = spot.budget

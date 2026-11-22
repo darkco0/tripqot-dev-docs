@@ -13,8 +13,6 @@ import com.amplifyframework.auth.result.AuthSignOutResult
 import com.amplifyframework.auth.result.AuthSignUpResult
 import com.amplifyframework.core.Amplify
 import com.tripqot.app.data.AiChatRepository
-import com.tripqot.app.data.ApiClient
-import com.tripqot.app.data.FirstQuestion
 import com.tripqot.app.data.model.AppNotification
 import com.tripqot.app.data.model.BbsChannel
 import com.tripqot.app.data.model.BbsPost
@@ -45,6 +43,15 @@ data class NewTripPlanRequest(
     val expenses: Int?,
     val expensesUnit: String,
     val description: String,
+)
+
+/** コメント欄を開いている地点(spot)。掲示板システムを routeID/spotId で流用する。 */
+data class SpotCommentTarget(
+    val ownername: String,
+    val tripPlanID: String,
+    val routeID: String,
+    val spotId: String,
+    val spotName: String,
 )
 
 class AppViewModel : ViewModel() {
@@ -116,7 +123,10 @@ class AppViewModel : ViewModel() {
     var chatError by mutableStateOf<String?>(null)
         private set
 
-    private var conversationId: String? = null
+    // AI 相談トピック(BBS)。newAIBbs で作成し、以降の追加質問で再利用する。
+    private var aiChannelId: String? = null
+    private var aiTopicId: String? = null
+    private var aiOwnername: String? = null
 
     // ---- 旅程詳細 ----
     var detailPlan by mutableStateOf<TripPlan?>(null)
@@ -205,6 +215,44 @@ class AppViewModel : ViewModel() {
     var planCommentMessage by mutableStateOf<String?>(null)
         private set
 
+    // ---- 地点(spot)のコメント & AI 質問 ----
+    var spotCommentTarget by mutableStateOf<SpotCommentTarget?>(null)
+        private set
+    var spotComments by mutableStateOf<List<BbsPost>>(emptyList())
+        private set
+    var spotCommentsBusy by mutableStateOf(false)
+        private set
+    var spotCommentsError by mutableStateOf<String?>(null)
+        private set
+    var spotCommentSending by mutableStateOf(false)
+        private set
+    var spotCommentMessage by mutableStateOf<String?>(null)
+        private set
+    /** "routeID/spotId" -> コメント件数 */
+    var spotCommentCounts by mutableStateOf<Map<String, Int>>(emptyMap())
+        private set
+
+    // ---- 旅程の翻訳 ----
+    var translatedPlan by mutableStateOf<TripPlan?>(null)
+        private set
+    var translateTarget by mutableStateOf<String?>(null)
+        private set
+    var translateBusy by mutableStateOf(false)
+        private set
+    var translateError by mutableStateOf<String?>(null)
+        private set
+
+    // ---- ホームのスクロール位置(旅程詳細から戻った時に復元する) ----
+    var homeScrollIndex by mutableStateOf(0)
+        private set
+    var homeScrollOffset by mutableStateOf(0)
+        private set
+
+    fun saveHomeScroll(index: Int, offset: Int) {
+        homeScrollIndex = index
+        homeScrollOffset = offset
+    }
+
     // ---- 検索 ----
     var searchResults by mutableStateOf<List<TripPlanOverview>>(emptyList())
         private set
@@ -221,9 +269,6 @@ class AppViewModel : ViewModel() {
         refreshAuth()
         loadPlans()
     }
-
-    private fun apiName(): String =
-        if (username != null) ApiClient.API_USER_POOLS else ApiClient.API_IAM
 
     // ---------------------------------------------------------------- 認証
 
@@ -452,7 +497,9 @@ class AppViewModel : ViewModel() {
     fun resetChat() {
         messages = emptyList()
         chatError = null
-        conversationId = null
+        aiChannelId = null
+        aiTopicId = null
+        aiOwnername = null
     }
 
     fun askFirst(destination: String, purpose: String) {
@@ -460,36 +507,54 @@ class AppViewModel : ViewModel() {
             chatError = "行き先と目的を入力してください"
             return
         }
-        startAsk(
-            userText = "行き先: $destination\n目的: $purpose",
-            prompt = null,
-            firstQuestion = FirstQuestion(destination.trim(), purpose.trim()),
-        )
+        if (username == null) {
+            chatError = "AIアドバイザーを利用するにはログインしてください"
+            return
+        }
+        chatBusy = true
+        chatError = null
+        messages = messages + ChatMessage(fromUser = true, text = "行き先: $destination\n目的: $purpose")
+        viewModelScope.launch {
+            try {
+                val keys = repo.newAIBbs(destination.trim(), purpose.trim())
+                    ?: throw IllegalStateException("AIとの相談を開始できませんでした")
+                val topicId = keys.topicId
+                    ?: throw IllegalStateException("AIとの相談を開始できませんでした")
+                val ownername = keys.ownername
+                    ?: throw IllegalStateException("AIとの相談を開始できませんでした")
+                aiChannelId = keys.channelId
+                aiTopicId = topicId
+                aiOwnername = ownername
+                val answer = repo.waitForNewThemeAnswer(ownername, topicId, keys.postId.orEmpty())
+                messages = messages + ChatMessage(fromUser = false, text = answer)
+            } catch (e: Exception) {
+                chatError = e.message ?: "エラーが発生しました"
+            } finally {
+                chatBusy = false
+            }
+        }
     }
 
     fun askFollowUp(prompt: String) {
         if (prompt.isBlank()) return
-        startAsk(userText = prompt, prompt = prompt, firstQuestion = null)
-    }
-
-    private fun startAsk(userText: String, prompt: String?, firstQuestion: FirstQuestion?) {
+        val channelId = aiChannelId
+        val topicId = aiTopicId
+        val ownername = aiOwnername
+        if (channelId == null || topicId == null || ownername == null) {
+            chatError = "先に行き先と目的を入力してください"
+            return
+        }
+        if (username == null) {
+            chatError = "AIアドバイザーを利用するにはログインしてください"
+            return
+        }
         chatBusy = true
         chatError = null
-        messages = messages + ChatMessage(fromUser = true, text = userText)
+        messages = messages + ChatMessage(fromUser = true, text = prompt)
         viewModelScope.launch {
             try {
-                val convId = conversationId ?: repo.newId().also { conversationId = it }
-                val queryId = repo.newId()
-                val choices = repo.ask(
-                    apiName = apiName(),
-                    language = "ja",
-                    conversationId = convId,
-                    queryId = queryId,
-                    username = username,
-                    prompt = prompt,
-                    firstQuestion = firstQuestion,
-                )
-                messages = messages + ChatMessage(fromUser = false, text = choices.joinToString("\n\n"))
+                val answer = repo.askFollowUp(channelId, ownername, topicId, prompt)
+                messages = messages + ChatMessage(fromUser = false, text = answer)
             } catch (e: Exception) {
                 chatError = e.message ?: "エラーが発生しました"
             } finally {
@@ -506,6 +571,8 @@ class AppViewModel : ViewModel() {
         detailMessage = null
         detailAccessCode = accessCode
         detailBusy = true
+        clearTranslation()
+        closeSpotComments()
         viewModelScope.launch {
             try {
                 detailPlan = if (owner == username) {
@@ -513,6 +580,7 @@ class AppViewModel : ViewModel() {
                 } else {
                     repo.getPublishedTripPlan(owner, planId, accessCode)
                 }
+                if (detailPlan != null) loadSpotCommentCounts(owner, planId)
             } catch (e: Exception) {
                 detailError = e.message ?: "旅程の読み込みに失敗しました"
             } finally {
@@ -610,6 +678,141 @@ class AppViewModel : ViewModel() {
                 planCommentSending = false
             }
         }
+    }
+
+    // -------------------------------------------------- 地点(spot)のコメント & AI
+
+    /** 旅程内の各地点のコメント数を取得して保持する(件数は補助情報なので失敗は無視) */
+    fun loadSpotCommentCounts(owner: String, planId: String) {
+        viewModelScope.launch {
+            try {
+                val counts = repo.listCommentCounts(owner, planId)
+                spotCommentCounts = counts.mapNotNull { c ->
+                    val r = c.routeID
+                    val s = c.spotId
+                    if (r.isNullOrBlank() || s.isNullOrBlank()) null else "$r/$s" to (c.count ?: 0)
+                }.toMap()
+            } catch (_: Exception) {
+                // 件数取得の失敗は無視
+            }
+        }
+    }
+
+    /** 地点のコメント欄を開く */
+    fun openSpotComments(
+        owner: String,
+        planId: String,
+        routeId: String,
+        spotId: String,
+        spotName: String,
+    ) {
+        spotCommentTarget = SpotCommentTarget(owner, planId, routeId, spotId, spotName)
+        loadSpotComments()
+    }
+
+    fun closeSpotComments() {
+        spotCommentTarget = null
+        spotComments = emptyList()
+        spotCommentsError = null
+        spotCommentMessage = null
+    }
+
+    /** 開いている地点のコメント一覧を取得 */
+    fun loadSpotComments() {
+        val t = spotCommentTarget ?: return
+        spotCommentsBusy = true
+        spotCommentsError = null
+        viewModelScope.launch {
+            try {
+                spotComments = repo.listTopicPosts(
+                    ownername = t.ownername,
+                    tripPlanID = t.tripPlanID,
+                    routeID = t.routeID,
+                    spotId = t.spotId,
+                    member = username != null,
+                )
+                val visible = spotComments.count { it.deleted != true }
+                spotCommentCounts = spotCommentCounts + ("${t.routeID}/${t.spotId}" to visible)
+            } catch (e: Exception) {
+                spotCommentsError = e.message ?: "コメントの読み込みに失敗しました"
+            } finally {
+                spotCommentsBusy = false
+            }
+        }
+    }
+
+    /** 地点へコメント(または AI への質問)を投稿する(ログイン必須) */
+    fun postSpotComment(content: String, askAI: Boolean, anonymous: Boolean) {
+        val t = spotCommentTarget ?: return
+        if (username == null) {
+            spotCommentMessage = "コメントするにはログインしてください"
+            return
+        }
+        if (content.isBlank()) {
+            spotCommentMessage = "コメントを入力してください"
+            return
+        }
+        spotCommentSending = true
+        spotCommentMessage = null
+        viewModelScope.launch {
+            try {
+                if (askAI) {
+                    repo.askSpotAI(
+                        ownername = t.ownername,
+                        tripPlanID = t.tripPlanID,
+                        routeID = t.routeID,
+                        spotId = t.spotId,
+                        prompt = content,
+                        anonymous = anonymous,
+                    )
+                    spotCommentMessage = "AIが回答しました"
+                } else {
+                    repo.postBbs(
+                        content = content,
+                        askAI = false,
+                        anonymous = anonymous,
+                        ownername = t.ownername,
+                        tripPlanID = t.tripPlanID,
+                        routeID = t.routeID,
+                        spotId = t.spotId,
+                    )
+                    spotCommentMessage = "コメントを投稿しました"
+                }
+                loadSpotComments()
+            } catch (e: Exception) {
+                spotCommentMessage = e.message ?: "投稿に失敗しました"
+            } finally {
+                spotCommentSending = false
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ 旅程の翻訳
+
+    /** 公開旅程を指定言語へ翻訳する(target: ja / en / zh-CN / zh-TW / ko) */
+    fun translatePlan(owner: String, planId: String, accessCode: String?, target: String) {
+        translateBusy = true
+        translateError = null
+        translateTarget = target
+        viewModelScope.launch {
+            try {
+                translatedPlan = repo.getTranslatedTripPlan(owner, planId, accessCode, target)
+                    ?: throw IllegalStateException("翻訳結果を取得できませんでした")
+            } catch (e: Exception) {
+                translateError = e.message ?: "翻訳に失敗しました"
+                translatedPlan = null
+                translateTarget = null
+            } finally {
+                translateBusy = false
+            }
+        }
+    }
+
+    /** 翻訳表示を解除して原文に戻す */
+    fun clearTranslation() {
+        translatedPlan = null
+        translateTarget = null
+        translateError = null
     }
 
     /**
@@ -801,11 +1004,18 @@ class AppViewModel : ViewModel() {
             createError = "日程は0(日帰り)〜${MAX_DAY_NUM}泊で指定してください"
             return
         }
+        if (!isValidDate(req.startAt)) {
+            createError = "出発日を選択してください（形式: YYYY-MM-DD）"
+            return
+        }
         createBusy = true
         createError = null
         viewModelScope.launch {
             try {
                 val me = profile ?: repo.getUser(user).also { profile = it }
+                if (me?.identityID.isNullOrBlank()) {
+                    throw IllegalStateException("ユーザー情報の取得に失敗しました。再度ログインしてください。")
+                }
                 val planId = repo.newId()
                 val days = req.days
                 val routes = buildRoutes(days)
@@ -826,7 +1036,7 @@ class AppViewModel : ViewModel() {
                     "quoteOriginTripPlanKey" to emptyMap<String, Any?>(),
                     "quoteDestinationTripPlanKeys" to emptyList<String>(),
                     "likedUsernames" to emptyList<String>(),
-                    "startAt" to req.startAt,
+                    "startAt" to req.startAt.trim(),
                     "displayName" to me?.displayName,
                     "hasProfileImage" to (me?.hasProfileImage ?: false),
                     "routes" to routes,
@@ -1438,6 +1648,18 @@ class AppViewModel : ViewModel() {
 
     private fun daysTag(days: Int): String =
         if (days > 0) "${days}泊${days + 1}日" else "日帰り"
+
+    /** "YYYY-MM-DD" 形式かつ実在する日付かどうか(schema の AWSDate! は空文字を受け付けない) */
+    private fun isValidDate(value: String): Boolean {
+        val v = value.trim()
+        if (!Regex("""^\d{4}-\d{2}-\d{2}$""").matches(v)) return false
+        return try {
+            java.time.LocalDate.parse(v)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     /** Web版 create-button.tsx の makeRoutes/createEmptyRoute と同じテンプレート */
     private fun buildRoutes(days: Int): List<Map<String, Any?>> {

@@ -189,11 +189,11 @@ private fun StartAtCard(vm: AppViewModel, plan: TripPlan) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("出発日", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-            OutlinedTextField(
+            DatePickerField(
+                label = "出発日",
                 value = startAt,
                 onValueChange = { startAt = it },
-                label = { Text("出発日（例: 2026-05-01）") },
-                singleLine = true,
+                enabled = !vm.editBusy,
                 modifier = Modifier.fillMaxWidth(),
             )
             Button(
@@ -512,18 +512,16 @@ private fun SpotEditDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
+                    TimePickerField(
+                        label = "到着",
                         value = arrival,
                         onValueChange = { arrival = it },
-                        label = { Text("到着 (09:30)") },
-                        singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
-                    OutlinedTextField(
+                    TimePickerField(
+                        label = "出発",
                         value = departure,
                         onValueChange = { departure = it },
-                        label = { Text("出発 (17:30)") },
-                        singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -575,18 +573,16 @@ private fun SpotEditDialog(
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
+                    TimePickerField(
+                        label = "開店",
                         value = open,
                         onValueChange = { open = it },
-                        label = { Text("開店") },
-                        singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
-                    OutlinedTextField(
+                    TimePickerField(
+                        label = "閉店",
                         value = close,
                         onValueChange = { close = it },
-                        label = { Text("閉店") },
-                        singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
                 }

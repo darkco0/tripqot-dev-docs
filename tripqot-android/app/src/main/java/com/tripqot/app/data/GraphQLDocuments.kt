@@ -6,43 +6,18 @@ package com.tripqot.app.data
  */
 object GraphQLDocuments {
 
-    val TALK_TO_CHATBOT = """
-        query TalkToChatbot(${'$'}queryID: String!, ${'$'}conversationID: String!, ${'$'}prompt: String, ${'$'}firstQuestion: FirstQuestion, ${'$'}language: String) {
-          talkToChatbot(queryID: ${'$'}queryID, conversationID: ${'$'}conversationID, prompt: ${'$'}prompt, firstQuestion: ${'$'}firstQuestion, language: ${'$'}language)
-        }
-    """.trimIndent()
-
-    val GET_CHATBOT_EVENT_UNAUTH = """
-        query GetChatbotEventUnauth(${'$'}queryID: String!) {
-          getChatbotEventUnauth(queryID: ${'$'}queryID) {
-            username
-            queryID
-            prompt
-            choices
-            conversationID
-            error
-            nextId
+    // ------------------------------------------------------------------ AI アドバイザー
+    //
+    // Web版(/bbs/ai)と同じ newAIBbs フロー。newAIBbs で AI 用トピックを作成し、
+    // AI の回答は listTopicPosts で BBS 投稿として取得する。
+    val NEW_AI_BBS = """
+        mutation NewAIBbs(${'$'}newTheme: FirstQuestion!, ${'$'}language: String, ${'$'}anonymous: Boolean) {
+          newAIBbs(newTheme: ${'$'}newTheme, language: ${'$'}language, anonymous: ${'$'}anonymous) {
+            channelId
+            ownername
+            topicId
+            postId
           }
-        }
-    """.trimIndent()
-
-    val GET_CHATBOT_EVENT = """
-        query GetChatbotEvent(${'$'}username: String!, ${'$'}queryID: String!) {
-          getChatbotEvent(username: ${'$'}username, queryID: ${'$'}queryID) {
-            username
-            queryID
-            prompt
-            choices
-            conversationID
-            error
-            nextId
-          }
-        }
-    """.trimIndent()
-
-    val GET_PRE_QUERY_ID = """
-        query GetPreQueryId(${'$'}conversationID: String!) {
-          getPreQueryId(conversationID: ${'$'}conversationID)
         }
     """.trimIndent()
 
@@ -170,6 +145,31 @@ object GraphQLDocuments {
         query GetPublishedTripPlan(${'$'}username: String, ${'$'}tripPlanID: String, ${'$'}accessCode: String) {
           getPublishedTripPlan(username: ${'$'}username, tripPlanID: ${'$'}tripPlanID, accessCode: ${'$'}accessCode) {
             $TRIP_PLAN_FIELDS
+          }
+        }
+    """.trimIndent()
+
+    /**
+     * 他人の公開旅程を指定言語へ翻訳して取得する(Web版 getTranslatedTripPlan / AWS_IAM)。
+     * 戻り値は TripPlanNotOwner で、翻訳結果は translatedDesc/translatedTags/translatedRoutes に入る。
+     */
+    val GET_TRANSLATED_TRIP_PLAN = """
+        query GetTranslatedTripPlan(${'$'}username: String, ${'$'}tripPlanID: String, ${'$'}accessCode: String, ${'$'}target: String!) {
+          getTranslatedTripPlan(username: ${'$'}username, tripPlanID: ${'$'}tripPlanID, accessCode: ${'$'}accessCode, target: ${'$'}target) {
+            $TRIP_PLAN_FIELDS
+            translatedDesc
+            translatedTags
+            translatedRoutes {
+              routeID
+              spots {
+                spotId
+                name
+                note
+                transportationNote
+                address
+                nearestStation
+              }
+            }
           }
         }
     """.trimIndent()
@@ -305,6 +305,19 @@ object GraphQLDocuments {
             deleted
             createdOn
             updatedOn
+          }
+        }
+    """.trimIndent()
+
+    /** 旅程内の各地点(spot)ごとのコメント数を取得(Web版 listCommentCounts / AWS_IAM) */
+    val LIST_COMMENT_COUNTS = """
+        query ListCommentCounts(${'$'}ownername: String!, ${'$'}tripPlanID: String!) {
+          listCommentCounts(ownername: ${'$'}ownername, tripPlanID: ${'$'}tripPlanID) {
+            ownername
+            tripPlanID
+            routeID
+            spotId
+            count
           }
         }
     """.trimIndent()

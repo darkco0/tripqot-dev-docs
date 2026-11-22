@@ -13,13 +13,22 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -142,6 +151,133 @@ val transportationLabels: Map<String, String> = mapOf(
 
 fun transportationLabel(key: String?): String =
     if (key.isNullOrBlank()) "" else transportationLabels[key] ?: key
+
+/** ISO(YYYY-MM-DD) -> DatePicker が使う UTC 深夜のミリ秒 */
+private fun isoDateToUtcMillis(iso: String): Long? =
+    try {
+        java.time.LocalDate.parse(iso.trim())
+            .atStartOfDay(java.time.ZoneOffset.UTC)
+            .toInstant()
+            .toEpochMilli()
+    } catch (_: Exception) {
+        null
+    }
+
+/** UTC ミリ秒 -> ISO(YYYY-MM-DD) */
+private fun utcMillisToIsoDate(millis: Long): String =
+    java.time.Instant.ofEpochMilli(millis)
+        .atZone(java.time.ZoneOffset.UTC)
+        .toLocalDate()
+        .toString()
+
+/**
+ * 日付入力欄。テキスト入力ではなく Material3 のカレンダー(DatePicker)を開いて選択する。
+ * 値は "YYYY-MM-DD" 形式。既存値が無い場合は今日を初期選択にする。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DatePickerField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    var showPicker by remember { mutableStateOf(false) }
+
+    Box(modifier = modifier) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = {},
+            readOnly = true,
+            enabled = enabled,
+            label = { Text(label) },
+            trailingIcon = { Icon(Icons.Filled.DateRange, contentDescription = "カレンダー") },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .clickable(enabled = enabled) { showPicker = true },
+        )
+    }
+
+    if (showPicker) {
+        val initialMillis = isoDateToUtcMillis(value)
+            ?: isoDateToUtcMillis(java.time.LocalDate.now().toString())
+        val pickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+        DatePickerDialog(
+            onDismissRequest = { showPicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    pickerState.selectedDateMillis?.let { onValueChange(utcMillisToIsoDate(it)) }
+                    showPicker = false
+                }) { Text("OK") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPicker = false }) { Text("キャンセル") }
+            },
+        ) {
+            DatePicker(state = pickerState)
+        }
+    }
+}
+
+/**
+ * 時刻入力欄。テキスト入力ではなく Material3 のタイムピッカーを開いて選択する。
+ * 値は "HH:mm" 形式。既存値が無い場合は 09:00 を初期選択にする。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TimePickerField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    var showPicker by remember { mutableStateOf(false) }
+
+    Box(modifier = modifier) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = {},
+            readOnly = true,
+            enabled = enabled,
+            label = { Text(label) },
+            trailingIcon = { Icon(Icons.Filled.Schedule, contentDescription = "時刻") },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .clickable(enabled = enabled) { showPicker = true },
+        )
+    }
+
+    if (showPicker) {
+        val parts = value.split(":")
+        val pickerState = rememberTimePickerState(
+            initialHour = parts.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23) ?: 9,
+            initialMinute = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59) ?: 0,
+            is24Hour = true,
+        )
+        AlertDialog(
+            onDismissRequest = { showPicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    onValueChange("%02d:%02d".format(pickerState.hour, pickerState.minute))
+                    showPicker = false
+                }) { Text("OK") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPicker = false }) { Text("キャンセル") }
+            },
+            title = { Text(label) },
+            text = { TimePicker(state = pickerState) },
+        )
+    }
+}
 
 /**
  * 地点のサムネイル(16:9)。Web版 spot-thumbnail.tsx と同じく右下に

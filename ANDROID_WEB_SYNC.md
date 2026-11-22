@@ -1,6 +1,6 @@
 # 网页版 ↔ Android APK 功能对照（同步文档）
 
-更新日期: 2026-11-22（第 2 版：评论/引用/分享/搜索/他人用户页/AI 接入）
+更新日期: 2026-11-22（第 4 版：地点评论/AI 互动、翻译、通知正文、日历控件、滚动位置恢复）
 对象:
 - 网页版: `app/src/`（Next.js / React / TypeScript）
 - APK: `tripqot-android/app/src/main/java/com/tripqot/app/`（Kotlin / Jetpack Compose）
@@ -24,8 +24,8 @@
 | 联系/运营通知 | `/contact` | 无 | 未实现 |
 | 退会 | `/withdrawal` | 无 | 未实现 |
 | 积分历史 | `/settings/points_history` | 无 | 未实现（网页版亦为开发中） |
-| Trip-GPT（AI） | `/trip-gpt` → `/bbs/ai` | `ui/AiChatScreen.kt`（首页有入口按钮） | 已接入 |
-| 通知 | 用户页「通知」标签 | `ui/NotificationsScreen.kt` | 部分实现 |
+| Trip-GPT（AI） | `/trip-gpt` → `/bbs/ai` | `ui/AiChatScreen.kt`（首页有入口按钮） | 已接入（第 3 版改为 `newAIBbs` 流程） |
+| 通知 | 用户页「通知」标签 | `ui/NotificationsScreen.kt` | 已实现（含类型图标/正文/时间） |
 
 APK 独有页面：
 - `ui/TripCreateScreen.kt`（旅程新建）
@@ -50,11 +50,13 @@ APK 独有页面：
 | 点赞 | `like-button.tsx` | `TripDetailScreen` + `toggleLike()` | 已实现 |
 | 引用（quote） | `execute-quote-button.tsx` | `TripDetailScreen`(QuoteDialog) + `AppViewModel.quotePlan()` | 已实现（选择起止地点→复制区间→`createTripPlan` + `addTripPlanKeyToQuoteOrigin`） |
 | 分享（SNS/复制/分享API） | `share-button.tsx` | `TripDetailScreen`(ShareDialog) + `planShareUrl()` | 部分实现（复制链接 + 系统分享 ACTION_SEND；未接入 Twitter/Line/FB/Weibo 各 SDK） |
-| 评论（浏览/发表） | `comment/list.tsx`（复用 BBS） | `TripDetailScreen`(评论区) + `loadPlanComments()`/`postPlanComment()` | 已实现（`listTopicPosts`/`postBbs` 带 `tripPlanID`） |
+| 评论（浏览/发表，旅程级） | `comment/list.tsx`（复用 BBS） | `TripDetailScreen`(评论区) + `loadPlanComments()`/`postPlanComment()` | 已实现（`listTopicPosts`/`postBbs` 带 `tripPlanID`） |
+| 地点评论 + 计数（Spot 级） | `comment/icon.tsx` + `listCommentCounts` | `TripDetailScreen`(SpotRow 评论图标) + `AppViewModel.loadSpotCommentCounts()` | 已实现（`listCommentCounts` 显示 `[routeID/spotId]` 计数） |
+| 地点 AI 提问（AI Agent 互动） | `bbs/topic-body.tsx`（`postBbs(askAI)`） | `SpotCommentsDialog` + `AppViewModel.postSpotComment(askAI=true)` / `AiChatRepository.askSpotAI()` | 已实现（`postBbs(askAI=true)` 带 `routeID/spotId` → 轮询 AI 回答） |
 | 引用元链接（引用自……） | `quote-trip-plan` | `TripDetailScreen`（`quoteOriginTripPlanKey`） | 已实现 |
 | 分类按钮 | `category-button.tsx` | 无 | 未实现 |
 | 地图显示（SpotMapping） | `spot-mapping.tsx` | 无 | 未实现 |
-| 翻译 | `getTranslatedTripPlan` | 无 | 未实现 |
+| 翻译 | `getTranslatedTripPlan` | `TripDetailScreen`(翻訳按钮+语言菜单) + `AppViewModel.translatePlan()` | 已实现（ja/en/zh-CN/zh-TW/ko；覆盖说明/标签/地点名/备注/地址/最寄り駅/交通备注） |
 | 浏览数统计 | `addTripPlanViews` | `AppViewModel` 内调用 | 已实现（未验证） |
 | 限定公开访问码 | `share-link.tsx` | `TripDetail` 路由含 `accessCode` | 部分实现 |
 | 旅程新建 | `create-new-trip-plan.tsx` | `TripCreateScreen.kt` | 已实现 |
@@ -117,7 +119,8 @@ APK 独有页面：
 | 功能 | 网页版 | APK | 状态 |
 |---|---|---|---|
 | 应用内通知列表 | `user-notification.tsx` | `NotificationsScreen.kt` | 已实现 |
-| 按类型生成标题（点赞/引用/评论等） | 有 | `NotificationsScreen.kt` | 已实现 |
+| 按类型生成标题+正文（点赞/引用/评论/掲示板） | 有 | `NotificationsScreen.kt`（`notificationTitle`/`notificationBody`/`notificationDetail`） | 已实现（正文由客户端按 `type` 拼接；`NotificationFromAppForList` 无 body 字段） |
+| 通知时间显示 | 有 | `formatNotifiedOn()` | 已实现（`yyyy/MM/dd HH:mm`） |
 | 未读徽标 | 有 | `MainActivity.kt`(Badge) | 已实现 |
 | 显示时自动已读 | 有 | `markNotificationsRead` | 已实现 |
 | 未读标记设置 | `confirm-hidden-unread-mark.tsx` | 无 | 未实现 |
@@ -168,7 +171,7 @@ APK 独有页面：
 10. 推送通知（FCM）
 
 **P2（增强）**
-11. 地图显示 / 翻译 / 照片备注 / 快速创建
+11. 地图显示 / ~~翻译~~ ✅ 第 4 版已实现 / 照片备注 / 快速创建
 12. 密码重置 / 退会 / 邮件杂志设置 / 语言切换
 13. 揭板：Markdown、投稿编辑删除、举报、匿名投稿、置顶
 
@@ -206,3 +209,46 @@ APK 独有页面：
 - release APK（约 17.6MB）已上传：`s3://tripqot.com/apk/tripqot.apk`、`s3://www.tripqot.com/apk/tripqot.apk`；CloudFront 失效已提交（`E187YS7HKSIUXA` / `E1CQ23WZIRA52S`）。
 
 > 尚未实测项：搜索结果的实机展示（受 adb 无法输入日文限制）、引用创建到新旅程的完整提交、以及「旅程删除」等未实现项。
+
+---
+
+## 7. 第 3 版变更摘要（本轮新增）
+
+背景 / 根因
+- APK 的 AI 画面此前使用旧路径 `talkToChatbot`（GraphQL Query → 后端 `AI_ENGINE=multi` → `queryconf.queries[0].assist="bing"` → Bing 爬虫），再轮询 `getChatbotEvent(Unauth)` 取回答。
+- prod Lambda `talkToChatbot-prod` 日志确认真实错误：`Failed creating new conversation after several tries.`（`BingAIQuery.createNewConversation`）。即 Bing 引擎已失效，影响所有 `talkToChatbot` 客户端；网页端早已弃用（`/trip-gpt` 重定向到 `/bbs/ai`，改用 `newAIBbs`=OpenAI/TripGPT）。
+
+修复（与网页版对齐）
+- `data/GraphQLDocuments.kt`：删除 `TALK_TO_CHATBOT`/`GET_CHATBOT_EVENT`/`GET_CHATBOT_EVENT_UNAUTH`/`GET_PRE_QUERY_ID`；新增 `NEW_AI_BBS`（`newAIBbs(newTheme, language, anonymous) { channelId ownername topicId postId }`）。
+- `data/model/Models.kt`：删除 `ChatbotEvent`/`GetChatbotEventData`/`GetChatbotEventUnauthData`/`TalkToChatbotData`/`GetPreQueryIdData`；新增 `NewAIBbsData`。
+- `data/AiChatRepository.kt`：删除 `ask`/`talkToChatbot`/`fetchEvent`/`getPreQueryId`；新增 `newAIBbs()`、`waitForNewThemeAnswer()`（轮询空のAI投稿の content 被 `aiPostBbs` 填充）、`askFollowUp()`（`postBbs(askAI=true)` 后轮询 `replyPostId` 对应的 AI 回答）。
+- `ui/AppViewModel.kt`：AI 段改为 newAIBbs 流程（首问→建 AI topic→轮询回答；追问→`postBbs(askAI=true)`→轮询回答）；保存 `aiChannelId/aiTopicId/aiOwnername`；因 `newAIBbs` 为 `@auth(private/userPools)`，未登录时提示「AIアドバイザーを利用するにはログインしてください」。同时移除不再使用的 `apiName()`。
+
+构建
+- `.\gradlew.bat assembleDebug` / `assembleRelease` 均 **BUILD SUCCESSFUL**（2026-11-22）。
+- 未实测：本轮无 Android 设备/模拟器连接，AI 提问到回答的实机链路尚未验证；未部署到 S3/CloudFront，也未提交 git。
+
+未同步项
+- AI 回答的 Markdown 渲染、`{{user}}` 占位替换、匿名提问等仍按纯文本展示。
+
+---
+
+## 8. 第 4 版变更摘要（本轮新增）
+
+本轮对应 8 项用户需求：
+
+1. **`.gitignore`**：新增 `_tmp/`（覆盖 `tripqot-android/_tmp`）；`git check-ignore` 确认生效，两处 `_tmp` 均未被跟踪。
+2. **Home 顶部检索/AI 按钮随页滚动**：`ui/HomeScreen.kt` 由 `Column{固定头部 + LazyColumn}` 重构为单一 `LazyColumn`，标题/筛选/搜索框/「新しい旅程を作成」/「AIアドバイザーに相談する」全部作为 `item{}` 随页面滚动。
+3. **新建旅程报错**：根因 `TripPlan.startAt: AWSDate!` 必填，原实现为可空自由文本。`ui/TripCreateScreen.kt` 默认今日；`ui/AppViewModel.createTripPlan()` 增加 `isValidDate()` 校验与 `identityID` 非空检查，`startAt` 传前 `.trim()`。
+4. **地点评论 + AI 互动**：数据层新增 `GET_TRANSLATED_TRIP_PLAN` 同区块的 `LIST_COMMENT_COUNTS`、`AiChatRepository.listCommentCounts()/askSpotAI()`；`AppViewModel` 新增 `spotComment*` 状态与 `loadSpotCommentCounts()/openSpotComments()/loadSpotComments()/postSpotComment()`；UI 在 `TripDetailScreen.SpotRow` 增加评论图标+计数，`SpotCommentsDialog` 支持「AIに質問」「匿名」与提交。
+5. **通知正文**：`ui/NotificationsScreen.kt` 整体重写，按 `type`（like/quote/comment/bbs）生成标题+正文+补足，并以 `formatNotifiedOn()` 格式化时间。
+6. **翻译**：数据层 `GET_TRANSLATED_TRIP_PLAN`、`TripPlan.translatedDesc/translatedTags/translatedRoutes`、`TranslatedRoute/TranslatedSpot`、`getTranslatedTripPlan()`；UI 在 `TripDetailScreen` 增加「翻訳」按钮+语言菜单（ja/en/zh-CN/zh-TW/ko）与「原文表示」，翻译时覆盖说明/标签/地点名/备注/地址/最寄り駅/交通备注。
+7. **日历控件**：`ui/Components.kt` 新增通用 `DatePickerField`/`TimePickerField`；接入 `TripCreateScreen`（出発日）、`TripEditScreen`（出発日、到着/出発、開店/閉店）。
+8. **返回后滚动位置**：`AppViewModel` 保存 `homeScrollIndex/homeScrollOffset`（`saveHomeScroll()`）；`ui/HomeScreen.kt` 用 `rememberLazyListState(initial...)` 恢复并以 `snapshotFlow` 持续保存，解决「进入旅程详情再返回总是跳回顶部」的问题。
+
+构建
+- `.\gradlew.bat :app:assembleDebug` **BUILD SUCCESSFUL**（2026-11-22，JDK 17）。
+- 未实测：本轮无 Android 设备/模拟器连接，地点评论/AI 互动、翻译、通知正文、日历控件的实机链路尚未验证。
+
+未同步项
+- 翻译依赖后端 Lambda `getTranslatedTripPlan-${env}`（Google Translate），需确认 prod 已部署该 Lambda。

@@ -5,32 +5,6 @@ package com.tripqot.app.data.model
  * Gson により data ノードからデシリアライズされる。
  */
 
-data class ChatbotEvent(
-    val username: String? = null,
-    val queryID: String? = null,
-    val prompt: String? = null,
-    val choices: List<String>? = null,
-    val conversationID: String? = null,
-    val error: String? = null,
-    val nextId: String? = null,
-)
-
-data class GetChatbotEventUnauthData(
-    val getChatbotEventUnauth: ChatbotEvent? = null,
-)
-
-data class GetChatbotEventData(
-    val getChatbotEvent: ChatbotEvent? = null,
-)
-
-data class TalkToChatbotData(
-    val talkToChatbot: String? = null,
-)
-
-data class GetPreQueryIdData(
-    val getPreQueryId: String? = null,
-)
-
 data class TripPlanOverview(
     val username: String? = null,
     val tripPlanID: String? = null,
@@ -190,7 +164,27 @@ data class TripPlan(
     val firstPublishedOn: String? = null,
     val coEdit: Boolean? = null,
     val editingUser: String? = null,
+    // getTranslatedTripPlan(TripPlanNotOwner)のみ返す翻訳結果
+    val translatedDesc: String? = null,
+    val translatedTags: List<String>? = null,
+    val translatedRoutes: List<TranslatedRoute>? = null,
 )
+
+data class TranslatedSpot(
+    val spotId: String? = null,
+    val name: String? = null,
+    val note: String? = null,
+    val transportationNote: String? = null,
+    val address: String? = null,
+    val nearestStation: String? = null,
+)
+
+data class TranslatedRoute(
+    val routeID: String? = null,
+    val spots: List<TranslatedSpot>? = null,
+)
+
+data class GetTranslatedTripPlanData(val getTranslatedTripPlan: TripPlan? = null)
 
 data class GetTripPlanData(val getTripPlan: TripPlan? = null)
 
@@ -310,3 +304,19 @@ data class PostBbsResult(
 )
 
 data class PostBbsData(val postBbs: PostBbsResult? = null)
+
+/** 地点(spot)ごとのコメント数(Web版 listCommentCounts) */
+data class SpotCommentCount(
+    val ownername: String? = null,
+    val tripPlanID: String? = null,
+    val routeID: String? = null,
+    val spotId: String? = null,
+    val count: Int? = null,
+)
+
+data class ListCommentCountsData(
+    val listCommentCounts: List<SpotCommentCount>? = null,
+)
+
+/** newAIBbs の戻り値(BbsKeys と同形) */
+data class NewAIBbsData(val newAIBbs: PostBbsResult? = null)

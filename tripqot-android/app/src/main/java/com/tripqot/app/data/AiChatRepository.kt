@@ -12,26 +12,25 @@ import com.tripqot.app.data.model.AppNotification
 import com.tripqot.app.data.model.BbsChannel
 import com.tripqot.app.data.model.BbsPost
 import com.tripqot.app.data.model.BbsTopic
-import com.tripqot.app.data.model.ChatbotEvent
 import com.tripqot.app.data.model.CreateTripPlanData
 import com.tripqot.app.data.model.GetBbsChannelsByParentData
-import com.tripqot.app.data.model.GetChatbotEventData
-import com.tripqot.app.data.model.GetChatbotEventUnauthData
-import com.tripqot.app.data.model.GetPreQueryIdData
 import com.tripqot.app.data.model.GetPublishedTripPlanData
+import com.tripqot.app.data.model.GetTranslatedTripPlanData
 import com.tripqot.app.data.model.GetTripPlanData
 import com.tripqot.app.data.model.GetUserData
 import com.tripqot.app.data.model.GetUserStatisticsData
 import com.tripqot.app.data.model.ListChannelTopicsData
+import com.tripqot.app.data.model.ListCommentCountsData
 import com.tripqot.app.data.model.ListNotificationsFromAppData
 import com.tripqot.app.data.model.ListPublishedTripPlansData
 import com.tripqot.app.data.model.ListPublishedTripPlansResult
 import com.tripqot.app.data.model.ListTopicPostsData
+import com.tripqot.app.data.model.NewAIBbsData
 import com.tripqot.app.data.model.PostBbsData
 import com.tripqot.app.data.model.PostBbsResult
 import com.tripqot.app.data.model.RemoveLikeToTripPlanData
 import com.tripqot.app.data.model.SearchPublishedTripPlansData
-import com.tripqot.app.data.model.TalkToChatbotData
+import com.tripqot.app.data.model.SpotCommentCount
 import com.tripqot.app.data.model.TripPlan
 import com.tripqot.app.data.model.TripPlanOverview
 import com.tripqot.app.data.model.UpdateTripPlanData
@@ -51,62 +50,89 @@ data class FirstQuestion(val destination: String, val purpose: String) {
     fun toMap(): Map<String, String> = mapOf("destination" to destination, "purpose" to purpose)
 }
 
-/** tripqot の AI アドバイザー(talkToChatbot)との会話を扱うリポジトリ。 */
+/** tripqot のデータアクセス(旅程・掲示板・AI アドバイザー等)を扱うリポジトリ。 */
 class AiChatRepository {
 
     /** nanoid(14) 相当のIDを生成 */
     fun newId(): String = UUID.randomUUID().toString().replace("-", "").take(14)
 
-    suspend fun getPreQueryId(apiName: String, conversationId: String): String? =
-        ApiClient.query(
-            apiName,
-            GraphQLDocuments.GET_PRE_QUERY_ID,
-            mapOf("conversationID" to conversationId),
-            GetPreQueryIdData::class.java,
-        )?.getPreQueryId
+    // ------------------------------------------------------------ AI アドバイザー
 
-    private suspend fun talkToChatbot(
-        apiName: String,
-        queryId: String,
-        conversationId: String,
-        prompt: String?,
-        firstQuestion: FirstQuestion?,
-        language: String,
-    ) {
+    /**
+     * 新規 AI 相談トピックを作成する(Web版 create-aitheme.tsx の newAIBbs と同じ)。
+     * 戻り値の ownername/topicId で listTopicPosts から AI の回答を取得できる。
+     */
+    suspend fun newAIBbs(
+        destination: String,
+        purpose: String,
+        language: String = "ja",
+        anonymous: Boolean = false,
+    ): PostBbsResult? =
         ApiClient.query(
-            apiName,
-            GraphQLDocuments.TALK_TO_CHATBOT,
+            ApiClient.API_USER_POOLS,
+            GraphQLDocuments.NEW_AI_BBS,
             mapOf(
-                "queryID" to queryId,
-                "conversationID" to conversationId,
-                "prompt" to prompt,
-                "firstQuestion" to firstQuestion?.toMap(),
+                "newTheme" to FirstQuestion(destination, purpose).toMap(),
                 "language" to language,
+                "anonymous" to anonymous,
             ),
-            TalkToChatbotData::class.java,
-        )
+            NewAIBbsData::class.java,
+        )?.newAIBbs
+
+    /**
+     * 新規相談の AI 回答が書き込まれるまでポーリングする。
+     * newAIBbs 直後に作成される空の AI 投稿(postId)の content が埋まるのを待つ。
+     */
+    suspend fun waitForNewThemeAnswer(
+        ownername: String,
+        topicId: String,
+        postId: String,
+        maxAttempts: Int = 60,
+        intervalMs: Long = 1000L,
+    ): String {
+        var attempts = 0
+        while (attempts < maxAttempts) {
+            delay(intervalMs)
+            attempts++
+            val posts = listTopicPosts(ownername = ownername, topicId = topicId, member = true)
+            val content = posts.firstOrNull { it.postId == postId }?.content
+            if (!content.isNullOrBlank()) return content
+        }
+        throw IllegalStateException("タイムアウトしました。時間をおいて再度お試しください。")
     }
 
-    private suspend fun fetchEvent(
-        apiName: String,
-        username: String?,
-        queryId: String,
-    ): ChatbotEvent? =
-        if (username != null) {
-            ApiClient.query(
-                apiName,
-                GraphQLDocuments.GET_CHATBOT_EVENT,
-                mapOf("username" to username, "queryID" to queryId),
-                GetChatbotEventData::class.java,
-            )?.getChatbotEvent
-        } else {
-            ApiClient.query(
-                apiName,
-                GraphQLDocuments.GET_CHATBOT_EVENT_UNAUTH,
-                mapOf("queryID" to queryId),
-                GetChatbotEventUnauthData::class.java,
-            )?.getChatbotEventUnauth
+    /**
+     * AI 相談トピックへの追加質問(Web版 topic-body.tsx の askAI 投稿と同じ)。
+     * postBbs(askAI=true) で質問を投稿し、生成される AI 回答投稿をポーリングして返す。
+     */
+    suspend fun askFollowUp(
+        channelId: String,
+        ownername: String,
+        topicId: String,
+        prompt: String,
+        maxAttempts: Int = 60,
+        intervalMs: Long = 1000L,
+    ): String {
+        val userPost = postBbs(
+            channelId = channelId,
+            topicId = topicId,
+            content = prompt,
+            askAI = true,
+            anonymous = false,
+        ) ?: throw IllegalStateException("質問の投稿に失敗しました")
+        val userPostId = userPost.postId
+            ?: throw IllegalStateException("質問の投稿に失敗しました")
+
+        var attempts = 0
+        while (attempts < maxAttempts) {
+            delay(intervalMs)
+            attempts++
+            val posts = listTopicPosts(ownername = ownername, topicId = topicId, member = true)
+            val content = posts.firstOrNull { it.replyPostId == userPostId }?.content
+            if (!content.isNullOrBlank()) return content
         }
+        throw IllegalStateException("タイムアウトしました。時間をおいて再度お試しください。")
+    }
 
     /** 公開された旅程の一覧を取得(AWS_IAM / ゲストでも可) */
     suspend fun listPublishedTripPlans(
@@ -215,42 +241,6 @@ class AiChatRepository {
             GetUserStatisticsData::class.java,
         )?.getUserStatistics
 
-    /**
-     * 質問を送信し、回答(choices)が得られるまでポーリングして返す。
-     * Web版と同じく talkToChatbot 実行後に getChatbotEvent(Unauth) を一定間隔で確認する。
-     */
-    suspend fun ask(
-        apiName: String,
-        language: String,
-        conversationId: String,
-        queryId: String,
-        username: String?,
-        prompt: String?,
-        firstQuestion: FirstQuestion?,
-        maxAttempts: Int = 60,
-        intervalMs: Long = 1000L,
-    ): List<String> {
-        talkToChatbot(apiName, queryId, conversationId, prompt, firstQuestion, language)
-
-        var currentQueryId = queryId
-        var attempts = 0
-        while (attempts < maxAttempts) {
-            delay(intervalMs)
-            attempts++
-            val event = fetchEvent(apiName, username, currentQueryId) ?: continue
-            if (!event.error.isNullOrBlank()) {
-                throw IllegalStateException(event.error)
-            }
-            if (!event.choices.isNullOrEmpty()) {
-                return event.choices!!
-            }
-            if (!event.nextId.isNullOrBlank()) {
-                currentQueryId = event.nextId!!
-            }
-        }
-        throw IllegalStateException("タイムアウトしました。時間をおいて再度お試しください。")
-    }
-
     // ---------------------------------------------------------- 旅程詳細/作成/編集
 
     /** 他人の公開旅程の詳細を取得(公開データ / AWS_IAM) */
@@ -274,6 +264,28 @@ class AiChatRepository {
             mapOf("username" to username, "tripPlanID" to tripPlanID),
             GetTripPlanData::class.java,
         )?.getTripPlan
+
+    /**
+     * 公開旅程を指定言語へ翻訳して取得(Web版 getTranslatedTripPlan / AWS_IAM)。
+     * target は "ja" / "en" / "zh-CN" / "zh-TW" / "ko" のいずれか。
+     */
+    suspend fun getTranslatedTripPlan(
+        username: String,
+        tripPlanID: String,
+        accessCode: String? = null,
+        target: String,
+    ): TripPlan? =
+        ApiClient.query(
+            ApiClient.API_IAM,
+            GraphQLDocuments.GET_TRANSLATED_TRIP_PLAN,
+            mapOf(
+                "username" to username,
+                "tripPlanID" to tripPlanID,
+                "accessCode" to accessCode,
+                "target" to target,
+            ),
+            GetTranslatedTripPlanData::class.java,
+        )?.getTranslatedTripPlan
 
     /** 新規旅程を作成(Web版 create-button.tsx と同じ input 形状) */
     suspend fun createTripPlan(input: Map<String, Any?>): TripPlan? =
@@ -473,6 +485,61 @@ class AiChatRepository {
             ),
             PostBbsData::class.java,
         )?.postBbs
+
+    /** 地点(spot)ごとのコメント数を取得(Web版 listCommentCounts / AWS_IAM) */
+    suspend fun listCommentCounts(
+        ownername: String,
+        tripPlanID: String,
+    ): List<SpotCommentCount> =
+        ApiClient.query(
+            ApiClient.API_IAM,
+            GraphQLDocuments.LIST_COMMENT_COUNTS,
+            mapOf("ownername" to ownername, "tripPlanID" to tripPlanID),
+            ListCommentCountsData::class.java,
+        )?.listCommentCounts ?: emptyList()
+
+    /**
+     * spot のコメント欄で AI へ質問する(postBbs(askAI=true) → AI 回答投稿をポーリング)。
+     * Web版 topic-body.tsx の spot 単位の投稿と同じく ownername/tripPlanID/routeID/spotId を指定する。
+     */
+    suspend fun askSpotAI(
+        ownername: String,
+        tripPlanID: String,
+        routeID: String,
+        spotId: String,
+        prompt: String,
+        anonymous: Boolean = false,
+        maxAttempts: Int = 60,
+        intervalMs: Long = 1000L,
+    ): String {
+        val userPost = postBbs(
+            content = prompt,
+            askAI = true,
+            anonymous = anonymous,
+            ownername = ownername,
+            tripPlanID = tripPlanID,
+            routeID = routeID,
+            spotId = spotId,
+        ) ?: throw IllegalStateException("質問の投稿に失敗しました")
+        val userPostId = userPost.postId
+            ?: throw IllegalStateException("質問の投稿に失敗しました")
+
+        var attempts = 0
+        while (attempts < maxAttempts) {
+            delay(intervalMs)
+            attempts++
+            val posts = listTopicPosts(
+                ownername = ownername,
+                tripPlanID = tripPlanID,
+                routeID = routeID,
+                spotId = spotId,
+                member = true,
+            )
+            val content = posts.firstOrNull { it.replyPostId == userPostId }?.content
+            if (!content.isNullOrBlank()) return content
+        }
+        throw IllegalStateException("タイムアウトしました。時間をおいて再度お試しください。")
+    }
 
     /** キーワード/タグ/都道府県で公開旅程を検索(Web版 searchPublishedTripPlans / AWS_IAM) */
     suspend fun searchPublishedTripPlans(

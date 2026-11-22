@@ -1,19 +1,35 @@
 package com.tripqot.app.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FormatQuote
+import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.tripqot.app.data.model.AppNotification
@@ -74,31 +90,112 @@ fun NotificationsScreen(vm: AppViewModel) {
 @Composable
 private fun NotificationCard(n: AppNotification) {
     Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                text = notificationTitle(n),
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                text = n.notifiedOn ?: "",
-                style = MaterialTheme.typography.labelSmall,
-            )
+        Row(
+            modifier = Modifier.padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(notificationColor(n.type)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = notificationIcon(n.type),
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = notificationTitle(n),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = notificationColor(n.type),
+                )
+                Text(
+                    text = notificationBody(n),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                val body = notificationDetail(n)
+                if (body.isNotBlank()) {
+                    Text(
+                        text = body,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Text(
+                    text = formatNotifiedOn(n.notifiedOn),
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
         }
     }
 }
 
-private fun notificationTitle(n: AppNotification): String {
-    val from = n.fromDisplayName?.takeIf { it.isNotBlank() }
-        ?: n.fromUsername?.takeIf { it.isNotBlank() }
-        ?: "誰か"
-    val plan = n.fromTripPlanName?.takeIf { it.isNotBlank() }
-        ?: n.tripPlanName?.takeIf { it.isNotBlank() }
+/** 通知の種類(短いラベル) */
+private fun notificationTitle(n: AppNotification): String = when (n.type) {
+    "like" -> "いいね"
+    "quote" -> "引用"
+    "comment" -> "コメント"
+    "bbs" -> "掲示板"
+    else -> "通知"
+}
+
+/** 通知の本文(Web版 user-notification.tsx と同様に type と関連データから組み立てる) */
+private fun notificationBody(n: AppNotification): String {
+    val from = notificationFrom(n)
+    val plan = n.tripPlanName?.takeIf { it.isNotBlank() }
+        ?: n.fromTripPlanName?.takeIf { it.isNotBlank() }
         ?: "旅程"
     return when (n.type) {
-        "like" -> "$from さんが「$plan」にいいねしました"
-        "quote" -> "$from さんが「$plan」を引用しました"
-        "comment" -> "$from さんが「$plan」にコメントしました"
-        else -> "$from さんから「$plan」に関する通知"
+        "like" -> "$from さんが「$plan」にいいねしました。"
+        "quote" -> "$from さんが「${n.fromTripPlanName?.takeIf { it.isNotBlank() } ?: plan}」を引用して新しい旅程を作成しました。"
+        "comment" -> "$from さんが「$plan」にコメントしました。"
+        "bbs" -> "$from さんが掲示板に投稿しました。"
+        else -> "$from さんから「$plan」に関する通知があります。"
+    }
+}
+
+/** 補足の詳細(引用先の旅程名など) */
+private fun notificationDetail(n: AppNotification): String {
+    if (n.type != "quote") return ""
+    val quoted = n.tripPlanName?.takeIf { it.isNotBlank() } ?: return ""
+    return "引用先: $quoted"
+}
+
+private fun notificationFrom(n: AppNotification): String =
+    n.fromDisplayName?.takeIf { it.isNotBlank() }
+        ?: n.fromUsername?.takeIf { it.isNotBlank() }
+        ?: "誰か"
+
+private fun notificationIcon(type: String?): ImageVector = when (type) {
+    "like" -> Icons.Filled.Favorite
+    "quote" -> Icons.Filled.FormatQuote
+    "comment" -> Icons.Filled.ChatBubbleOutline
+    "bbs" -> Icons.Filled.Forum
+    else -> Icons.Filled.Notifications
+}
+
+private fun notificationColor(type: String?): Color = when (type) {
+    "like" -> Color(0xFFE53935)
+    "quote" -> Color(0xFF424242)
+    "comment" -> Color(0xFF1E88E5)
+    "bbs" -> Color(0xFF1E88E5)
+    else -> Color(0xFF616161)
+}
+
+/** AWSDateTime(ISO8601) を端末ローカルの "yyyy/MM/dd HH:mm" に整形する */
+private fun formatNotifiedOn(value: String?): String {
+    if (value.isNullOrBlank()) return ""
+    return try {
+        java.time.OffsetDateTime.parse(value)
+            .atZoneSameInstant(java.time.ZoneId.systemDefault())
+            .format(java.time.format.DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm"))
+    } catch (_: Exception) {
+        value
     }
 }

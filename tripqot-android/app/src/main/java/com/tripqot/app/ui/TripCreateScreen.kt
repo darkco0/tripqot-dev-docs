@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.dp
 fun TripCreateScreen(vm: AppViewModel) {
     var name by remember { mutableStateOf("") }
     var days by remember { mutableStateOf("1") }
-    var startAt by remember { mutableStateOf("") }
+    var startAt by remember { mutableStateOf(java.time.LocalDate.now().toString()) }
     var expenses by remember { mutableStateOf("") }
     var expensesUnit by remember { mutableStateOf("円") }
     var description by remember { mutableStateOf("") }
@@ -59,11 +59,10 @@ fun TripCreateScreen(vm: AppViewModel) {
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier.fillMaxWidth(),
         )
-        OutlinedTextField(
+        DatePickerField(
+            label = "出発日",
             value = startAt,
             onValueChange = { startAt = it },
-            label = { Text("出発日（例: 2026-05-01）") },
-            singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(
