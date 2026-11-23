@@ -497,3 +497,11 @@ APK 独有页面：
 
 > 尚未实测项：本轮无 Android 设备/模拟器连接，视频编辑/播放（含 YouTube/TikTok 嵌入与上传视频）、AI 小记自动生成、1km 分段 の実機動作は未検証。
 > 部署说明：后端 schema/Lambda 变更随 `prod`→`origin/main` push 由 Amplify 构建生效；如仅需网页/后端生产部署，请按 `DEPLOY.md` 手动运行 `scripts\deploy-prod.ps1`（需输入 `DEPLOY PROD`）。
+
+**生产部署（本轮已执行，2026-11-23）**
+- Amplify Job **#147**（commit `00c86fb`，`git push origin prod:main`）三阶段 **BUILD / DEPLOY / VERIFY 均 SUCCEED**；后端 push 阶段 `✅ GraphQL schema compiled successfully.`，前端 `## Build completed successfully`。
+- prod CloudFormation 根栈 `amplify-tripqotapp-prod-94353` 与 API 栈 `amplify-tripqotapp-prod-94353-apitripqotapp-FHTDIARVIR9E` 均 **UPDATE_COMPLETE**（无 ROLLBACK）。
+- 线上 schema 已核验包含 `Spot.videos: String`（AppSync `deoqa5dvnngljd6rdwag24x4zu`）；`https://app.tripqot.com` 返回 **200**。
+- 过程中处理的两个阻塞：
+  - ① **IAM 遗留内联策略冲突**：`amplify-function-secrets-policy` 与角色 `tripqotappLambdaRolea4edef94-prod` 上历史遗留同名策略冲突，导致 CloudFormation 反复回滚（Job #144/#145，prod 后端自 11-22 起回滚）。已备份该策略到 `%TEMP%`，`aws iam delete-role-policy` 删除遗留策略后，由 CFN 成功重建，栈恢复 `UPDATE_COMPLETE`。
+  - ② **前端既有 TS 类型错误**：`creation/create-button.tsx` 的 `parseFloat(exif.GPSLatitude.description)`（`description` 类型变为 `string | number`）导致 `Failed to compile`；改为 `parseFloat(String(...))` 后构建通过（提交 `00c86fb`）。
