@@ -614,6 +614,61 @@ class AppViewModel : ViewModel() {
     var plansOrderBy by mutableStateOf("firstPublishedOn")
         private set
 
+    /** 認証情報の失効(IAM クレデンシャル取得失敗)が原因のエラーかどうか */
+    private fun isCredentialError(e: Throwable): Boolean {
+        var t: Throwable? = e
+        var depth = 0
+        while (t != null && depth < 8) {
+            val name = t.javaClass.simpleName
+            val msg = t.message.orEmpty()
+            if (
+                name.contains("SessionExpired") ||
+                name.contains("NotAuthorized") ||
+                name.contains("AuthException") ||
+                msg.contains("Failed to get credentials") ||
+                msg.contains("session has expired", ignoreCase = true) ||
+                msg.contains("user has been deleted", ignoreCase = true)
+            ) {
+                return true
+            }
+            val cause = t.cause
+            if (cause === t) break
+            t = cause
+            depth++
+        }
+        return false
+    }
+
+    /**
+     * 失効したログインセッションを破棄してゲスト(未ログイン)状態に戻す。
+     * IAM 認可のクエリが認証情報の失効で失敗した時に呼び出す。
+     */
+    private suspend fun clearStaleSession() {
+        try {
+            doSignOut()
+        } catch (_: Exception) {
+            // 破棄に失敗しても続行する
+        }
+        username = null
+        clearProfile()
+        hasUnreadNotifications = false
+        stopTopicPostsSubscription()
+        stopChannelTopicsSubscription()
+    }
+
+    /**
+     * 公開データの取得を実行する。ログインセッションの失効が原因で失敗した場合は
+     * セッションを破棄し、ゲストとして一度だけ再試行する。
+     */
+    private suspend fun <T> withGuestRetry(block: suspend () -> T): T =
+        try {
+            block()
+        } catch (e: Exception) {
+            if (!isCredentialError(e)) throw e
+            clearStaleSession()
+            block()
+        }
+
     /** 先頭ページから読み込み直す */
     fun loadPlans() {
         plansBusy = true
@@ -621,7 +676,9 @@ class AppViewModel : ViewModel() {
         plansPage = 1
         viewModelScope.launch {
             try {
-                val result = repo.listPublishedTripPlansPage(page = 1, orderBy = plansOrderBy)
+                val result = withGuestRetry {
+                    repo.listPublishedTripPlansPage(page = 1, orderBy = plansOrderBy)
+                }
                 val items = result?.tripPlanOverviews ?: emptyList()
                 plans = items
                 plansTotal = result?.count ?: items.size
@@ -641,7 +698,9 @@ class AppViewModel : ViewModel() {
         val next = plansPage + 1
         viewModelScope.launch {
             try {
-                val result = repo.listPublishedTripPlansPage(page = next, orderBy = plansOrderBy)
+                val result = withGuestRetry {
+                    repo.listPublishedTripPlansPage(page = next, orderBy = plansOrderBy)
+                }
                 val items = result?.tripPlanOverviews ?: emptyList()
                 if (items.isEmpty()) {
                     plansHasMore = false
@@ -2842,7 +2901,9 @@ class AppViewModel : ViewModel() {
         recommendError = null
         viewModelScope.launch {
             try {
-                recommendPlans = repo.listCategorizedTripPlans(categoryName = RECOMMEND_CATEGORY)
+                recommendPlans = withGuestRetry {
+                    repo.listCategorizedTripPlans(categoryName = RECOMMEND_CATEGORY)
+                }
             } catch (e: Exception) {
                 recommendError = e.message ?: "おすすめの読み込みに失敗しました"
             } finally {

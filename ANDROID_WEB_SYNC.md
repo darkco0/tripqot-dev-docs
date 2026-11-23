@@ -505,3 +505,23 @@ APK 独有页面：
 - 过程中处理的两个阻塞：
   - ① **IAM 遗留内联策略冲突**：`amplify-function-secrets-policy` 与角色 `tripqotappLambdaRolea4edef94-prod` 上历史遗留同名策略冲突，导致 CloudFormation 反复回滚（Job #144/#145，prod 后端自 11-22 起回滚）。已备份该策略到 `%TEMP%`，`aws iam delete-role-policy` 删除遗留策略后，由 CFN 成功重建，栈恢复 `UPDATE_COMPLETE`。
   - ② **前端既有 TS 类型错误**：`creation/create-button.tsx` 的 `parseFloat(exif.GPSLatitude.description)`（`description` 类型变为 `string | number`）导致 `Failed to compile`；改为 `parseFloat(String(...))` 后构建通过（提交 `00c86fb`）。
+
+**④ 相册选图生成旅程：入口修正 + 上传重试（2026-11-23，模拟器实机验证）**
+- 问题 A「无法顺利找到手机相册」：`ui/TripCreateScreen.kt` 的「写真を選択」原先用 `ActivityResultContracts.OpenMultipleDocuments()`。模拟器实测点击后前台包为 `com.google.android.documentsui`（SAF 文件选择器），且前面还多一次 `READ_MEDIA_IMAGES` 权限弹框。改为系统フォトピッカー：`PickMultipleVisualMedia()` + `PickVisualMediaRequest(PickVisualMedia.ImageOnly)`，并删除权限请求（フォトピッカー无需该权限）。实测前台包变为 `com.google.android.providers.media.module/…photopicker.PhotoPickerActivity`（「照片 / 相册」视图），无权限弹框。
+- 问题 B「生成后报错」：模拟器实测红字为 `Something went wrong with your AWS S3 Storage upload file operation`。logcat 真因是上传照片时模拟器网络瞬断（`UnknownHostException: Unable to resolve host`、`Socket failed to connect: Network is unreachable`），Amplify 抛出**消息为空**的异常，而上传没有重试，直接中断整个生成流程。`data/AiChatRepository.kt` 的 `uploadImage` 改为最多 3 次重试（退避 2s/4s；同一 key 覆盖上传幂等），并把底层异常写入 logcat（TAG `tripqot.upload`）；3 次均失败时抛出「写真のアップロードに失敗しました。通信環境を確認してもう一度お試しください。」。
+- 实测结果：正常网络下走完「相册选 3 张 → 自动生成」，显示「旅程を非公開で作成しました」；再切断模拟器网络后触发上传，上传在网络恢复后自动继续并最终成功创建旅程，不再出现红字。
+- release APK（17,826,879 bytes ≈ 17.0MiB）签名验证通过（`CN=tripqot, OU=Mobile, O=tripqot Inc.`，SHA-256 `980bb23e…`）；已上传：`s3://tripqot.com/apk/tripqot.apk`、`s3://www.tripqot.com/apk/tripqot.apk`（`Content-Type: application/vnd.android.package-archive`）；CloudFront 失效已提交（`IC3NZ2K8C99WSJIY1XVU14WSC4` @ `E187YS7HKSIUXA`、`I8CJHVQ9D0VUVX767JS8YC67JO` @ `E1CQ23WZIRA52S`）。
+- 本次未改动：`ui/TripEditScreen.kt` 的「写真を追加」仍使用 SAF(`OpenMultipleDocuments`) 选择器（同一根因）；`ui/ImageUtils.kt` 的 `galleryReadPermissions()` 因此仍在使用中。
+- 同一 APK 内还包含之前未提交的 `ui/AppViewModel.kt` 改动（`withGuestRetry`/`clearStaleSession`/`isCredentialError`：凭证失效时自动清理会话并回退游客模式重试，修复首页无法加载旅程）。
+
+**⑤ EXIF GPS 取得不能の修正：自前 MediaStore ギャラリー（2026-11-24）**
+- 事象：写真から旅程を作成しても座標が一切取れず、地点クラスタリング・`searchGeoCodes`・視覚モデルへの座標参照が全て無効だった。
+- 原因：① `ACCESS_MEDIA_LOCATION` 未宣言（Android 10+ では写真ストリームの GPS がマスクされ `latLong` は常に null）② `openInputStream(uri)` に `MediaStore.setRequireOriginal()` 未適用 ③ 旧 `android.media.ExifInterface`（`getLatLong` は非推奨）かつ例外の握り潰し。
+- 追加の根本原因：④ 選択器がシステムフォトピッカー（`PickMultipleVisualMedia()`）だった。フォトピッカーの URI は常に GPS がマスクされ `setRequireOriginal()` も例外になるため、権限と `setRequireOriginal` だけでは不十分。
+- 対応（方案 B：自前の MediaStore ギャラリー）：
+  - `AndroidManifest.xml`：`ACCESS_MEDIA_LOCATION`、`READ_MEDIA_VISUAL_USER_SELECTED`（Android 14+ の部分アクセス）を追加。
+  - `ui/ImageUtils.kt`：`galleryReadPermissions()` に両権限を追加（API 34+ は 3 件）。`androidx.exifinterface:exifinterface:1.3.7` を導入し `androidx.exifinterface.media.ExifInterface`（`latLong: DoubleArray?`）へ移行。`resolveOriginalUri()`（API 29+ ガード＋`setRequireOriginal`）を追加。`queryGalleryImages()` で `MediaStore.Images.Media` を `DATE_ADDED DESC` 取得。EXIF 失敗は `Log.w` で記録（握り潰し廃止）。
+  - `ui/TripCreateScreen.kt`：フォトピッカーを廃止し、権限要求後にアプリ内 `GalleryPhotoPicker`（全画面 `Dialog` ＋ `LazyVerticalGrid` 3 列 ＋ Coil サムネイル ＋ 複数選択）を表示。
+- 座標が無い写真は従来どおり日時/内容のみで処理（静かにフォールバック）。
+- Google Play：`versionCode 2 → 3`、`versionName 1.0.1 → 1.0.2`。AAB（17,354,575 bytes）をビルドし `ACCESS_MEDIA_LOCATION`／`READ_MEDIA_VISUAL_USER_SELECTED`／`READ_MEDIA_IMAGES` を含むことを確認。上架時は Play Console「写真と動画の権限」で `READ_MEDIA_IMAGES` の用途申告が必要。
+- release APK（17,833,999 bytes ≈ 17.0MiB）签名验证通过（`CN=tripqot, OU=Mobile, O=tripqot Inc.`，SHA-256 `980bb23e…`）；已上传：`s3://tripqot.com/apk/tripqot.apk`、`s3://www.tripqot.com/apk/tripqot.apk`（`Content-Type: application/vnd.android.package-archive`）；CloudFront 失效已提交（`IBJHYYQ1JTC1OJ7JZDO37FDDSO` @ `E187YS7HKSIUXA`、`I77TEA8BQL4LZR6TM8L0O4PA3G` @ `E1CQ23WZIRA52S`）。

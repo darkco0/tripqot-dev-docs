@@ -4,8 +4,9 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
-import android.media.ExifInterface
 import android.net.Uri
+import android.util.Log
+import androidx.exifinterface.media.ExifInterface
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.max
@@ -17,15 +18,91 @@ private const val MAX_IMAGE_BYTES = 300 * 1024
 /**
  * 写真(EXIF の撮影日時・GPS 位置情報)を読み取るために実行時要求する権限。
  * Android 13(API 33)以降は READ_MEDIA_IMAGES、Android 12 以前は READ_EXTERNAL_STORAGE。
- * 選択自体はシステムファイル選択(SAF)で行うため権限が無くても動作するが、
- * ギャラリーの写真へアクセスする意図をユーザに明示するため先に要求する。
+ * Android 14(API 34)以降は部分アクセス(選択した写真のみ)にも対応するため
+ * READ_MEDIA_VISUAL_USER_SELECTED も併せて要求する。
+ * Android 10(API 29)以降はこれに加えて ACCESS_MEDIA_LOCATION が無いと、
+ * 写真ストリームから GPS 位置情報がマスクされ latLong が常に null になる。
  */
-fun galleryReadPermissions(): Array<String> =
-    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-        arrayOf(android.Manifest.permission.READ_MEDIA_IMAGES)
-    } else {
-        arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE)
+fun galleryReadPermissions(): Array<String> = when {
+    android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> arrayOf(
+        android.Manifest.permission.READ_MEDIA_IMAGES,
+        android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
+        android.Manifest.permission.ACCESS_MEDIA_LOCATION,
+    )
+    android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU -> arrayOf(
+        android.Manifest.permission.READ_MEDIA_IMAGES,
+        android.Manifest.permission.ACCESS_MEDIA_LOCATION,
+    )
+    android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q -> arrayOf(
+        android.Manifest.permission.READ_EXTERNAL_STORAGE,
+        android.Manifest.permission.ACCESS_MEDIA_LOCATION,
+    )
+    else -> arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE)
+}
+
+/**
+ * Android 10(API 29)以降、写真の GPS 位置情報は既定でマスクされる。
+ * MediaStore の Uri は [android.provider.MediaStore.setRequireOriginal] で
+ * 元の(マスク前の)ストリームを要求できる(ACCESS_MEDIA_LOCATION が必要)。
+ * 適用できない場合はそのまま返し、GPS だけ読めない状態に静かにフォールバックする。
+ */
+private fun resolveOriginalUri(uri: Uri): Uri {
+    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) return uri
+    return try {
+        android.provider.MediaStore.setRequireOriginal(uri)
+    } catch (e: Exception) {
+        Log.w("ImageUtils", "setRequireOriginal を適用できませんでした: $uri", e)
+        uri
     }
+}
+
+/** 端末ギャラリー(MediaStore)の写真1件。uri は MediaStore の content:// URI。 */
+data class GalleryImage(
+    val id: Long,
+    val uri: Uri,
+    val dateAddedSec: Long,
+)
+
+/**
+ * 端末のギャラリー(MediaStore.Images)から写真を新しい順に取得する。
+ * Photo Picker と違い MediaStore の URI を直接扱えるため、ACCESS_MEDIA_LOCATION と
+ * setRequireOriginal を併せて使うことで EXIF の GPS を確実に取得できる。
+ * 権限が無い場合や部分アクセス時は、アクセス可能な写真だけが返る。
+ */
+fun queryGalleryImages(context: Context, limit: Int = 1000): List<GalleryImage> {
+    val collection = android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+    val projection = arrayOf(
+        android.provider.MediaStore.Images.Media._ID,
+        android.provider.MediaStore.Images.Media.DATE_ADDED,
+    )
+    val images = mutableListOf<GalleryImage>()
+    try {
+        context.contentResolver.query(
+            collection,
+            projection,
+            null,
+            null,
+            "${android.provider.MediaStore.Images.Media.DATE_ADDED} DESC",
+        )?.use { cursor ->
+            val idColumn = cursor.getColumnIndexOrThrow(android.provider.MediaStore.Images.Media._ID)
+            val dateColumn =
+                cursor.getColumnIndexOrThrow(android.provider.MediaStore.Images.Media.DATE_ADDED)
+            while (cursor.moveToNext() && images.size < limit) {
+                val id = cursor.getLong(idColumn)
+                images.add(
+                    GalleryImage(
+                        id = id,
+                        uri = android.content.ContentUris.withAppendedId(collection, id),
+                        dateAddedSec = cursor.getLong(dateColumn),
+                    ),
+                )
+            }
+        }
+    } catch (e: Exception) {
+        Log.w("ImageUtils", "ギャラリーの写真を取得できませんでした", e)
+    }
+    return images
+}
 
 /**
  * Web版 post-trip-plan-photo.tsx の browser-image-compression と同じ条件
@@ -68,20 +145,22 @@ fun readPhotoInputs(context: Context, uris: List<Uri>): List<PhotoInput> {
         var latitude: Double? = null
         var longitude: Double? = null
         try {
-            context.contentResolver.openInputStream(uri)?.use { stream ->
+            context.contentResolver.openInputStream(resolveOriginalUri(uri))?.use { stream ->
                 val exif = ExifInterface(stream)
                 dateTime = parseExifDateTime(
                     exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)
                         ?: exif.getAttribute(ExifInterface.TAG_DATETIME),
                 )
-                val latLong = FloatArray(2)
-                if (exif.getLatLong(latLong)) {
-                    latitude = latLong[0].toDouble()
-                    longitude = latLong[1].toDouble()
+                // ACCESS_MEDIA_LOCATION が無い/適用できない場合は null になる
+                val latLong = exif.latLong
+                if (latLong != null) {
+                    latitude = latLong[0]
+                    longitude = latLong[1]
                 }
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             // EXIF が読めない写真は日時/GPS なしとして扱う
+            Log.w("ImageUtils", "EXIF を読み取れませんでした: $uri", e)
         }
         val file = try {
             compressImageToJpeg(context, uri)

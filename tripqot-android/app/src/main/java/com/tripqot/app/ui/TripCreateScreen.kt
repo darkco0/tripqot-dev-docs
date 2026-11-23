@@ -1,26 +1,42 @@
 package com.tripqot.app.ui
 
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,10 +44,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -177,26 +199,43 @@ private fun QuickCreateFromPhotos(vm: AppViewModel) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var reading by remember { mutableStateOf(false) }
+    var showGallery by remember { mutableStateOf(false) }
 
-    val launcher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenMultipleDocuments(),
-    ) { uris ->
-        if (uris.isNotEmpty()) {
-            reading = true
-            scope.launch {
-                val result = withContext(Dispatchers.IO) { readPhotoInputs(context, uris) }
-                reading = false
-                // 選択と同時に生成を開始する(スマホらしくタップ数を減らす)
-                vm.startQuickCreateFromPhotos(result)
+    // 権限を要求してから自前のギャラリー(MediaStore)を開く。
+    // Android 14+ の「選択した写真のみ許可」でも選んだ写真は取得できるため、拒否されても開く。
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) {
+        showGallery = true
+    }
+
+    if (showGallery) {
+        // 端末標準のフォトピッカーでは GPS が常にマスクされるため、MediaStore を
+        // 直接読むアプリ内ピッカーを使う。全画面ダイアログにして親のスクロールと分離する。
+        Dialog(
+            onDismissRequest = { showGallery = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Surface(modifier = Modifier.fillMaxSize()) {
+                GalleryPhotoPicker(
+                    onCancel = { showGallery = false },
+                    onConfirm = { uris ->
+                        showGallery = false
+                        if (uris.isNotEmpty()) {
+                            reading = true
+                            scope.launch {
+                                val result =
+                                    withContext(Dispatchers.IO) { readPhotoInputs(context, uris) }
+                                reading = false
+                                // 選択と同時に生成を開始する(スマホらしくタップ数を減らす)
+                                vm.startQuickCreateFromPhotos(result)
+                            }
+                        }
+                    },
+                )
             }
         }
     }
-
-    // ギャラリーへのアクセス権限を先に要求してから、システムファイル選択を開く
-    // (写真のEXIF位置情報を読み取るため、システム写真選択ではなくファイル選択を使う)
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions(),
-    ) { launcher.launch(arrayOf("image/*")) }
 
     if (vm.quickCreatedPlanId != null) {
         Text(
@@ -271,6 +310,121 @@ private fun QuickCreateFromPhotos(vm: AppViewModel) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.error,
         )
+    }
+}
+
+/**
+ * 端末ギャラリー(MediaStore)の写真をアプリ内のグリッドで表示し、複数選択する。
+ * 端末標準のフォトピッカー(Photo Picker)は GPS を常にマスクするため使わず、
+ * MediaStore の URI を直接扱う自前ピッカーにすることで EXIF の GPS を取得可能にする。
+ */
+@Composable
+private fun GalleryPhotoPicker(
+    onCancel: () -> Unit,
+    onConfirm: (List<Uri>) -> Unit,
+) {
+    val context = LocalContext.current
+    var images by remember { mutableStateOf<List<GalleryImage>?>(null) }
+    var selected by remember { mutableStateOf(setOf<Long>()) }
+
+    LaunchedEffect(Unit) {
+        images = withContext(Dispatchers.IO) { queryGalleryImages(context) }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            TextButton(onClick = onCancel) { Text("キャンセル") }
+            Text(
+                text = "写真を選択" + if (selected.isNotEmpty()) "（${selected.size}枚）" else "",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                onClick = {
+                    onConfirm(
+                        images.orEmpty().filter { it.id in selected }.map { it.uri },
+                    )
+                },
+                enabled = selected.isNotEmpty(),
+            ) {
+                Text("決定")
+            }
+        }
+
+        val loaded = images
+        when {
+            loaded == null -> Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(20.dp))
+                Text("写真を読み込み中…", style = MaterialTheme.typography.bodySmall)
+            }
+
+            loaded.isEmpty() -> Text(
+                text = "写真にアクセスできませんでした。端末の設定から写真へのアクセスを許可してください。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+
+            else -> LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                contentPadding = PaddingValues(0.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) {
+                items(loaded, key = { it.id }) { image ->
+                    val isSelected = image.id in selected
+                    Box(
+                        modifier = Modifier
+                            .aspectRatio(1f)
+                            .clip(RoundedCornerShape(4.dp))
+                            .clickable {
+                                selected = if (isSelected) {
+                                    selected - image.id
+                                } else {
+                                    selected + image.id
+                                }
+                            },
+                    ) {
+                        AsyncImage(
+                            model = image.uri,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        if (isSelected) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color(0x66000000)),
+                            )
+                            Icon(
+                                imageVector = Icons.Filled.CheckCircle,
+                                contentDescription = "選択中",
+                                tint = Color.White,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(4.dp)
+                                    .size(20.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

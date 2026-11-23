@@ -1,5 +1,6 @@
 package com.tripqot.app.data
 
+import android.util.Log
 import com.amplifyframework.core.Amplify
 import com.amplifyframework.storage.StorageAccessLevel
 import com.amplifyframework.storage.options.StorageGetUrlOptions
@@ -76,6 +77,11 @@ import kotlin.coroutines.resumeWithException
 data class FirstQuestion(val destination: String, val purpose: String) {
     fun toMap(): Map<String, String> = mapOf("destination" to destination, "purpose" to purpose)
 }
+
+private const val TAG = "tripqot.upload"
+
+/** 通信の一時的な失敗(名前解決失敗・タイムアウト等)に備えたアップロードの再試行回数 */
+private const val UPLOAD_MAX_ATTEMPTS = 3
 
 /** tripqot のデータアクセス(旅程・掲示板・AI アドバイザー等)を扱うリポジトリ。 */
 class AiChatRepository {
@@ -219,8 +225,32 @@ class AiChatRepository {
     /**
      * S3(protected)へ画像をアップロードする。Web版の
      * Storage.put(key, compressedFile, {level:"protected", contentType:"image/jpeg"}) と同じ。
+     * 通信が一時的に途切れると Amplify は原因の分からない汎用メッセージで失敗するため、
+     * 同じキーへ送り直すだけで安全に再試行できる。
      */
-    suspend fun uploadImage(key: String, file: File, contentType: String = "image/jpeg"): String =
+    suspend fun uploadImage(key: String, file: File, contentType: String = "image/jpeg"): String {
+        var lastError: Throwable? = null
+        for (attempt in 1..UPLOAD_MAX_ATTEMPTS) {
+            try {
+                return uploadImageOnce(key, file, contentType)
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                lastError = e
+                Log.w(TAG, "uploadImage failed ($attempt/$UPLOAD_MAX_ATTEMPTS) key=$key", e)
+                if (attempt < UPLOAD_MAX_ATTEMPTS) delay(2_000L * attempt)
+            }
+        }
+        throw IllegalStateException(
+            "写真のアップロードに失敗しました。通信環境を確認してもう一度お試しください。",
+            lastError,
+        )
+    }
+
+    private suspend fun uploadImageOnce(
+        key: String,
+        file: File,
+        contentType: String,
+    ): String =
         suspendCancellableCoroutine { cont ->
             val options = StorageUploadFileOptions.builder()
                 .accessLevel(StorageAccessLevel.PROTECTED)

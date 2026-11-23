@@ -12,6 +12,15 @@
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
+    <!-- Android 10(API 29)以降、写真の GPS 位置情報は既定でマスクされる。
+         この権限が無いと ExifInterface の latLong は常に null になる。
+         MediaStore.setRequireOriginal() と併せて使用する。 -->
+    <uses-permission
+        android:name="android.permission.ACCESS_MEDIA_LOCATION" />
+    <!-- Android 14(API 34)以降の「選択した写真のみ許可」(部分アクセス)に対応するための権限。
+         READ_MEDIA_IMAGES が部分許可になった場合でも、ユーザーが選んだ写真は読み取れる。 -->
+    <uses-permission
+        android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
 
     <application
         android:name=".TripqotApplication"

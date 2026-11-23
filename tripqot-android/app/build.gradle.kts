@@ -4,6 +4,7 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("com.github.triplet.play")
 }
 
 // 署名情報は keystore.properties（Git 管理外）から読み込む
@@ -16,14 +17,14 @@ val keystoreProps = Properties().apply {
 
 android {
     namespace = "com.tripqot.app"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.tripqot.app"
         minSdk = 24
-        targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        targetSdk = 36
+        versionCode = 3
+        versionName = "1.0.2"
 
         // 写真からの地点認識(OpenAI 視覚モデル)。キーは keystore.properties(Git 管理外)から
         // 読み込み、APK に埋め込む。未設定の場合は空文字となり、アプリ側で認識機能を無効化する。
@@ -90,10 +91,21 @@ kotlin {
     }
 }
 
+// Google Play への自動アップロード設定(Gradle Play Publisher)。
+// 認証情報とトラックは keystore.properties(Git 管理外)から読み込む。
+play {
+    serviceAccountCredentials.set(
+        rootProject.file(keystoreProps.getProperty("playServiceAccountJson"))
+    )
+    // AAB を既定のアップロード形式にする
+    defaultToAppBundles.set(true)
+    track.set(keystoreProps.getProperty("playTrack") ?: "internal")
+}
+
 configurations.all {
     resolutionStrategy {
-        // androidx.browser 1.9.0 以降は compileSdk 36 / AGP 8.9.1+ を要求するため、
-        // compileSdk 34 / AGP 8.5.2 で動作する 1.8.0 に固定する
+        // androidx.browser 1.9.0 以降は AGP 8.9.1+ を要求する。AGP 8.5.2 のままでも
+        // compileSdk 36 でビルドできるよう、動作実績のある 1.8.0 に固定する。
         force("androidx.browser:browser:1.8.0")
     }
 }
@@ -122,6 +134,10 @@ dependencies {
 
     // 画像読み込み（旅程サムネイル・プロフィール画像）
     implementation("io.coil-kt:coil-compose:2.6.0")
+
+    // 写真の EXIF（撮影日時・GPS 位置情報・向き）読み取り。
+    // システム標準の android.media.ExifInterface より対応形式が広く、latLong も扱いやすい。
+    implementation("androidx.exifinterface:exifinterface:1.3.7")
 
     // GraphQL の任意ドキュメント実行に使用する変数シリアライザ
     implementation("com.google.code.gson:gson:2.11.0")
