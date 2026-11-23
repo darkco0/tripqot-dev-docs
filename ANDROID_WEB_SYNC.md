@@ -467,3 +467,33 @@ APK 独有页面：
 - 注：release 的 `lintVitalAnalyzeRelease` 会打印 Amplify/AWS SDK（Kotlin metadata 2.2.0 vs 期望 2.0.0）的 `e:` 行，属非致命输出，构建仍为 SUCCESSFUL。
 
 > 尚未实测项：本轮无 Android 设备/模拟器连接，下拉刷新・保存按钮・相册权限/文件选择器・翻译・旅行小记・浏览数 の実機動作は未検証。
+
+---
+
+## 15. 第 12 版变更摘要（本轮新增）
+
+本轮对应 3 项需求（模型替换检查、AI 小记自动生成、GPS 1km 分段、节点视频）。
+
+**⓪ 模型替换检查**
+- 全项目检索 `gpt-3.5-turbo`：**未发现任何使用**（Android / Web / 后端均无）。视觉/检索模型默认已为 `gpt-6-luna`（`keystore.properties` 的 `OPENAI_VISION_MODEL`，`.kt` 中缺省值亦为 `gpt-6-luna`），无需替换。
+
+**① 节点视频（需求 11，APK + Web + 后端）**
+- 后端（Web 仓库）：`schema.graphql` 的 `type Spot` 与 `input UserSpotInput` 各追加 `videos: String`（改行区切りの外部URL 或 上传视频的 S3 キー `planID/videoID`）；`updateUserTripPlan` Lambda 的 `SPOT_ATTRS_O` 白名单加入 `"videos"`。
+- Web：`API.ts` / `queries.ts` / `mutations.ts` 同步 `videos` 字段；新增 `src/components/trip-plan/spot-video.tsx`（`SpotVideos` 编辑UI：URL追加/删除/端末上传 `Storage.put`；`SpotVideoSection`/`SpotVideoPlayer` 显示：YouTube/TikTok 用 `<iframe>`、上传视频用 `Storage.get` 签名 URL 的 `<video controls>`；工具函数 `parseSpotVideos`/`joinSpotVideos`/`parseSpotVideoRef`/`spotVideoLabel`）；`edit-spot/index.tsx` 挂载 `<SpotVideos />`；`trip-plan-body/spot.tsx` 显示 `<SpotVideoSection />`；`atoms.tsx`(`editingSpotState` 默认加 `videos: ""`)；`public/locales/i18n.yaml` 追加 `trip.edit.spots.video.*` 文案。
+- APK：`Models.kt`(`SpotModel.videos`) / `GraphQLDocuments.kt`(spots 选择集加 `videos`) / `AppViewModel.kt`(`spotToMap` 加 `videos`、新增 `uploadSpotVideo()` 上传本地视频到 S3)；`ui/ImageUtils.kt` 新增 `SpotVideoRef` 与 `parseSpotVideos`/`joinSpotVideos`/`parseSpotVideoRef`/`spotVideoLabel`；`ui/TripEditScreen.kt`(SpotEditDialog 视频区块：YouTube/TikTok URL 追加、端末上传、删除)；`ui/TripDetailScreen.kt`(SpotRow 视频按钮 + `VideoPlayerDialog`，WebView 载入 iframe/`<video>`)。
+
+**② 选中照片后自动生成旅行小记（需求 9）**
+- `ui/AppViewModel.kt`：新增 `generateSpotNote(context, planId, identityID, photoIDs)`（下载该节点照片临时文件 → `PhotoAiRecognizer.recognize` → 返回 `note`）。
+- `data/AiChatRepository.kt`：新增 `downloadImage(key, dest, identityId)`。
+- `ui/TripEditScreen.kt`(SpotEditDialog)：`LaunchedEffect(selectedPhotos)` 在照片选择发生变化时自动生成并写入 `note`（生成中显示「AIが旅行小記を生成しています…」，用户仍可手动修改）。
+
+**③ AI 照片生成旅程的 1km 分段（需求 10）**
+- `ui/AppViewModel.kt`：`clusterPhotosByDay` 的 GPS 聚类阈值由 `0.5`(km) 改为 `1.0`(km)，相邻照片地理位置超过 1km 自动生成下一个旅行节点。
+
+**构建 / 发布**
+- `.\gradlew.bat :app:assembleDebug` / `:app:assembleRelease` 均 **BUILD SUCCESSFUL**（2026-11-23，JDK 17）。
+- release APK（17,824,627 bytes ≈ 17.0MiB）签名验证通过（`CN=tripqot, OU=Mobile, O=tripqot Inc.`，SHA-256 `980bb23e…`）；已上传：`s3://tripqot.com/apk/tripqot.apk`、`s3://www.tripqot.com/apk/tripqot.apk`；CloudFront 失效已提交（`IDX1EHX9J2V2L03LXVTHZB5JAI` @ `E187YS7HKSIUXA`、`I74GAT45FU5S10RL0B4480CI6B` @ `E1CQ23WZIRA52S`）。
+- 提交：根仓库 `main`（`github/main`）＝ Android + 本文档；Web 仓库 `prod`→`origin/main`（CodeCommit，push 触发 Amplify 构建）。
+
+> 尚未实测项：本轮无 Android 设备/模拟器连接，视频编辑/播放（含 YouTube/TikTok 嵌入与上传视频）、AI 小记自动生成、1km 分段 の実機動作は未検証。
+> 部署说明：后端 schema/Lambda 变更随 `prod`→`origin/main` push 由 Amplify 构建生效；如仅需网页/后端生产部署，请按 `DEPLOY.md` 手动运行 `scripts\deploy-prod.ps1`（需输入 `DEPLOY PROD`）。
