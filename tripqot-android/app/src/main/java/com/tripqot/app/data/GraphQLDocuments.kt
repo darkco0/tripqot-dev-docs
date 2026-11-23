@@ -188,7 +188,7 @@ object GraphQLDocuments {
             "quoteDestinationTripPlanKeys { username tripPlanID } quotedCount " +
             "startAt startDayOfWeek tripExpenses tripExpensesUnit tripVideos searchString views " +
             "routes { routeID spots { spotId name departureTime note spotType arrivalTime " +
-            "transportation transportationNote thumbnailID photoIDs address nearestStation " +
+            "transportation transportationNote thumbnailID photoIDs videos address nearestStation " +
             "businessHourOpen businessHourClose budget budgetUnit } } " +
             "displayName hasProfileImage description createdOn updatedOn firstPublishedOn " +
             "coEdit editingUser"

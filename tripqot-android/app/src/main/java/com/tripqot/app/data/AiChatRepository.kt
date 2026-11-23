@@ -62,9 +62,13 @@ import com.tripqot.app.data.model.UpdateUserTripPlanData
 import com.tripqot.app.data.model.UserProfile
 import com.tripqot.app.data.model.UserPointResource
 import com.tripqot.app.data.model.UserStatistics
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.UUID
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -230,6 +234,26 @@ class AiChatRepository {
                 { error -> cont.resumeWithException(error) },
             )
         }
+
+    /**
+     * S3(protected)の画像/動画を署名付きURL経由でローカルファイルへダウンロードする。
+     * AI 解析に渡す写真の取得などに使う。
+     */
+    suspend fun downloadImage(key: String, dest: File, identityId: String? = null) {
+        val url = getImageUrl(key, identityId)
+        withContext(Dispatchers.IO) {
+            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 30_000
+                readTimeout = 120_000
+            }
+            try {
+                conn.inputStream.use { input -> dest.outputStream().use { input.copyTo(it) } }
+            } finally {
+                conn.disconnect()
+            }
+        }
+    }
 
     /** S3(protected)の画像を削除する。 */
     suspend fun removeImage(key: String) {

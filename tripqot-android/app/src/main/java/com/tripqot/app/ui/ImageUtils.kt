@@ -165,3 +165,56 @@ private fun loadScaledBitmap(context: Context, uri: Uri): Bitmap {
         rotated
     }
 }
+
+/**
+ * 地点に紐づく動画の参照。videos フィールド(改行区切り)の1件を表す。
+ * 外部URL(YouTube/TikTok等)またはアップロード動画の S3 キー(planID/videoID)のいずれか。
+ */
+sealed interface SpotVideoRef {
+    /** YouTube(埋め込みURL) */
+    data class YouTube(val embedUrl: String) : SpotVideoRef
+
+    /** TikTok(埋め込みURL) */
+    data class TikTok(val embedUrl: String) : SpotVideoRef
+
+    /** それ以外の外部URL */
+    data class Web(val url: String) : SpotVideoRef
+
+    /** アップロード動画(S3キー planID/videoID) */
+    data class S3(val key: String) : SpotVideoRef
+}
+
+private val YOUTUBE_ID_REGEX =
+    Regex("(?:youtube\\.com/(?:watch\\?v=|embed/|shorts/|live/)|youtu\\.be/)([A-Za-z0-9_-]{6,})")
+private val TIKTOK_ID_REGEX = Regex("tiktok\\.com/(?:@[^/]+/)?(?:video|embed/v2)/(\\d+)")
+
+/** 動画リスト(改行区切り文字列)を個別の動画(外部URL or S3キー)へ分解する */
+fun parseSpotVideos(videos: String?): List<String> =
+    videos?.split('\n')?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList()
+
+/** 動画リストを改行区切り文字列へ変換する(空要素は除去) */
+fun joinSpotVideos(videos: List<String>): String =
+    videos.map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n")
+
+/** 動画文字列(外部URL or S3キー)を再生種別へ分類する */
+fun parseSpotVideoRef(video: String): SpotVideoRef {
+    val v = video.trim()
+    if (v.startsWith("http://", ignoreCase = true) || v.startsWith("https://", ignoreCase = true)) {
+        YOUTUBE_ID_REGEX.find(v)?.groupValues?.getOrNull(1)?.let {
+            return SpotVideoRef.YouTube("https://www.youtube.com/embed/$it")
+        }
+        TIKTOK_ID_REGEX.find(v)?.groupValues?.getOrNull(1)?.let {
+            return SpotVideoRef.TikTok("https://www.tiktok.com/embed/v2/$it")
+        }
+        return SpotVideoRef.Web(v)
+    }
+    return SpotVideoRef.S3(v)
+}
+
+/** 動画一覧に表示するラベル(Web版 spot.tsx の動画表示相当) */
+fun spotVideoLabel(video: String): String = when (val ref = parseSpotVideoRef(video)) {
+    is SpotVideoRef.YouTube -> "YouTube"
+    is SpotVideoRef.TikTok -> "TikTok"
+    is SpotVideoRef.Web -> video
+    is SpotVideoRef.S3 -> "アップロード動画"
+}

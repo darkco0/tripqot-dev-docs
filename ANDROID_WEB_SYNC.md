@@ -1,6 +1,6 @@
 # 网页版 ↔ Android APK 功能对照（同步文档）
 
-更新日期: 2026-11-23（第 11 版：全页面下拉刷新、进入主页即加载最新旅程、修复翻译功能、编辑页追加「保存してプレビュー」按钮、AI 按节点照片生成旅行小记、安装时申请相册权限且改用文件选择器读取原图、自己的个人页显示含非公开的全部旅程、主页/旅程详情显示浏览次数（APK + Web 同步）；第 10 版：修复 AI 照片生成时 OkHttp 超时中断/延长 GraphQL 超时并加重试、新建旅程默认改为「写真から作成」、强化照片地点识别（EXIF 无 GPS 也尽量给出具体地名，不再总是「思い出の場所」）、修复 `web_search_options` 400 导致 OpenAI 核对失败；第 9 版：AI 检索时并行网络核对地点信息 → 后台生成 → 自动保存为非公开、可后续编辑删除；第 8 版：照片一次性导入 → AI 地点识别 → 保存前可编辑预览；第 7 版：移除 PR 横幅/移除预设检索标签/外部地图 App/酒店联盟检索/照片快速创建/AI 翻译/链接可点击/图片捏合缩放）
+更新日期: 2026-11-23（第 12 版：地点节点支持视频（YouTube/TikTok 外链 或 上传自己的视频，旅程中作为可播放状态显示；APK + Web + 后端 schema/`videos` 字段同步）、编辑地点时选中照片后自动调用 AI 生成该节点的旅行小记（写回 `note`）、AI 照片生成旅程时相邻照片地理位置超过 1km 自动新建下一个节点；第 11 版：全页面下拉刷新、进入主页即加载最新旅程、修复翻译功能、编辑页追加「保存してプレビュー」按钮、AI 按节点照片生成旅行小记、安装时申请相册权限且改用文件选择器读取原图、自己的个人页显示含非公开的全部旅程、主页/旅程详情显示浏览次数（APK + Web 同步）；第 10 版：修复 AI 照片生成时 OkHttp 超时中断/延长 GraphQL 超时并加重试、新建旅程默认改为「写真から作成」、强化照片地点识别（EXIF 无 GPS 也尽量给出具体地名，不再总是「思い出の場所」）、修复 `web_search_options` 400 导致 OpenAI 核对失败；第 9 版：AI 检索时并行网络核对地点信息 → 后台生成 → 自动保存为非公开、可后续编辑删除；第 8 版：照片一次性导入 → AI 地点识别 → 保存前可编辑预览；第 7 版：移除 PR 横幅/移除预设检索标签/外部地图 App/酒店联盟检索/照片快速创建/AI 翻译/链接可点击/图片捏合缩放）
 对象:
 - 网页版: `app/src/`（Next.js / React / TypeScript）
 - APK: `tripqot-android/app/src/main/java/com/tripqot/app/`（Kotlin / Jetpack Compose）
@@ -68,8 +68,10 @@ APK 独有页面：
 | 设置缩略图 | `trip-plan-photo` | `TripEditScreen.kt` | 已实现 |
 | 照片删除 | `trip-plan-photo` | `TripEditScreen.kt` | 已实现 |
 | 地点关联照片 | `spot-photos.tsx` | `TripEditScreen.kt`(SpotEditDialog) | 已实现 |
+| 地点关联视频（外链/上传） | `trip-plan/spot-video.tsx`（`SpotVideos`） | `TripEditScreen.kt`(SpotEditDialog 视频区块) + `ui/ImageUtils.kt`(`parseSpotVideos`/`joinSpotVideos`/`parseSpotVideoRef`) + `AppViewModel.uploadSpotVideo()` | 已实现（第 12 版：节点可粘贴 YouTube/TikTok 链接，或从端末上传自己的视频（S3 保存 `tripPlanID/videoID`）；`Spot.videos` 为改行区切り文字列；后端 schema `Spot`/`UserSpotInput` 追加 `videos: String`、`updateUserTripPlan` Lambda 白名单加 `videos`） |
+| 地点视频播放显示 | `trip-plan/spot-video.tsx`（`SpotVideoSection`/`SpotVideoPlayer`） | `TripDetailScreen.kt`(SpotRow 视频按钮 + `VideoPlayerDialog`) | 已实现（第 12 版：YouTube/TikTok 用 WebView 载入 iframe；上传视频用签名 URL 载入 `<video controls>` 播放。Web 侧 YouTube/TikTok 用 `<iframe>`、上传视频用 `<video>`） |
 | 照片备注（note） | `trip-plan-photo-note.tsx` | `TripEditScreen.kt`(PlanPhotosCard 备注编辑) + `AppViewModel.setTripPlanPhotoNote()` | 已实现 |
-| 地点旅行小记（spot note） | `spot.tsx` | `TripDetailScreen.kt`(SpotRow の `note` 表示) + `AppViewModel`(AI 生成) | 已实现（第 11 版：照片生成旅程时，AI 按该地点节点的照片内容生成一段旅行小记并写入 spot 的 `note`，不再只是「未识别照片地点」之类的占位文字） |
+| 地点旅行小记（spot note） | `spot.tsx` | `TripDetailScreen.kt`(SpotRow の `note` 表示) + `TripEditScreen.kt`(SpotEditDialog 自动生成) + `AppViewModel.generateSpotNote()` | 已实现（第 11 版：照片生成旅程时，AI 按该地点节点的照片内容生成一段旅行小记并写入 spot 的 `note`，不再只是「未识别照片地点」之类的占位文字。第 12 版：编辑地点时**选中照片后自动**调用 AI 按图片内容生成旅行小记并写入 `note`（`PhotoAiRecognizer`，生成中显示提示，用户仍可手动修改）） |
 | 公开设置（非公开/限定/公开） | `public-settings.tsx` | `TripEditScreen.kt`(PublishCard) | 已实现 |
 | 旅程删除 | `delete-trip-plan.tsx` | `TripDetailScreen.kt`(削除按钮+确认) + `AppViewModel.deletePlan()` | 已实现 |
 | 属性/标签编辑弹窗 | `edit-attribute`/`edit-tags` | 并入 `TripEditScreen` | 已实现 |

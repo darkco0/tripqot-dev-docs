@@ -1,5 +1,7 @@
 package com.tripqot.app.ui
 
+import android.content.Context
+import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -45,6 +47,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import java.io.File
@@ -565,6 +568,47 @@ class AppViewModel : ViewModel() {
         } catch (_: Exception) {
             null
         }
+
+    /**
+     * 地点に紐づけた写真から AI(視覚モデル)で旅行小記を生成する。
+     * 写真は S3 から一時ファイルへダウンロードして解析する。生成できなければ null を返す。
+     */
+    suspend fun generateSpotNote(
+        context: Context,
+        planId: String?,
+        identityID: String?,
+        photoIDs: List<String>,
+    ): String? {
+        if (!PhotoAiRecognizer.isConfigured || planId.isNullOrBlank() || photoIDs.isEmpty()) return null
+        val files = withContext(Dispatchers.IO) {
+            photoIDs.filter { it.isNotBlank() }.take(AI_PHOTOS_PER_NODE).mapNotNull { photoId ->
+                runCatching {
+                    val f = File.createTempFile("tripqot_ai_", ".jpg", context.cacheDir)
+                    repo.downloadImage("$planId/$photoId", f, identityID)
+                    f
+                }.getOrNull()
+            }
+        }
+        if (files.isEmpty()) return null
+        val place = runCatching { PhotoAiRecognizer.recognize(files) }.getOrNull()
+        files.forEach { runCatching { it.delete() } }
+        return place?.note?.takeIf { it.isNotBlank() }
+    }
+
+    /** 端末から選択した動画を S3(protected) へアップロードし、保存用キー(planId/videoID)を返す */
+    suspend fun uploadSpotVideo(context: Context, planId: String, uri: Uri): String {
+        val key = "$planId/${repo.newId()}"
+        val tmp = File.createTempFile("tripqot_video_", ".mp4", context.cacheDir)
+        withContext(Dispatchers.IO) {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                tmp.outputStream().use { input.copyTo(it) }
+            }
+        }
+        val contentType = context.contentResolver.getType(uri) ?: "video/mp4"
+        repo.uploadImage(key, tmp, contentType)
+        runCatching { tmp.delete() }
+        return key
+    }
 
     /** タイムラインの並び順(新着=firstPublishedOn / いいね順=likedCount / 引用順=quotedCount) */
     var plansOrderBy by mutableStateOf("firstPublishedOn")
@@ -1460,7 +1504,7 @@ class AppViewModel : ViewModel() {
         onVerifyProgress: (Int, Int) -> Unit,
         onProgress: (Int, Int) -> Unit,
     ): QuickRoutes {
-        // 撮影日ごとにまとめ、GPS が 0.5km 以内の写真を同じ地点とする
+        // 撮影日ごとにまとめ、GPS が 1km 以内の写真を同じ地点とする
         val proutes = clusterPhotosByDay(photos)
         val spotCount = proutes.sumOf { it.size }
 
@@ -1514,7 +1558,7 @@ class AppViewModel : ViewModel() {
     }
 
     /**
-     * 撮影日ごとにグループ化し、GPS が 0.5km 以内の写真を同じ地点としてまとめる。
+     * 撮影日ごとにグループ化し、GPS が 1km 以内の写真を同じ地点としてまとめる。
      * 戻り値は「日 → 地点 → 写真」の入れ子リスト(写真が無い日は空リスト)。
      */
     private fun clusterPhotosByDay(
@@ -1541,8 +1585,8 @@ class AppViewModel : ViewModel() {
             val lat = photo.lat
             val lng = photo.lng
             if (lat != null && lng != null) {
-                // 0.5km 以内の写真は同じ地点とみなす
-                if (lastLat != null && lastLng != null && distanceKm(lat, lng, lastLat!!, lastLng!!) < 0.5) {
+                // 1km 以内の写真は同じ地点とみなす
+                if (lastLat != null && lastLng != null && distanceKm(lat, lng, lastLat!!, lastLng!!) < 1.0) {
                     curroute.last().add(photo)
                 } else {
                     curroute.add(mutableListOf(photo))
@@ -2267,6 +2311,7 @@ class AppViewModel : ViewModel() {
         "transportationNote" to s.transportationNote,
         "thumbnailID" to s.thumbnailID,
         "photoIDs" to s.photoIDs,
+        "videos" to s.videos,
         "address" to s.address,
         "nearestStation" to s.nearestStation,
         "businessHourOpen" to s.businessHourOpen,

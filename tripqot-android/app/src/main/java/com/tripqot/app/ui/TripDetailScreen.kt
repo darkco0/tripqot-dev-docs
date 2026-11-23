@@ -5,8 +5,12 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,6 +33,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -48,7 +53,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.tripqot.app.data.model.BbsPost
@@ -744,6 +753,7 @@ private fun SpotRow(
     val spotId = spot.spotId ?: ""
     val commentCount = vm.spotCommentCounts["$routeId/$spotId"] ?: 0
     val canComment = routeId.isNotBlank() && spotId.isNotBlank()
+    var playingVideo by remember { mutableStateOf<String?>(null) }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -842,6 +852,99 @@ private fun SpotRow(
             )
         }
 
+        // 地点の動画(Web版 spot.tsx 相当: YouTube/TikTok or アップロード動画を再生)
+        val spotVideos = parseSpotVideos(spot.videos)
+        if (spotVideos.isNotEmpty()) {
+            Text(
+                text = "動画",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            spotVideos.forEach { video ->
+                OutlinedButton(
+                    onClick = { playingVideo = video },
+                    modifier = Modifier.padding(vertical = 2.dp),
+                ) { Text("▶ ${spotVideoLabel(video)}") }
+            }
+        }
+
         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+    }
+
+    playingVideo?.let { video ->
+        VideoPlayerDialog(
+            vm = vm,
+            identityID = plan.identityID,
+            video = video,
+            onDismiss = { playingVideo = null },
+        )
+    }
+}
+
+/** 地点の動画を再生するダイアログ。YouTube/TikTok は埋め込み、アップロード動画は署名付きURLで再生。 */
+@Composable
+private fun VideoPlayerDialog(
+    vm: AppViewModel,
+    identityID: String?,
+    video: String,
+    onDismiss: () -> Unit,
+) {
+    var source by remember(video) { mutableStateOf<Pair<Boolean, String>?>(null) }
+    LaunchedEffect(video) {
+        source = when (val ref = parseSpotVideoRef(video)) {
+            is SpotVideoRef.YouTube -> false to ref.embedUrl
+            is SpotVideoRef.TikTok -> false to ref.embedUrl
+            is SpotVideoRef.Web -> false to ref.url
+            is SpotVideoRef.S3 -> {
+                val url = vm.imageUrl(ref.key, identityID)
+                if (url == null) {
+                    null
+                } else {
+                    true to (
+                        "<html><body style=\"margin:0;background:#000;\">" +
+                            "<video src=\"$url\" controls autoplay playsinline " +
+                            "style=\"width:100%;height:100%;\"></video></body></html>"
+                        )
+                }
+            }
+        }
+    }
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+                .aspectRatio(16f / 9f)
+                .background(Color.Black),
+            contentAlignment = Alignment.Center,
+        ) {
+            val src = source
+            if (src == null) {
+                CircularProgressIndicator(modifier = Modifier.size(32.dp))
+            } else {
+                AndroidView(
+                    factory = { ctx ->
+                        WebView(ctx).apply {
+                            settings.javaScriptEnabled = true
+                            settings.domStorageEnabled = true
+                            settings.mediaPlaybackRequiresUserGesture = false
+                            webViewClient = WebViewClient()
+                        }
+                    },
+                    update = { webView ->
+                        val (isHtml, content) = src
+                        if (isHtml) {
+                            webView.loadDataWithBaseURL(null, content, "text/html", "utf-8", null)
+                        } else {
+                            webView.loadUrl(content)
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
     }
 }

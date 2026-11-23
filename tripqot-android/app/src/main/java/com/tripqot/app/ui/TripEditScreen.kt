@@ -578,6 +578,37 @@ private fun SpotEditDialog(
                 .ifEmpty { listOfNotNull(spot.thumbnailID?.takeIf { it.isNotBlank() }) },
         )
     }
+    var videos by remember { mutableStateOf(parseSpotVideos(spot.videos)) }
+    var videoInput by remember { mutableStateOf("") }
+    var aiGenerating by remember { mutableStateOf(false) }
+    var uploadingVideo by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    // 端末から選択した動画を S3 へアップロードし、地点に紐づける
+    val videoPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        val pid = planId
+        if (uri != null && !pid.isNullOrBlank()) {
+            scope.launch {
+                uploadingVideo = true
+                val key = runCatching { vm.uploadSpotVideo(context, pid, uri) }.getOrNull()
+                if (key != null) videos = videos + key
+                uploadingVideo = false
+            }
+        }
+    }
+
+    // 写真を選択し直したら、その写真から AI が旅行小記を自動生成してメモへ反映する
+    val initialPhotos = remember { selectedPhotos }
+    LaunchedEffect(selectedPhotos) {
+        if (selectedPhotos == initialPhotos || selectedPhotos.isEmpty()) return@LaunchedEffect
+        aiGenerating = true
+        val generated = vm.generateSpotNote(context, planId, identityID, selectedPhotos)
+        if (!generated.isNullOrBlank()) note = generated
+        aiGenerating = false
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -602,6 +633,7 @@ private fun SpotEditDialog(
                             "spotType" to (spot.spotType ?: ""),
                             "photoIDs" to selectedPhotos,
                             "thumbnailID" to (selectedPhotos.firstOrNull() ?: ""),
+                            "videos" to joinSpotVideos(videos),
                         ),
                     )
                 },
@@ -705,6 +737,9 @@ private fun SpotEditDialog(
                     minLines = 2,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (aiGenerating) {
+                    Text("AIが旅行小記を生成しています…", style = MaterialTheme.typography.labelSmall)
+                }
 
                 // 地点に紐づける写真(Web版 spot-photos.tsx 相当 / 最大10枚)
                 Text(
@@ -758,6 +793,54 @@ private fun SpotEditDialog(
                             }
                         }
                     }
+                }
+
+                // 地点に紐づける動画(Web版 edit-spot 相当: YouTube/TikTokの外部リンク or 端末からアップロード)
+                Text(
+                    text = "動画（${videos.size}件）",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                videos.forEach { video ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = spotVideoLabel(video),
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = { videos = videos - video }) { Text("削除") }
+                    }
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    OutlinedTextField(
+                        value = videoInput,
+                        onValueChange = { videoInput = it },
+                        label = { Text("YouTube/TikTokのURL") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        onClick = {
+                            val v = videoInput.trim()
+                            if (v.startsWith("http://") || v.startsWith("https://")) {
+                                videos = videos + v
+                                videoInput = ""
+                            }
+                        },
+                    ) { Text("追加") }
+                }
+                OutlinedButton(
+                    onClick = { videoPicker.launch(arrayOf("video/*")) },
+                    enabled = !uploadingVideo && !planId.isNullOrBlank(),
+                ) {
+                    Text(if (uploadingVideo) "アップロード中…" else "端末から動画をアップロード")
                 }
             }
         },

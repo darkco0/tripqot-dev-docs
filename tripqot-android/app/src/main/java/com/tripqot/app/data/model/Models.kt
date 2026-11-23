@@ -144,6 +144,7 @@ data class SpotModel(
     val transportationNote: String? = null,
     val thumbnailID: String? = null,
     val photoIDs: List<String>? = null,
+    val videos: String? = null,
     val address: String? = null,
     val nearestStation: String? = null,
     val businessHourOpen: String? = null,
