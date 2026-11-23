@@ -45,6 +45,7 @@ object GraphQLDocuments {
               updatedOn
               firstPublishedOn
               commentCount
+              views
             }
           }
         }
@@ -73,6 +74,7 @@ object GraphQLDocuments {
             updatedOn
             firstPublishedOn
             commentCount
+            views
           }
         }
     """.trimIndent()
@@ -162,6 +164,7 @@ object GraphQLDocuments {
               createdOn
               updatedOn
               firstPublishedOn
+              views
             }
             nextToken
           }
@@ -204,7 +207,7 @@ object GraphQLDocuments {
      * 戻り値は TripPlanNotOwner で、翻訳結果は translatedDesc/translatedTags/translatedRoutes に入る。
      */
     val GET_TRANSLATED_TRIP_PLAN = """
-        query GetTranslatedTripPlan(${'$'}username: String, ${'$'}tripPlanID: String, ${'$'}accessCode: String, ${'$'}target: String!) {
+        query GetTranslatedTripPlan(${'$'}username: String, ${'$'}tripPlanID: String, ${'$'}accessCode: String, ${'$'}target: String) {
           getTranslatedTripPlan(username: ${'$'}username, tripPlanID: ${'$'}tripPlanID, accessCode: ${'$'}accessCode, target: ${'$'}target) {
             $TRIP_PLAN_FIELDS
             translatedDesc
@@ -312,6 +315,13 @@ object GraphQLDocuments {
     val ADD_TRIP_PLAN_KEY_TO_QUOTE_ORIGIN = """
         mutation AddTripPlanKeyToQuoteOrigin(${'$'}quoteOriginTripPlanKey: TripPlanKeyInput, ${'$'}quoteDestinationTripPlanKey: TripPlanKeyInput) {
           addTripPlanKeyToQuoteOrigin(quoteOriginTripPlanKey: ${'$'}quoteOriginTripPlanKey, quoteDestinationTripPlanKey: ${'$'}quoteDestinationTripPlanKey)
+        }
+    """.trimIndent()
+
+    /** 旅程の閲覧数を1つ増やす(Web版 mutations.ts の addTripPlanViews と同じ / AWS_IAM) */
+    val ADD_TRIP_PLAN_VIEWS = """
+        mutation AddTripPlanViews(${'$'}tripPlanKey: TripPlanKeyInput) {
+          addTripPlanViews(tripPlanKey: ${'$'}tripPlanKey)
         }
     """.trimIndent()
 

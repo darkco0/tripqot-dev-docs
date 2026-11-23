@@ -72,7 +72,9 @@ private fun ProfileScreen(vm: AppViewModel) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp),
+            .padding(16.dp)
+            // 先頭で下に引っ張るとプロフィール・統計・自分の旅程を再読み込みする
+            .pullToRefresh(vm.profileBusy) { vm.loadProfile() },
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
@@ -141,7 +143,8 @@ private fun ProfileScreen(vm: AppViewModel) {
 
         item {
             Text(
-                text = "旅程",
+                // 自分の旅程は非公開のものも含めて全て表示する(Web版個人ページと同じ)
+                text = "自分の旅程",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
@@ -168,7 +171,7 @@ private fun ProfileScreen(vm: AppViewModel) {
             }
         } else if (vm.myPlans.isEmpty()) {
             item {
-                Text("公開中の旅程はありません。", style = MaterialTheme.typography.bodySmall)
+                Text("旅程がまだありません。", style = MaterialTheme.typography.bodySmall)
             }
         } else {
             items(vm.myPlans) { plan ->

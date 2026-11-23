@@ -26,7 +26,9 @@ fun LikedPlansScreen(vm: AppViewModel) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp),
+            .padding(16.dp)
+            // 先頭で下に引っ張ると最新の状態に更新する
+            .pullToRefresh(vm.likedPlansBusy) { vm.loadLikedPlans() },
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item {
@@ -58,7 +60,9 @@ fun CommentedPlansScreen(vm: AppViewModel) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp),
+            .padding(16.dp)
+            // 先頭で下に引っ張ると最新の状態に更新する
+            .pullToRefresh(vm.commentedPlansBusy) { vm.loadCommentedPlans() },
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item {

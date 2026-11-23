@@ -112,13 +112,22 @@ fun HomeScreen(vm: AppViewModel) {
         myTab -> vm.myTabError
         else -> vm.plansError?.takeIf { vm.plans.isEmpty() }
     }
+    // 表示中のタブに応じた読み込み中フラグ(プル・トゥ・リフレッシュのインジケータに使う)
+    val listBusy = when {
+        searching -> vm.searchBusy
+        recommend -> vm.recommendBusy
+        myTab -> vm.myTabBusy
+        else -> vm.plansBusy
+    }
 
     LazyColumn(
         state = listState,
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp),
+            .padding(16.dp)
+            // 一覧の先頭で下に引っ張ると最新の状態に更新する
+            .pullToRefresh(listBusy) { vm.refreshHome() },
     ) {
         item {
             Text(
@@ -347,4 +356,3 @@ fun HomeScreen(vm: AppViewModel) {
         )
     }
 }
-

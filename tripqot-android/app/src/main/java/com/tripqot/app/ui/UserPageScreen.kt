@@ -34,7 +34,9 @@ fun UserPageScreen(vm: AppViewModel, route: AppRoute.UserPage) {
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(16.dp)
+            // 先頭で下に引っ張ると最新の状態に更新する(表示中の内容は保持する)
+            .pullToRefresh(vm.userPageBusy) { vm.openUserPage(route.username, clear = false) },
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (vm.userPageBusy) {

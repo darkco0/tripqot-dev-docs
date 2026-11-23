@@ -45,7 +45,9 @@ fun NotificationsScreen(vm: AppViewModel) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp),
+            .padding(16.dp)
+            // 先頭で下に引っ張ると通知を再読み込みする
+            .pullToRefresh(vm.notificationsBusy) { vm.loadNotifications() },
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item {

@@ -15,6 +15,19 @@ private const val MAX_IMAGE_DIM = 2500
 private const val MAX_IMAGE_BYTES = 300 * 1024
 
 /**
+ * 写真(EXIF の撮影日時・GPS 位置情報)を読み取るために実行時要求する権限。
+ * Android 13(API 33)以降は READ_MEDIA_IMAGES、Android 12 以前は READ_EXTERNAL_STORAGE。
+ * 選択自体はシステムファイル選択(SAF)で行うため権限が無くても動作するが、
+ * ギャラリーの写真へアクセスする意図をユーザに明示するため先に要求する。
+ */
+fun galleryReadPermissions(): Array<String> =
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+        arrayOf(android.Manifest.permission.READ_MEDIA_IMAGES)
+    } else {
+        arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE)
+    }
+
+/**
  * Web版 post-trip-plan-photo.tsx の browser-image-compression と同じ条件
  * (maxSizeMB 0.3 / maxWidthOrHeight 2500 / fileType image/jpeg) で圧縮したJPEGを返す。
  */

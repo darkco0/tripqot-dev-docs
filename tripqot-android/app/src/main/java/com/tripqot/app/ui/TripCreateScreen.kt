@@ -179,7 +179,7 @@ private fun QuickCreateFromPhotos(vm: AppViewModel) {
     var reading by remember { mutableStateOf(false) }
 
     val launcher = rememberLauncherForActivityResult(
-        ActivityResultContracts.GetMultipleContents(),
+        ActivityResultContracts.OpenMultipleDocuments(),
     ) { uris ->
         if (uris.isNotEmpty()) {
             reading = true
@@ -191,6 +191,12 @@ private fun QuickCreateFromPhotos(vm: AppViewModel) {
             }
         }
     }
+
+    // ギャラリーへのアクセス権限を先に要求してから、システムファイル選択を開く
+    // (写真のEXIF位置情報を読み取るため、システム写真選択ではなくファイル選択を使う)
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { launcher.launch(arrayOf("image/*")) }
 
     if (vm.quickCreatedPlanId != null) {
         Text(
@@ -228,7 +234,7 @@ private fun QuickCreateFromPhotos(vm: AppViewModel) {
     )
 
     OutlinedButton(
-        onClick = { launcher.launch("image/*") },
+        onClick = { permissionLauncher.launch(galleryReadPermissions()) },
         enabled = !vm.quickCreateBusy && !reading,
         modifier = Modifier.fillMaxWidth(),
     ) {

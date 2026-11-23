@@ -2,6 +2,9 @@ package com.tripqot.app.ui
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -35,26 +38,40 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import kotlinx.coroutines.launch
 
 /** 外部 URL を既定のブラウザ等で開く(実機では Google マップ等のアプリが起動する)。 */
 fun openUrl(context: android.content.Context, url: String) {
@@ -247,7 +264,7 @@ fun PlanOverviewCard(vm: AppViewModel, plan: com.tripqot.app.data.model.TripPlan
                 Text(text = it, style = MaterialTheme.typography.bodySmall)
             }
             Text(
-                text = "いいね ${plan.likedCount ?: 0}  引用 ${plan.quotedCount ?: 0}",
+                text = "いいね ${plan.likedCount ?: 0}  引用 ${plan.quotedCount ?: 0}  閲覧 ${plan.views ?: 0}",
                 style = MaterialTheme.typography.labelSmall,
             )
         }
@@ -541,4 +558,132 @@ fun EnlargePhotoDialog(
             }
         },
     )
+}
+
+/**
+ * 一覧(LazyColumn など)の Modifier に付けるだけで使えるプル・トゥ・リフレッシュ。
+ *
+ * 一覧の先頭でさらに下に引っ張ると [onRefresh] を実行し、[refreshing] が false になるまで
+ * 画面上部にインジケータを表示する。material3 1.2.x には PullToRefresh が無いため
+ * NestedScroll と描画フェーズで自前実装している。
+ * 引っ張って更新した場合のみインジケータを出すので、画面表示時の自動読み込み
+ * ([refreshing] が単に true)では表示されない。
+ *
+ * ```
+ * LazyColumn(
+ *     modifier = Modifier.fillMaxSize().pullToRefresh(vm.plansBusy) { vm.refreshHome() },
+ * ) { ... }
+ * ```
+ */
+@Composable
+fun Modifier.pullToRefresh(
+    refreshing: Boolean,
+    onRefresh: () -> Unit,
+): Modifier {
+    val density = LocalDensity.current
+    val thresholdPx = with(density) { 72.dp.toPx() }
+    val maxOffsetPx = with(density) { 140.dp.toPx() }
+    val indicatorSizePx = with(density) { 36.dp.toPx() }
+    val indicatorRestPx = with(density) { 48.dp.toPx() }
+    val strokePx = with(density) { 3.dp.toPx() }
+    val indicatorColor = MaterialTheme.colorScheme.primary
+
+    // 引っ張り量(px)とインジケータの回転角(度)
+    val offset = remember { Animatable(0f) }
+    val rotation = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val currentOnRefresh by rememberUpdatedState(onRefresh)
+    // 引っ張って更新した時だけインジケータを表示するためのフラグ
+    var pulled by remember { mutableStateOf(false) }
+
+    LaunchedEffect(refreshing) {
+        if (!refreshing) {
+            pulled = false
+            rotation.snapTo(0f)
+            return@LaunchedEffect
+        }
+        // 読み込み中はインジケータを回し続ける
+        while (true) {
+            rotation.snapTo(0f)
+            rotation.animateTo(
+                targetValue = 360f,
+                animationSpec = tween(durationMillis = 900, easing = LinearEasing),
+            )
+        }
+    }
+
+    val connection = remember(thresholdPx, maxOffsetPx) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                // 上方向へ戻すスクロールで引っ張り量を減らす
+                if (available.y < 0f && offset.value > 0f) {
+                    val consume = offset.value.coerceAtMost(-available.y)
+                    scope.launch { offset.snapTo(offset.value - consume) }
+                    return Offset(0f, -consume)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                // 先頭で下方向にドラッグしている分を引っ張り量として受け取る
+                if (source == NestedScrollSource.Drag && available.y > 0f) {
+                    val next = (offset.value + available.y * 0.5f).coerceIn(0f, maxOffsetPx)
+                    scope.launch { offset.snapTo(next) }
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (offset.value <= 0f) return Velocity.Zero
+                if (offset.value >= thresholdPx) {
+                    pulled = true
+                    currentOnRefresh()
+                }
+                offset.animateTo(0f)
+                // 引っ張り中の速度は消費し、以降の慣性スクロールへは進ませない
+                return available
+            }
+        }
+    }
+
+    return this
+        .nestedScroll(connection)
+        .drawWithContent {
+            drawContent()
+            val spinning = pulled && refreshing
+            val pull = if (spinning) maxOf(offset.value, indicatorRestPx) else offset.value
+            if (!spinning && pull <= 0f) return@drawWithContent
+            val radius = indicatorSizePx / 2f
+            val centerY = pull - radius
+            val topLeft = Offset(size.width / 2f - radius, centerY - radius)
+            val arcSize = Size(radius * 2f, radius * 2f)
+            if (spinning) {
+                drawArc(
+                    color = indicatorColor,
+                    startAngle = rotation.value,
+                    sweepAngle = 300f,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokePx, cap = StrokeCap.Round),
+                )
+            } else {
+                // 引っ張り量に応じて弧を伸ばす
+                val progress = (pull / thresholdPx).coerceIn(0f, 1f)
+                drawArc(
+                    color = indicatorColor.copy(alpha = progress),
+                    startAngle = -90f,
+                    sweepAngle = 300f * progress,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokePx, cap = StrokeCap.Round),
+                )
+            }
+        }
 }

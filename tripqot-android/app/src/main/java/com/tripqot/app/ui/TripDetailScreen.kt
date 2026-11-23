@@ -80,7 +80,9 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp),
+            .padding(16.dp)
+            // 先頭で下に引っ張ると旅程の内容を最新の状態に更新する
+            .pullToRefresh(vm.detailBusy) { vm.refreshDetail() },
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (vm.detailBusy) {
@@ -684,7 +686,9 @@ private fun RouteCard(
     onEnlarge: (EnlargeTarget) -> Unit,
 ) {
     val routeId = route.routeID ?: ""
-    val translatedRoute = translatedPlan?.translatedRoutes?.firstOrNull { it.routeID == route.routeID }
+    // 翻訳結果(translatedRoutes)には routeID/spotId が含まれないため、Web版と同様に
+    // 元の並び(order)と一致する前提でインデックスで対応付ける。
+    val translatedRoute = translatedPlan?.translatedRoutes?.getOrNull(index)
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
@@ -694,7 +698,7 @@ private fun RouteCard(
             )
             val spots = route.spots ?: emptyList()
             spots.forEachIndexed { i, spot ->
-                val translatedSpot = translatedRoute?.spots?.firstOrNull { it.spotId == spot.spotId }
+                val translatedSpot = translatedRoute?.spots?.getOrNull(i)
                 if (i > 0) {
                     val transport = transportationLabel(spot.transportation)
                     if (transport.isNotBlank()) {

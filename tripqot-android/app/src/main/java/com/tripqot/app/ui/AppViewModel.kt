@@ -109,9 +109,32 @@ class AppViewModel : ViewModel() {
         if (routeStack.size > 1) routeStack = routeStack.dropLast(1)
     }
 
+    /**
+     * 現在の画面を置き換えて遷移する。編集画面→プレビュー(旅程詳細)のように、
+     * 「戻る」で編集画面へ戻したくない場合に使う。
+     */
+    fun replaceTop(r: AppRoute) {
+        routeStack = if (routeStack.isEmpty()) listOf(r) else routeStack.dropLast(1) + r
+    }
+
     /** 下部タブの切り替え(履歴をリセットしてそのタブのルートへ) */
     fun selectTab(r: AppRoute) {
         routeStack = listOf(r)
+        // ホームを開いた時は常に最新の旅程を読み込み直す(タブを切り替えて戻った時も最新化する)
+        if (r == AppRoute.Home) refreshHome()
+    }
+
+    /**
+     * ホーム画面を最新の状態に読み込み直す。
+     * 現在の表示内容(検索/おすすめ/マイ旅程/新着などの並び)に応じて対象のみ再取得する。
+     */
+    fun refreshHome() {
+        when {
+            searchQuery.isNotBlank() -> searchPlans(searchQuery, searchType)
+            plansOrderBy == "recommend" -> loadRecommendPlans()
+            plansOrderBy == "my" -> loadMyTabPlans()
+            else -> loadPlans()
+        }
     }
 
     // ---- 認証 ----
@@ -604,7 +627,11 @@ class AppViewModel : ViewModel() {
         profileError = null
     }
 
-    /** Web版個人ページと同じ内容(ユーザ情報・統計・自分の公開旅程・アイコン)を取得 */
+    /**
+     * Web版個人ページと同じ内容(ユーザ情報・統計・自分の旅程・アイコン)を取得。
+     * 自分の旅程は非公開も含めて全て表示するため listMyTripPlans(USER_POOLS) を使う
+     * (公開分だけの listUserTripPlans は他人のページ表示用)。
+     */
     fun loadProfile() {
         val user = username ?: return
         profileBusy = true
@@ -614,7 +641,7 @@ class AppViewModel : ViewModel() {
                 val p = repo.getUser(user)
                 profile = p
                 statistics = repo.getUserStatistics(user)
-                myPlans = repo.listUserTripPlans(user)
+                myPlans = repo.listMyTripPlans(user)
                 myPoints = repo.getUserPointResource(user)?.currentPoints
                 avatarUrl = if (p?.hasProfileImage == true) {
                     try {
@@ -721,6 +748,39 @@ class AppViewModel : ViewModel() {
                     repo.getTripPlan(owner, planId)
                 } else {
                     repo.getPublishedTripPlan(owner, planId, accessCode)
+                }
+                if (detailPlan != null) {
+                    loadSpotCommentCounts(owner, planId)
+                    // 閲覧数のインクリメント(Web版 [tripPlanID].tsx と同じく本人以外の閲覧時のみ)。
+                    // 失敗しても表示には影響させない。
+                    if (owner != username) {
+                        runCatching { repo.addTripPlanViews(owner, planId) }
+                    }
+                }
+            } catch (e: Exception) {
+                detailError = e.message ?: "旅程の読み込みに失敗しました"
+            } finally {
+                detailBusy = false
+            }
+        }
+    }
+
+    /**
+     * 表示中の旅程詳細をそのまま再読み込みする(プル・トゥ・リフレッシュ用)。
+     * [openPlanDetail] と違い内容を一旦消さないので、引っ張った時に画面が空にならない。
+     */
+    fun refreshDetail() {
+        val plan = detailPlan ?: return
+        val owner = plan.username ?: return
+        val planId = plan.tripPlanID ?: return
+        detailBusy = true
+        detailError = null
+        viewModelScope.launch {
+            try {
+                detailPlan = if (owner == username) {
+                    repo.getTripPlan(owner, planId)
+                } else {
+                    repo.getPublishedTripPlan(owner, planId, detailAccessCode)
                 }
                 if (detailPlan != null) loadSpotCommentCounts(owner, planId)
             } catch (e: Exception) {
@@ -1102,15 +1162,20 @@ class AppViewModel : ViewModel() {
 
     // ------------------------------------------------------------ ユーザページ
 
-    /** 他人(または自分)のプロフィール・統計・公開旅程を読み込む */
-    fun openUserPage(username: String) {
+    /**
+     * 他人(または自分)のプロフィール・統計・公開旅程を読み込む。
+     * [clear] が false の場合は表示中の内容を保持したまま再取得する(プル・トゥ・リフレッシュ用)。
+     */
+    fun openUserPage(username: String, clear: Boolean = true) {
         if (username.isBlank()) return
         userPageBusy = true
         userPageError = null
-        userPageUser = null
-        userPageStatistics = null
-        userPagePlans = emptyList()
-        userPageAvatar = null
+        if (clear) {
+            userPageUser = null
+            userPageStatistics = null
+            userPagePlans = emptyList()
+            userPageAvatar = null
+        }
         viewModelScope.launch {
             try {
                 val u = repo.getUser(username)
@@ -1399,9 +1464,8 @@ class AppViewModel : ViewModel() {
         val proutes = clusterPhotosByDay(photos)
         val spotCount = proutes.sumOf { it.size }
 
-        // 各地点の代表写真を AI で解析(GPS が無い地点の場所名・紹介文の補完に使う)
-        val representatives = proutes.flatten().map { it.first() }
-        val aiPlaces = recognizePlaces(representatives, onAiProgress)
+        // 各地点(同日・近距離の写真クラスタ)を AI で解析(GPS が無い地点の場所名・旅行小記の生成に使う)
+        val aiPlaces = recognizePlaces(proutes.flatten(), onAiProgress)
 
         // AI 推定地点をネット検索で照合(名称・住所の精度を上げる)
         val places = verifyPlaces(aiPlaces, onVerifyProgress)
@@ -1497,15 +1561,17 @@ class AppViewModel : ViewModel() {
     }
 
     /**
-     * 各地点の代表写真を AI(視覚モデル)で解析し、写真ID → 推定地点 の対応を返す。
+     * 各地点(同日・近距離でまとめた写真の集合)を AI(視覚モデル)で解析し、
+     * 代表写真ID → 推定地点 の対応を返す。地点の写真を最大 [AI_PHOTOS_PER_NODE] 枚まとめて
+     * 送ることで、旅行小記の内容を地点の写真全体から生成する。
      * 解析は並列(最大 [MAX_AI_CONCURRENCY] 件)で行い、進捗は完了順に [onProgress] へ通知する。
      * API キー未設定時や枚数超過時は解析せず空を返す(EXIF/GPS 由来の情報のみで生成する)。
      */
     private suspend fun recognizePlaces(
-        representatives: List<QuickPhoto>,
+        nodes: List<List<QuickPhoto>>,
         onProgress: (Int, Int) -> Unit,
     ): Map<String, RecognizedPlace> {
-        val targets = representatives.take(MAX_AI_PHOTOS)
+        val targets = nodes.filter { it.isNotEmpty() }.take(MAX_AI_PHOTOS)
         if (!PhotoAiRecognizer.isConfigured || targets.isEmpty()) {
             onProgress(1, 1)
             return emptyMap()
@@ -1513,14 +1579,18 @@ class AppViewModel : ViewModel() {
         val results = HashMap<String, RecognizedPlace>()
         val semaphore = Semaphore(MAX_AI_CONCURRENCY)
         coroutineScope {
-            val jobs = targets.map { photo ->
+            val jobs = targets.map { node ->
                 async(Dispatchers.IO) {
                     semaphore.withPermit {
+                        // 地点の写真を複数枚まとめて送る(1枚目は代表写真)
+                        val files = node.take(AI_PHOTOS_PER_NODE).map { it.input.file }
                         // GPS がある写真は座標も手がかりとして AI に渡す
+                        val lat = node.first().lat
+                        val lng = node.first().lng
                         runCatching {
-                            PhotoAiRecognizer.recognize(photo.input.file, photo.lat, photo.lng)
+                            PhotoAiRecognizer.recognize(files, lat, lng)
                         }.getOrNull()
-                    } to photo.id
+                    } to node.first().id
                 }
             }
             jobs.forEachIndexed { i, job ->
@@ -1645,8 +1715,9 @@ class AppViewModel : ViewModel() {
                 if (spt["address"] == null && !ai.address.isNullOrBlank()) {
                     spt["address"] = ai.address
                 }
-                if (!ai.description.isNullOrBlank()) {
-                    spt["note"] = ai.description
+                // 地点の写真から生成した旅行小記を、この地点の注釈として設定する
+                if (!ai.note.isNullOrBlank()) {
+                    spt["note"] = ai.note
                 }
                 if (country == null && !ai.country.isNullOrBlank()) country = ai.country
             }
@@ -1873,6 +1944,52 @@ class AppViewModel : ViewModel() {
     fun updatePlanStartAt(startAt: String) {
         val plan = editPlan ?: return
         applyEdit(plan, type = UPTYPE_ATTR_UPD, attributes = mapOf("startAt" to startAt))
+    }
+
+    /**
+     * 編集画面の「保存」ボタン。基本情報(名前/タグ/説明/費用)と出発日を保存し、
+     * 編集ロックを解放してから旅程詳細(プレビュー)へ遷移する。
+     * 日程・地点・写真は各操作時に保存済みのため、ここでは全体の確定と遷移のみ行う。
+     */
+    fun saveEditAndPreview(attributes: Map<String, Any?>, startAt: String) {
+        val plan = editPlan ?: return
+        val owner = plan.username ?: return
+        val planId = plan.tripPlanID ?: return
+        editBusy = true
+        editError = null
+        editMessage = null
+        viewModelScope.launch {
+            try {
+                // 基本情報を保存(Web版 edit-plan-attributes.tsx と同じ標準 updateTripPlan)
+                repo.updateTripPlan(mapOf("username" to owner, "tripPlanID" to planId) + attributes)
+                // 出発日を保存(Web版 trip-plan-date.tsx と同じ attrUpd)
+                if (startAt.isNotBlank()) {
+                    repo.updateUserTripPlan(
+                        username = owner,
+                        tripPlanID = planId,
+                        accessCode = plan.accessCode,
+                        type = UPTYPE_ATTR_UPD,
+                        attributes = mapOf("startAt" to startAt),
+                    )
+                }
+                // 編集ロックを解放
+                repo.updateUserTripPlan(
+                    username = owner,
+                    tripPlanID = planId,
+                    accessCode = plan.accessCode,
+                    type = UPTYPE_END,
+                )
+                // 編集画面を旅程詳細(プレビュー)に置き換える
+                editPlan = null
+                editError = null
+                editMessage = null
+                replaceTop(AppRoute.TripDetail(owner, planId, plan.accessCode))
+            } catch (e: Exception) {
+                editError = e.message ?: "保存に失敗しました"
+            } finally {
+                editBusy = false
+            }
+        }
     }
 
     fun addRoute(routeIndex: Int) {
@@ -3145,6 +3262,9 @@ class AppViewModel : ViewModel() {
 
         /** AI 呼び出しの同時実行数 */
         const val MAX_AI_CONCURRENCY = 3
+
+        /** 1地点の AI 解析でまとめて送る写真の最大枚数(旅行小記の生成に使う) */
+        const val AI_PHOTOS_PER_NODE = 3
 
         /** Web版 Constant.ts の recommendCategory と同じ値 */
         const val RECOMMEND_CATEGORY = "おすすめ"

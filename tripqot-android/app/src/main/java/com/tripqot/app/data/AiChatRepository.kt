@@ -8,6 +8,7 @@ import com.amplifyframework.storage.options.StorageUploadFileOptions
 import com.tripqot.app.data.model.AddFirstPublishedOnData
 import com.tripqot.app.data.model.AddLikeToTripPlanData
 import com.tripqot.app.data.model.AddTripPlanKeyToQuoteOriginData
+import com.tripqot.app.data.model.AddTripPlanViewsData
 import com.tripqot.app.data.model.AppNotification
 import com.tripqot.app.data.model.BbsChannel
 import com.tripqot.app.data.model.BbsPost
@@ -306,6 +307,7 @@ class AiChatRepository {
         createdOn = createdOn,
         updatedOn = updatedOn,
         firstPublishedOn = firstPublishedOn,
+        views = views,
     )
 
     /** メールマガジン配信の拒否設定を保存(Web版 edit-magazine.tsx / USER_POOLS) */
@@ -467,6 +469,18 @@ class AiChatRepository {
             mapOf("tripPlanKey" to mapOf("username" to username, "tripPlanID" to tripPlanID)),
             RemoveLikeToTripPlanData::class.java,
         )?.removeLikeToTripPlan
+
+    /**
+     * 旅程の閲覧数を1増やす(Web版 addTripPlanViews / AWS_IAM)。
+     * 非公開の旅程は加算されない(バックエンドで公開のみ対象)。加算後の閲覧数を返す。
+     */
+    suspend fun addTripPlanViews(username: String, tripPlanID: String): Int? =
+        ApiClient.query(
+            ApiClient.API_IAM,
+            GraphQLDocuments.ADD_TRIP_PLAN_VIEWS,
+            mapOf("tripPlanKey" to mapOf("username" to username, "tripPlanID" to tripPlanID)),
+            AddTripPlanViewsData::class.java,
+        )?.addTripPlanViews
 
     // ---------------------------------------------------------------- 通知
 

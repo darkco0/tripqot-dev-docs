@@ -65,6 +65,14 @@ fun TripEditScreen(vm: AppViewModel, route: AppRoute.TripEdit) {
 
     val plan = vm.editPlan
 
+    // 「保存」ボタンで基本情報もまとめて保存できるよう、入力状態を画面側で保持する
+    var name by remember(plan?.updatedOn) { mutableStateOf(plan?.tripPlanName ?: "") }
+    var tags by remember(plan?.updatedOn) { mutableStateOf(plan?.tripPlanTags?.joinToString(",") ?: "") }
+    var description by remember(plan?.updatedOn) { mutableStateOf(plan?.description ?: "") }
+    var expenses by remember(plan?.updatedOn) { mutableStateOf(plan?.tripExpenses?.toString() ?: "") }
+    var unit by remember(plan?.updatedOn) { mutableStateOf(plan?.tripExpensesUnit ?: "") }
+    var startAt by remember(plan?.updatedOn) { mutableStateOf(plan?.startAt ?: "") }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -90,8 +98,28 @@ fun TripEditScreen(vm: AppViewModel, route: AppRoute.TripEdit) {
             )
         }
 
-        item { AttributesCard(vm, plan) }
-        item { StartAtCard(vm, plan) }
+        item {
+            AttributesCard(
+                vm = vm,
+                name = name,
+                onNameChange = { name = it },
+                tags = tags,
+                onTagsChange = { tags = it },
+                description = description,
+                onDescriptionChange = { description = it },
+                expenses = expenses,
+                onExpensesChange = { expenses = it },
+                unit = unit,
+                onUnitChange = { unit = it },
+            )
+        }
+        item {
+            StartAtCard(
+                vm = vm,
+                startAt = startAt,
+                onStartAtChange = { startAt = it },
+            )
+        }
         item { PlanPhotosCard(vm, plan) }
 
         val routes = plan.routes ?: emptyList()
@@ -109,37 +137,64 @@ fun TripEditScreen(vm: AppViewModel, route: AppRoute.TripEdit) {
         }
 
         item { PublishCard(vm, plan) }
+
+        item {
+            Button(
+                onClick = {
+                    vm.saveEditAndPreview(
+                        attributes = mapOf(
+                            "tripPlanName" to name.trim(),
+                            "tripPlanTags" to tags.split(",").map { it.trim() }.filter { it.isNotEmpty() },
+                            "description" to description,
+                            "tripExpenses" to expenses.toIntOrNull(),
+                            "tripExpensesUnit" to unit.trim(),
+                        ),
+                        startAt = startAt.trim(),
+                    )
+                },
+                enabled = !vm.editBusy,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("保存してプレビュー")
+            }
+        }
     }
 }
 
 @Composable
-private fun AttributesCard(vm: AppViewModel, plan: TripPlan) {
-    var name by remember(plan.updatedOn) { mutableStateOf(plan.tripPlanName ?: "") }
-    var tags by remember(plan.updatedOn) { mutableStateOf(plan.tripPlanTags?.joinToString(",") ?: "") }
-    var description by remember(plan.updatedOn) { mutableStateOf(plan.description ?: "") }
-    var expenses by remember(plan.updatedOn) { mutableStateOf(plan.tripExpenses?.toString() ?: "") }
-    var unit by remember(plan.updatedOn) { mutableStateOf(plan.tripExpensesUnit ?: "") }
-
+private fun AttributesCard(
+    vm: AppViewModel,
+    name: String,
+    onNameChange: (String) -> Unit,
+    tags: String,
+    onTagsChange: (String) -> Unit,
+    description: String,
+    onDescriptionChange: (String) -> Unit,
+    expenses: String,
+    onExpensesChange: (String) -> Unit,
+    unit: String,
+    onUnitChange: (String) -> Unit,
+) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("基本情報", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             OutlinedTextField(
                 value = name,
-                onValueChange = { name = it },
+                onValueChange = onNameChange,
                 label = { Text("旅程の名前") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
             OutlinedTextField(
                 value = tags,
-                onValueChange = { tags = it },
+                onValueChange = onTagsChange,
                 label = { Text("タグ（カンマ区切り）") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
             OutlinedTextField(
                 value = description,
-                onValueChange = { description = it },
+                onValueChange = onDescriptionChange,
                 label = { Text("説明") },
                 minLines = 2,
                 modifier = Modifier.fillMaxWidth(),
@@ -147,7 +202,7 @@ private fun AttributesCard(vm: AppViewModel, plan: TripPlan) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = expenses,
-                    onValueChange = { expenses = it.filter { c -> c.isDigit() } },
+                    onValueChange = { onExpensesChange(it.filter { c -> c.isDigit() }) },
                     label = { Text("旅費") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -155,7 +210,7 @@ private fun AttributesCard(vm: AppViewModel, plan: TripPlan) {
                 )
                 OutlinedTextField(
                     value = unit,
-                    onValueChange = { unit = it },
+                    onValueChange = onUnitChange,
                     label = { Text("単位") },
                     singleLine = true,
                     modifier = Modifier.weight(1f),
@@ -183,16 +238,18 @@ private fun AttributesCard(vm: AppViewModel, plan: TripPlan) {
 }
 
 @Composable
-private fun StartAtCard(vm: AppViewModel, plan: TripPlan) {
-    var startAt by remember(plan.updatedOn) { mutableStateOf(plan.startAt ?: "") }
-
+private fun StartAtCard(
+    vm: AppViewModel,
+    startAt: String,
+    onStartAtChange: (String) -> Unit,
+) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("出発日", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             DatePickerField(
                 label = "出発日",
                 value = startAt,
-                onValueChange = { startAt = it },
+                onValueChange = onStartAtChange,
                 enabled = !vm.editBusy,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -215,7 +272,7 @@ private fun PlanPhotosCard(vm: AppViewModel, plan: TripPlan) {
     var compressing by remember { mutableStateOf(false) }
 
     val launcher = rememberLauncherForActivityResult(
-        ActivityResultContracts.GetMultipleContents(),
+        ActivityResultContracts.OpenMultipleDocuments(),
     ) { uris ->
         if (uris.isNotEmpty()) {
             compressing = true
@@ -234,6 +291,12 @@ private fun PlanPhotosCard(vm: AppViewModel, plan: TripPlan) {
             }
         }
     }
+
+    // ギャラリーへのアクセス権限を先に要求してから、システムファイル選択を開く
+    // (写真のEXIF位置情報を読み取るため、システム写真選択ではなくファイル選択を使う)
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { launcher.launch(arrayOf("image/*")) }
 
     val photos = plan.tripPlanPhotoList?.mapNotNull { it.photoID } ?: emptyList()
 
@@ -352,7 +415,7 @@ private fun PlanPhotosCard(vm: AppViewModel, plan: TripPlan) {
             }
 
             OutlinedButton(
-                onClick = { launcher.launch("image/*") },
+                onClick = { permissionLauncher.launch(galleryReadPermissions()) },
                 enabled = !vm.editBusy && !compressing,
                 modifier = Modifier.fillMaxWidth(),
             ) {

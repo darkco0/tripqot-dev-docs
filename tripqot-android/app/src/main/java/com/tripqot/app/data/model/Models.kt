@@ -25,6 +25,7 @@ data class TripPlanOverview(
     val updatedOn: String? = null,
     val firstPublishedOn: String? = null,
     val commentCount: Int? = null,
+    val views: Int? = null,
 )
 
 data class ListPublishedTripPlansResult(
@@ -253,6 +254,8 @@ data class UpdateUserTripPlanData(val updateUserTripPlan: TripPlan? = null)
 data class AddFirstPublishedOnData(val addFirstPublishedOn: Boolean? = null)
 
 data class AddLikeToTripPlanData(val addLikeToTripPlan: Boolean? = null)
+
+data class AddTripPlanViewsData(val addTripPlanViews: Int? = null)
 
 data class RemoveLikeToTripPlanData(val removeLikeToTripPlan: Boolean? = null)
 

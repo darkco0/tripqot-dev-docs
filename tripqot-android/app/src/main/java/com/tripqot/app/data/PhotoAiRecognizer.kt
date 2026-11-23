@@ -19,14 +19,14 @@ data class RecognizedPlace(
     val spotType: String,
     val latitude: Double?,
     val longitude: Double?,
-    /** 写真内容から生成した地点の紹介文 */
-    val description: String?,
+    /** 写真内容から作成した旅行小記(地点の紹介ではなく、その場の様子を綴った日記調の一言) */
+    val note: String?,
     val confidence: Double,
 )
 
 /**
- * 写真1枚を視覚モデル(OpenAI Chat Completions)へ送り、写っている場所を推定する。
- * EXIF に GPS が無い写真でも、画像の内容から地名・住所・国・紹介文を補完するために使う。
+ * 写真(地点ごとの複数枚)を視覚モデル(OpenAI Chat Completions)へ送り、写っている場所を推定する。
+ * EXIF に GPS が無い写真でも、画像の内容から地名・住所・国・旅行小記を補完するために使う。
  *
  * API キーはビルド時に BuildConfig へ埋め込まれる(keystore.properties 由来)。
  * 未設定の場合 [isConfigured] が false となり、呼び出し側は認識をスキップする。
@@ -39,6 +39,9 @@ object PhotoAiRecognizer {
     /** 認識に使う画像の上限(圧縮済み JPEG でも肥大化を防ぐ) */
     private const val MAX_IMAGE_BYTES = 1_500_000
 
+    /** 1リクエストで送る画像の最大枚数(同じ地点の写真をまとめて旅行小記に反映する) */
+    private const val MAX_IMAGES_PER_REQUEST = 3
+
     /** 一時的な通信失敗に備えた再試行回数 */
     private const val MAX_ATTEMPTS = 2
 
@@ -46,42 +49,49 @@ object PhotoAiRecognizer {
     val isConfigured: Boolean get() = BuildConfig.OPENAI_API_KEY.isNotBlank()
 
     private const val SYSTEM_PROMPT =
-        "あなたは旅行写真を解析する専門家です。写真に写っている場所を特定し、指定されたJSONのみを返します。"
+        "あなたは旅行写真を解析する専門家です。写真に写っている場所を特定し、旅行小記を作成して、" +
+            "指定されたJSONのみを返します。"
 
     private const val USER_PROMPT =
-        "この写真に写っている観光地・施設・場所を特定してください。出力は次のJSON形式のみで、前後に説明文や" +
-            "コードブロックを付けないでください。\n" +
+        "これらの写真に写っている観光地・施設・場所を特定し、旅行小記を作成してください。出力は次のJSON形式のみで、" +
+            "前後に説明文やコードブロックを付けないでください。\n" +
             "{\"placeName\":\"場所名(日本語。特定できなければ空文字)\",\"address\":\"住所(日本語。不明なら空文字)\"," +
             "\"country\":\"国名(日本語。不明なら空文字)\",\"category\":\"観光|食事|宿泊|自然|買い物|その他\"," +
             "\"latitude\":緯度(数値。不明ならnull),\"longitude\":経度(数値。不明ならnull)," +
-            "\"description\":\"この場所の1〜2文の紹介(日本語)\",\"confidence\":0.0〜1.0の数値}\n" +
+            "\"note\":\"写真の内容をもとにした1〜2文の旅行小記(日本語・日記調)\",\"confidence\":0.0〜1.0の数値}\n" +
             "placeName は分かる範囲で最も具体的な名称を入れてください。施設名まで特定できなくても、" +
             "写っている街・地域・都道府県・国名(例:「京都市」「北海道」「フランス」)を必ず入れてください。" +
-            "人物の写真や料理の接写など、場所の手がかりが全く無い写真のみ placeName を空文字にしてください。"
+            "人物の写真や料理の接写など、場所の手がかりが全く無い写真のみ placeName を空文字にしてください。\n" +
+            "note は場所が特定できたかどうかに関わらず必ず記入してください。写っている風景・料理・人物・" +
+            "その場の様子を、旅の思い出として一人称の日記のように1〜2文で綴ってください。"
 
     /** 撮影地点の座標が分かっている場合は、その情報も手がかりとして与える */
     private fun userPrompt(latitude: Double?, longitude: Double?): String =
         if (latitude != null && longitude != null) {
-            "この写真は緯度 $latitude ・経度 $longitude 付近で撮影されました。この座標も参考に特定してください。\n" +
+            "この写真は緯度 $latitude ・経度 $longitude 付近で撮影されました。この座標も参考にしてください。\n" +
                 USER_PROMPT
         } else {
             USER_PROMPT
         }
 
     /**
-     * 圧縮済み JPEG から地点を推定する。失敗・未設定時は null を返す(呼び出し側は EXIF 由来の情報をそのまま使う)。
+     * 圧縮済み JPEG(同じ地点の複数枚)から地点と旅行小記を推定する。
+     * 失敗・未設定時は null を返す(呼び出し側は EXIF 由来の情報をそのまま使う)。
      * [latitude] / [longitude] は EXIF の GPS(あれば AI の手がかりとして使う)。
      */
     suspend fun recognize(
-        file: File,
+        files: List<File>,
         latitude: Double? = null,
         longitude: Double? = null,
     ): RecognizedPlace? = withContext(Dispatchers.IO) {
         if (!isConfigured) return@withContext null
-        if (!file.exists() || file.length() == 0L || file.length() > MAX_IMAGE_BYTES) return@withContext null
+        val usable = files
+            .filter { it.exists() && it.length() > 0L && it.length() <= MAX_IMAGE_BYTES }
+            .take(MAX_IMAGES_PER_REQUEST)
+        if (usable.isEmpty()) return@withContext null
         try {
-            val base64 = Base64.encodeToString(file.readBytes(), Base64.NO_WRAP)
-            val body = buildRequestBody(base64, latitude, longitude)
+            val images = usable.map { Base64.encodeToString(it.readBytes(), Base64.NO_WRAP) }
+            val body = buildRequestBody(images, latitude, longitude)
             for (attempt in 1..MAX_ATTEMPTS) {
                 val content = requestCompletion(body)
                 if (content != null) {
@@ -101,14 +111,16 @@ object PhotoAiRecognizer {
         }
     }
 
-    private fun buildRequestBody(base64: String, latitude: Double?, longitude: Double?): String {
+    private fun buildRequestBody(base64Images: List<String>, latitude: Double?, longitude: Double?): String {
         val sb = StringBuilder()
         sb.append("{\"model\":\"").append(escape(BuildConfig.OPENAI_VISION_MODEL)).append("\",\"messages\":[")
         sb.append("{\"role\":\"system\",\"content\":\"").append(escape(SYSTEM_PROMPT)).append("\"},")
         sb.append("{\"role\":\"user\",\"content\":[")
-        sb.append("{\"type\":\"text\",\"text\":\"").append(escape(userPrompt(latitude, longitude))).append("\"},")
-        sb.append("{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/jpeg;base64,")
-            .append(base64).append("\"}}")
+        sb.append("{\"type\":\"text\",\"text\":\"").append(escape(userPrompt(latitude, longitude))).append("\"}")
+        base64Images.forEach { base64 ->
+            sb.append(",{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/jpeg;base64,")
+                .append(base64).append("\"}}")
+        }
         sb.append("]}]}")
         return sb.toString()
     }
@@ -184,10 +196,10 @@ object PhotoAiRecognizer {
             category.contains("宿泊") || category.contains("ホテル") -> "hotel"
             else -> ""
         }
-        val description = str("description")
+        val note = str("note")
         val address = str("address")
         val country = str("country")
-        if (name == null && description == null && address == null) return null
+        if (name == null && note == null && address == null) return null
         return RecognizedPlace(
             name = name,
             address = address,
@@ -195,7 +207,7 @@ object PhotoAiRecognizer {
             spotType = spotType,
             latitude = dbl("latitude"),
             longitude = dbl("longitude"),
-            description = description,
+            note = note,
             confidence = dbl("confidence") ?: 0.0,
         )
     }

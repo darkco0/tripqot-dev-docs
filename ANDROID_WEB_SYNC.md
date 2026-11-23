@@ -1,6 +1,6 @@
 # 网页版 ↔ Android APK 功能对照（同步文档）
 
-更新日期: 2026-11-23（第 10 版：修复 AI 照片生成时 OkHttp 超时中断/延长 GraphQL 超时并加重试、新建旅程默认改为「写真から作成」、强化照片地点识别（EXIF 无 GPS 也尽量给出具体地名，不再总是「思い出の場所」）、修复 `web_search_options` 400 导致 OpenAI 核对失败；第 9 版：AI 检索时并行网络核对地点信息 → 后台生成 → 自动保存为非公开、可后续编辑删除；第 8 版：照片一次性导入 → AI 地点识别 → 保存前可编辑预览；第 7 版：移除 PR 横幅/移除预设检索标签/外部地图 App/酒店联盟检索/照片快速创建/AI 翻译/链接可点击/图片捏合缩放）
+更新日期: 2026-11-23（第 11 版：全页面下拉刷新、进入主页即加载最新旅程、修复翻译功能、编辑页追加「保存してプレビュー」按钮、AI 按节点照片生成旅行小记、安装时申请相册权限且改用文件选择器读取原图、自己的个人页显示含非公开的全部旅程、主页/旅程详情显示浏览次数（APK + Web 同步）；第 10 版：修复 AI 照片生成时 OkHttp 超时中断/延长 GraphQL 超时并加重试、新建旅程默认改为「写真から作成」、强化照片地点识别（EXIF 无 GPS 也尽量给出具体地名，不再总是「思い出の場所」）、修复 `web_search_options` 400 导致 OpenAI 核对失败；第 9 版：AI 检索时并行网络核对地点信息 → 后台生成 → 自动保存为非公开、可后续编辑删除；第 8 版：照片一次性导入 → AI 地点识别 → 保存前可编辑预览；第 7 版：移除 PR 横幅/移除预设检索标签/外部地图 App/酒店联盟检索/照片快速创建/AI 翻译/链接可点击/图片捏合缩放）
 对象:
 - 网页版: `app/src/`（Next.js / React / TypeScript）
 - APK: `tripqot-android/app/src/main/java/com/tripqot/app/`（Kotlin / Jetpack Compose）
@@ -42,6 +42,7 @@ APK 独有页面：
 |---|---|---|---|
 | 公开旅程列表（时间线） | `pages/index.tsx` | `HomeScreen.kt` | 已实现 |
 | 无限下拉分页 | 页码分页 | `HomeScreen.kt` + `AppViewModel.loadMorePlans()` | 已实现 |
+| 下拉刷新（各页先頭で下に引っ張る） | 各页重新加载 | `ui/Components.kt` `Modifier.pullToRefresh()` | 已实现（第 11 版：`NestedScroll` + `drawWithContent` 自前实现 indicator；接入主页/旅程详情/点赞旅程/评论旅程/通知/掲示板 3 画面/用户页/个人页 共 10 处） |
 | 排序切换（新着/推荐/点赞/引用/我的） | 有 Tab | `HomeScreen.kt` FilterChip（マイ旅程/新着/おすすめ/いいね順/引用順） | 已实现（第 6 版将「我的旅程」并入首页 Tab，`listTripPlans`） |
 | 旅程详情（正文/日程/地点） | `TripPlanBody` | `TripDetailScreen.kt` | 已实现 |
 | 缩略图显示 | `trip-plan-thumbnail` | `Components.kt` `TripPlanThumbnail` | 已实现 |
@@ -58,16 +59,17 @@ APK 独有页面：
 | 分类按钮 | `category-button.tsx` | `HomeScreen.kt`(おすすめ) + `AppViewModel.loadRecommendPlans()` | 部分实现（おすすめ分类；其他 category 未接入） |
 | 地图显示（地点→地図） | `spot-mapping.tsx` | `ui/Components.kt` `openUrl()` + `TripDetailScreen.kt` 地図ボタン | 已实现（第 7 版：地点坐标用 Intent 打开外部 Google 地图 App，无内嵌 SDK/无需 Key） |
 | 翻译 | `getTranslatedTripPlan` | `TripDetailScreen`(翻訳按钮+语言菜单) + `AppViewModel.translatePlan()` | 已实现（ja/en/zh-CN/zh-TW/ko；覆盖说明/标签/地点名/备注/地址/最寄り駅/交通备注。第 7 版：后端 Lambda 由机器翻译改为 AI 翻译） |
-| 浏览数统计 | `addTripPlanViews` | `AppViewModel` 内调用 | 已实现（未验证） |
+| 浏览数统计 | `addTripPlanViews` + `TripPlanOverview.views`（`trip-plan-list-item-top.tsx`/`trip-plan-header`) | `AppViewModel.openPlanDetail()` 内 `repo.addTripPlanViews()`；列表 `Components.kt`(PlanOverviewCard)/详情 `TripDetailScreen.kt` に `閲覧 n` を表示 | 已实现（第 11 版：Web 侧追加 `views` 字段并在列表/详情显示；APK 侧详情打开时自动 +1（本人以外）、列表/详情显示计数） |
 | 限定公开访问码 | `share-link.tsx` | `TripDetail` 路由含 `accessCode` | 部分实现 |
 | 旅程新建 | `create-new-trip-plan.tsx` | `TripCreateScreen.kt` | 已实现 |
-| 快速创建（照片自动生成） | `quick-create.tsx` | `ui/TripCreateScreen.kt`(写真から作成) + `ui/ImageUtils.kt` + `data/PhotoAiRecognizer.kt` + `data/PlaceVerifier.kt` + `AppViewModel.startQuickCreateFromPhotos()` | 已实现（第 9 版：相册一次性批量选图→读 EXIF 时间/GPS→按日聚类→GPS 地点用 `searchGeoCodes`、**无 GPS 地点用客户端直连 OpenAI 视觉模型从图片内容识别**→**并行调用 `PlaceVerifier` 网络核对（OpenAI 联网检索优先 → OpenStreetMap 地理编码兜底）名称/住所/国名**→**后台生成并自动 `createTripPlan(accessLevel="private")` 非公开保存**（已无保存前预览；生成中切换画面也继续）→完成卡片可「旅程を見る」/「別の写真で作成」。生成后可在旅程编辑画面删除任意地点（含 AI 判定的酒店）。第 10 版：新建画面**默认打开「写真から作成」**；强化识别提示词（设施名识别不出时退化为街道/地区/都道府県/国名），无 GPS 照片也尽量给出具体地名；修复生成耗时导致的 `OkHttp Client Request failed`（延长 GraphQL 超时 + 查询重试）；修复 `web_search_options` 不被支持时的 400（自动去掉该参数重试并缓存）） |
+| 快速创建（照片自动生成） | `quick-create.tsx` | `ui/TripCreateScreen.kt`(写真から作成) + `ui/ImageUtils.kt` + `data/PhotoAiRecognizer.kt` + `data/PlaceVerifier.kt` + `AppViewModel.startQuickCreateFromPhotos()` | 已实现（第 9 版：相册一次性批量选图→读 EXIF 时间/GPS→按日聚类→GPS 地点用 `searchGeoCodes`、**无 GPS 地点用客户端直连 OpenAI 视觉模型从图片内容识别**→**并行调用 `PlaceVerifier` 网络核对（OpenAI 联网检索优先 → OpenStreetMap 地理编码兜底）名称/住所/国名**→**后台生成并自动 `createTripPlan(accessLevel="private")` 非公开保存**（已无保存前预览；生成中切换画面也继续）→完成卡片可「旅程を見る」/「別の写真で作成」。生成后可在旅程编辑画面删除任意地点（含 AI 判定的酒店）。第 10 版：新建画面**默认打开「写真から作成」**；强化识别提示词（设施名识别不出时退化为街道/地区/都道府県/国名），无 GPS 照片也尽量给出具体地名；修复生成耗时导致的 `OkHttp Client Request failed`（延长 GraphQL 超时 + 查询重试）；修复 `web_search_options` 不被支持时的 400（自动去掉该参数重试并缓存）。第 11 版：安装/使用时申请相册读取权限（Android 13+ `READ_MEDIA_IMAGES`、Android 12- `READ_EXTERNAL_STORAGE`），选图改用系统**文件选择器**（`ActivityResultContracts.OpenMultipleDocuments`）以读取**原始文件**与 EXIF 位置信息；每个地点节点送最多 `AI_PHOTOS_PER_NODE=3` 张照片给视觉模型，生成地点名与**旅行小记**） |
 | 旅程编辑（属性/标签/日程/地点） | `trip-plan-body/`, `edit-spot/` | `TripEditScreen.kt` | 已实现 |
 | 照片上传 | `post-trip-plan-photo.tsx` | `TripEditScreen.kt`(PlanPhotosCard) | 已实现 |
 | 设置缩略图 | `trip-plan-photo` | `TripEditScreen.kt` | 已实现 |
 | 照片删除 | `trip-plan-photo` | `TripEditScreen.kt` | 已实现 |
 | 地点关联照片 | `spot-photos.tsx` | `TripEditScreen.kt`(SpotEditDialog) | 已实现 |
 | 照片备注（note） | `trip-plan-photo-note.tsx` | `TripEditScreen.kt`(PlanPhotosCard 备注编辑) + `AppViewModel.setTripPlanPhotoNote()` | 已实现 |
+| 地点旅行小记（spot note） | `spot.tsx` | `TripDetailScreen.kt`(SpotRow の `note` 表示) + `AppViewModel`(AI 生成) | 已实现（第 11 版：照片生成旅程时，AI 按该地点节点的照片内容生成一段旅行小记并写入 spot 的 `note`，不再只是「未识别照片地点」之类的占位文字） |
 | 公开设置（非公开/限定/公开） | `public-settings.tsx` | `TripEditScreen.kt`(PublishCard) | 已实现 |
 | 旅程删除 | `delete-trip-plan.tsx` | `TripDetailScreen.kt`(削除按钮+确认) + `AppViewModel.deletePlan()` | 已实现 |
 | 属性/标签编辑弹窗 | `edit-attribute`/`edit-tags` | 并入 `TripEditScreen` | 已实现 |
@@ -85,7 +87,7 @@ APK 独有页面：
 | 个人资料（头像/显示名/自我介绍/SNS）显示 | `user-page/` | `AuthScreen.kt`(ProfileScreen) | 部分实现 |
 | 个人资料编辑（显示名/自我介绍/SNS/头像） | `edit-display-name` 等 | `ui/ProfileEditScreen.kt` + `AppViewModel.saveProfile()`/`uploadProfileImage()` | 已实现 |
 | 统计信息 | `statistics.tsx`（6 项） | `StatisticsGrid`（4 项） | 部分实现 |
-| 我的旅程列表 | 用户页 | `ProfileScreen` | 已实现 |
+| 我的旅程列表 | 用户页 | `ProfileScreen` + `AppViewModel.loadProfile()`(`listMyTripPlans`) | 已实现（第 11 版：含非公开在内的全部旅程，与 Web 个人页一致；标题「自分の旅程」） |
 | 点赞的旅程列表 | `liked-trip-plans.tsx` | `ui/MyPlansScreens.kt`(LikedPlansScreen) + `AppViewModel.loadLikedPlans()` | 已实现 |
 | 评论的旅程列表 | `commented-trip-plans.tsx` | `ui/MyPlansScreens.kt`(CommentedPlansScreen) + `AppViewModel.loadCommentedPlans()` | 已实现 |
 | 他人的用户页 | `pages/[username]` | `ui/UserPageScreen.kt` + `AppViewModel.openUserPage()` | 已实现（头像/自我介绍/SNS/统计/公开旅程；从旅程详情的作者名进入） |
@@ -416,3 +418,50 @@ APK 独有页面：
 
 **测试遗留（建议清理）**
 - 为实测在 prod 临时创建了 Cognito 用户 `tripqot_emutest` 及对应 DynamoDB `User` 记录，并产生 2 件测试用非公开 TripPlan 与其 S3 图片，后续可清理。
+
+---
+
+## 14. 第 11 版变更摘要（本轮新增）
+
+本轮对应 8 项需求。
+
+**① 打开主页即显示最新旅程**
+- `ui/AppViewModel.kt`：`selectTab(r)` 切换到主页（`AppRoute.Home`）时调用 `refreshHome()`；`refreshHome()` 按当前显示（搜索/おすすめ/マイ旅程/新着）只重新加载对应列表。此前必须切换标签再回来才刷新，现在进入主页即为最新。
+
+**② 各页下拉刷新**
+- `ui/Components.kt`：新增 `@Composable fun Modifier.pullToRefresh(refreshing: Boolean, onRefresh: () -> Unit): Modifier`。因 material3 1.2.x 无 `PullToRefreshBox`，用 `NestedScrollConnection`（`onPreScroll` 回缩 / `onPostScroll` 累计 `available.y*0.5f` / `onPreFling` 达阈值 72dp 触发）+ `drawWithContent` 在顶部绘制弧线指示器（刷新中 900ms `LinearEasing` 循环旋转）。仅在「用户下拉」时显示指示器（用 `pulled` 标志区分自动加载）。
+- 接入点（10 处）：`HomeScreen`、`TripDetailScreen`、`MyPlansScreens`(Liked/Commented)、`NotificationsScreen`、`BbsScreen`(Home/Channel/Topic)、`UserPageScreen`、`AuthScreen`(ProfileScreen)。
+- `AppViewModel`：新增 `refreshDetail()`（不清空内容重载旅程详情）；`openUserPage(username, clear=false)` 支持保留内容刷新。
+
+**③ 修复翻译功能**
+- `data/GraphQLDocuments.kt`：`GetTranslatedTripPlan` 的变量声明由 `$target: String!` 改为 `$target: String`（后端 schema 中 target 可空，声明为非空导致请求失败）。
+- 后端（Web 仓库已提交）：`getTranslatedTripPlan` 由机器翻译改为 AI 翻译（OpenAI）。
+
+**④ 编辑页追加保存按钮**
+- `ui/TripEditScreen.kt`：基本情报/出発日输入提升为可提交状态，底部追加「保存してプレビュー」按钮。
+- `ui/AppViewModel.kt`：新增 `replaceTop(r)`（替换栈顶，避免返回时回到编辑页）与 `saveEditAndPreview(attributes, startAt)`（保存属性/标签/说明/费用 + 出発日 → `finishEdit` 释放编辑锁 → 跳转旅程详情）。
+
+**⑤ AI 按节点照片生成旅行小记**
+- `data/PhotoAiRecognizer.kt`：识别结果新增 `note`（旅行小记）字段；`recognize(files, lat, lng)` 改为可一次送多张照片；提示词要求基于该地点照片内容生成一段小记。
+- `ui/AppViewModel.kt`：`recognizePlaces(nodes)` 改为按地点节点（`proutes.flatten()`）传最多 `AI_PHOTOS_PER_NODE=3` 张照片；将 `ai.note` 写入 `spt["note"]`（地点备注），替代过去「未识别照片地点」之类的占位文字。地点名仍为空时兜底「思い出の場所」。
+
+**⑥ 相册权限 + 用文件选择器读原图**
+- `AndroidManifest.xml`：新增 `READ_MEDIA_IMAGES`（Android 13+）与 `READ_EXTERNAL_STORAGE`（`maxSdkVersion=32`）。
+- `ui/ImageUtils.kt`：新增 `galleryReadPermissions()`（按 API 返回所需权限）。
+- `ui/TripCreateScreen.kt` / `ui/TripEditScreen.kt`：选图前用 `RequestMultiplePermissions` 申请权限；选取由系统照片选择器改为 `ActivityResultContracts.OpenMultipleDocuments()`（系统文件选择器），`ImageUtils.readPhotoInputs()` 读取**原始文件**与 EXIF（时间/位置）。
+
+**⑦ 自己的个人页显示全部旅程**
+- `ui/AppViewModel.kt`：`loadProfile()` 由只取公开旅程改为 `repo.listMyTripPlans(user)`（含非公开）。
+- `ui/AuthScreen.kt`(ProfileScreen)：区块标题改为「自分の旅程」，空态文案改为「旅程がまだありません。」。
+
+**⑧ 显示浏览次数（APK + Web 同步）**
+- 后端（Web 仓库）：`schema.graphql` 的 `TripPlanOverview` 追加 `views: Int`；`tripplan.js` 的 `makeTripPlansForList` 追加 `views: item.views || 0`。
+- Web：`queries.ts`（`listPublishedTripPlans`/`searchPublishedTripPlans`/`listCategorizedTripPlans`/`listLikedTripPlans`）追加 `views`；`API.ts` 追加 `views?: number | null`；`utils.tsx`(`fetchMyPlans`) 透传 `views`；`trip-plan-list-item-top.tsx`（列表・目アイコン + 计数）与 `trip-plan-header/index.tsx`（详情）显示浏览数。
+- APK：`GraphQLDocuments.kt` 列表/详情查询追加 `views`，新增 `ADD_TRIP_PLAN_VIEWS` mutation；`Models.kt` 的 `TripPlanOverview`/`TripPlan` 追加 `views`；`AiChatRepository.addTripPlanViews()`；`AppViewModel.openPlanDetail()` 在本人以外浏览时自增；`Components.kt`(PlanOverviewCard) 与 `TripDetailScreen.kt` 显示 `閲覧 n`。
+
+**构建 / 发布**
+- `.\gradlew.bat :app:assembleDebug` / `:app:assembleRelease` 均 **BUILD SUCCESSFUL**（2026-11-23，JDK 17）。
+- release APK（17,808,847 bytes ≈ 17.0MiB）已上传：`s3://tripqot.com/apk/tripqot.apk`、`s3://www.tripqot.com/apk/tripqot.apk`；CloudFront 失效已提交（`I970NENUXD45IM9AZK0KF1MVS3` @ `E187YS7HKSIUXA`、`IDC9IHDA6RMI56H0MZP6JDHJD2` @ `E1CQ23WZIRA52S`）。
+- 注：release 的 `lintVitalAnalyzeRelease` 会打印 Amplify/AWS SDK（Kotlin metadata 2.2.0 vs 期望 2.0.0）的 `e:` 行，属非致命输出，构建仍为 SUCCESSFUL。
+
+> 尚未实测项：本轮无 Android 设备/模拟器连接，下拉刷新・保存按钮・相册权限/文件选择器・翻译・旅行小记・浏览数 の実機動作は未検証。

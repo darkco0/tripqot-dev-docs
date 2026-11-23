@@ -4,6 +4,15 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- 写真から旅程を作成する際、ギャラリーの写真(EXIFの撮影日時・GPS位置情報)を
+         システムファイル選択から読み取るために必要。Android 13(API 33)以降は
+         きめ細かい権限 READ_MEDIA_IMAGES、Android 12以前は READ_EXTERNAL_STORAGE。 -->
+    <uses-permission
+        android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+
     <application
         android:name=".TripqotApplication"
         android:allowBackup="true"

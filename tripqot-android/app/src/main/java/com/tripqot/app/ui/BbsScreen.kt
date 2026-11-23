@@ -76,7 +76,9 @@ fun BbsHomeScreen(vm: AppViewModel) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp),
+            .padding(16.dp)
+            // 先頭で下に引っ張ると最新の状態に更新する
+            .pullToRefresh(vm.bbsBusy) { vm.loadBbsHome() },
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item {
@@ -168,7 +170,9 @@ fun BbsChannelScreen(vm: AppViewModel, route: AppRoute.BbsChannel) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp),
+            .padding(16.dp)
+            // 先頭で下に引っ張るとトピック一覧を最新の状態に更新する
+            .pullToRefresh(vm.bbsTopicsBusy) { vm.loadChannelTopics(route.channelId) },
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         // パンくずリスト(Web版の breadcrumb 相当)
@@ -347,7 +351,9 @@ fun BbsTopicScreen(vm: AppViewModel, route: AppRoute.BbsTopic) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp),
+            .padding(16.dp)
+            // 先頭で下に引っ張ると投稿を最新の状態に更新する
+            .pullToRefresh(vm.bbsPostsBusy) { vm.loadTopicPosts(route.ownername, route.topicId) },
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item {
