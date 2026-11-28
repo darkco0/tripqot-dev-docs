@@ -22,6 +22,12 @@ data class RecognizedPlace(
     /** 写真内容から作成した旅行小記(地点の紹介ではなく、その場の様子を綴った日記調の一言) */
     val note: String?,
     val confidence: Double,
+    /** 最寄り駅(分かれば)。不明なら null */
+    val nearestStation: String? = null,
+    /** 営業開始時刻(例: 09:00)。不明なら null */
+    val businessHourOpen: String? = null,
+    /** 営業終了時刻(例: 18:00)。不明なら null */
+    val businessHourClose: String? = null,
 )
 
 /**
@@ -58,10 +64,16 @@ object PhotoAiRecognizer {
             "{\"placeName\":\"場所名(日本語。特定できなければ空文字)\",\"address\":\"住所(日本語。不明なら空文字)\"," +
             "\"country\":\"国名(日本語。不明なら空文字)\",\"category\":\"観光|食事|宿泊|自然|買い物|その他\"," +
             "\"latitude\":緯度(数値。不明ならnull),\"longitude\":経度(数値。不明ならnull)," +
+            "\"nearestStation\":\"最寄り駅名(日本語。路線名があれば併記可。不明なら空文字)\"," +
+            "\"businessHourOpen\":\"営業開始(HH:mm。不明なら空文字)\"," +
+            "\"businessHourClose\":\"営業終了(HH:mm。不明なら空文字)\"," +
             "\"note\":\"写真の内容をもとにした1〜2文の旅行小記(日本語・日記調)\",\"confidence\":0.0〜1.0の数値}\n" +
             "placeName は分かる範囲で最も具体的な名称を入れてください。施設名まで特定できなくても、" +
             "写っている街・地域・都道府県・国名(例:「京都市」「北海道」「フランス」)を必ず入れてください。" +
             "人物の写真や料理の接写など、場所の手がかりが全く無い写真のみ placeName を空文字にしてください。\n" +
+            "住所が分かる場合は address に、最寄り駅が分かる場合は nearestStation に入れてください。" +
+            "施設の一般的な営業時間が分かる場合のみ businessHourOpen/Close を HH:mm で入れてください" +
+            "(推測が弱い場合は空文字)。\n" +
             "note は場所が特定できたかどうかに関わらず必ず記入してください。写っている風景・料理・人物・" +
             "その場の様子を、旅の思い出として一人称の日記のように1〜2文で綴ってください。"
 
@@ -209,7 +221,20 @@ object PhotoAiRecognizer {
             longitude = dbl("longitude"),
             note = note,
             confidence = dbl("confidence") ?: 0.0,
+            nearestStation = str("nearestStation"),
+            businessHourOpen = normalizeHour(str("businessHourOpen")),
+            businessHourClose = normalizeHour(str("businessHourClose")),
         )
+    }
+
+    /** 営業時間を HH:mm っぽい文字列に正規化(取れなければ null) */
+    private fun normalizeHour(raw: String?): String? {
+        if (raw.isNullOrBlank()) return null
+        val m = Regex("""(\d{1,2})\s*[:：]\s*(\d{2})""").find(raw.trim()) ?: return null
+        val h = m.groupValues[1].toIntOrNull() ?: return null
+        val min = m.groupValues[2].toIntOrNull() ?: return null
+        if (h !in 0..23 || min !in 0..59) return null
+        return "%02d:%02d".format(h, min)
     }
 
     /** ```json ... ``` などの装飾を取り除き、最初の { から最後の } までを返す */

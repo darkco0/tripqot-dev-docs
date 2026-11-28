@@ -6,8 +6,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -24,6 +27,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -37,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
@@ -104,14 +109,20 @@ private fun TripqotApp(vm: AppViewModel = viewModel()) {
     }
 
     // ログイン/登録などの結果を必ず見えるようにスナックバーで表示する
+    // アカウント画面ではフォーム内にも表示するため、ここでは消さない（次の操作で上書き）
     val snackbarHostState = remember { SnackbarHostState() }
     val authMessage = vm.authMessage
     LaunchedEffect(authMessage) {
         if (!authMessage.isNullOrBlank()) {
-            snackbarHostState.showSnackbar(authMessage)
-            vm.clearAuthMessage()
+            snackbarHostState.showSnackbar(
+                message = authMessage,
+                duration = SnackbarDuration.Long,
+            )
         }
     }
+
+    // キーボード表示中は下部タブを隠して入力欄のスペースを確保する
+    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -152,7 +163,7 @@ private fun TripqotApp(vm: AppViewModel = viewModel()) {
             }
         },
         bottomBar = {
-            if (isTab) {
+            if (isTab && !imeVisible) {
                 NavigationBar {
                     NavigationBarItem(
                         selected = route is AppRoute.Home,
@@ -179,7 +190,8 @@ private fun TripqotApp(vm: AppViewModel = viewModel()) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(innerPadding)
+                .imePadding(),
         ) {
             when (route) {
                 AppRoute.Home -> HomeScreen(vm)

@@ -42,12 +42,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.AutofillType
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -62,6 +64,7 @@ import com.tripqot.app.data.model.TripPlanOverview
 import com.tripqot.app.data.model.UserProfile
 import com.tripqot.app.data.model.UserStatistics
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun AuthScreen(vm: AppViewModel) {
@@ -410,12 +413,21 @@ private fun SignInScreen(vm: AppViewModel) {
     var showReset by remember { mutableStateOf(false) }
     var passwordVisible by remember { mutableStateOf(false) }
     var newPasswordVisible by remember { mutableStateOf(false) }
+    val scrollState = rememberScrollState()
+    val scope = rememberCoroutineScope()
+
+    fun scrollFieldIntoView() {
+        scope.launch {
+            delay(350)
+            scrollState.animateScrollTo(scrollState.maxValue)
+        }
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp)
-            .verticalScroll(rememberScrollState()),
+            .verticalScroll(scrollState)
+            .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
@@ -424,7 +436,7 @@ private fun SignInScreen(vm: AppViewModel) {
             fontWeight = FontWeight.Bold,
         )
         Text(
-            text = "ログインすると旅程の作成・編集や掲示板への投稿ができます。",
+            text = "ログインすると旅程の作成・編集や掲示板への投稿ができます。新規の方はメールアドレスを入力して「新規登録」を押してください。",
             style = MaterialTheme.typography.bodySmall,
         )
 
@@ -439,6 +451,7 @@ private fun SignInScreen(vm: AppViewModel) {
             ),
             modifier = Modifier
                 .fillMaxWidth()
+                .onFocusEvent { if (it.isFocused) scrollFieldIntoView() }
                 .autofill(
                     autofillTypes = listOf(AutofillType.Username),
                     onFill = { user = it },
@@ -464,10 +477,11 @@ private fun SignInScreen(vm: AppViewModel) {
             },
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Password,
-                imeAction = ImeAction.Done,
+                imeAction = ImeAction.Next,
             ),
             modifier = Modifier
                 .fillMaxWidth()
+                .onFocusEvent { if (it.isFocused) scrollFieldIntoView() }
                 .autofill(
                     autofillTypes = listOf(AutofillType.Password),
                     onFill = { password = it },
@@ -481,7 +495,7 @@ private fun SignInScreen(vm: AppViewModel) {
         OutlinedTextField(
             value = email,
             onValueChange = { email = it },
-            label = { Text("メールアドレス（新規登録時）") },
+            label = { Text("メールアドレス（新規登録時・必須）") },
             singleLine = true,
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Email,
@@ -489,11 +503,20 @@ private fun SignInScreen(vm: AppViewModel) {
             ),
             modifier = Modifier
                 .fillMaxWidth()
+                .onFocusEvent { if (it.isFocused) scrollFieldIntoView() }
                 .autofill(
                     autofillTypes = listOf(AutofillType.EmailAddress),
                     onFill = { email = it },
                 ),
         )
+
+        vm.authMessage?.let {
+            Text(
+                text = it,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
 
         Button(
             onClick = { vm.signIn(user, password) },
@@ -630,14 +653,6 @@ private fun SignInScreen(vm: AppViewModel) {
                     color = MaterialTheme.colorScheme.primary,
                 )
             }
-        }
-
-        vm.authMessage?.let {
-            Text(
-                text = it,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
         }
     }
 }

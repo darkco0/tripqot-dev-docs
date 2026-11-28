@@ -16,6 +16,17 @@ Agent 改完并准备 commit / 发版时必须更新本文件。
 
 ---
 
+## 2026-11-28 — 发版 Android 1.0.7 + Amplify（管理员/导出/注册/键盘等）
+
+- 版本：Android **1.0.7** (`versionCode` 8) / Web + Amplify Lambda
+- 范围：Android + Web + Amplify
+- 内容：
+  1. 注册错误可读提示 + 键盘遮挡（imePadding / 隐藏底栏 / 滚入可见区）
+  2. 管理员全量旅程・节点；非公开不显示おすすめ；导出 Excel/PDF（路线 only）
+  3. 节点视频可播放 / ≤30s / 每节点 1 条
+  4. 详情・编辑 UX；照片 AI 补车站・住所・营业；相册权限再申请・最多24张・全选
+- 发布：CodeCommit `prod→main`（Amplify 云端 push）/ Play alpha / S3 `tripqot.com/apk/tripqot.apk` / 根仓库 `github`
+
 ## 2026-11-28 — 新注册用户照片导入「用户信息取得失败」
 
 - 版本：Android **1.0.6** (`versionCode` 7)

@@ -1,5 +1,7 @@
 # 本地运行与部署手顺
 
+> **Agent / 发版必遵：** 项目结构、密钥位置、Play 上架与 Git 推送流程见 [`AGENT_PROJECT_RULES.md`](AGENT_PROJECT_RULES.md)（Cursor 规则：`.cursor/rules/tripqot-project.mdc`）。
+
 目录结构：
 - `tripqot_dev\`：工具脚本、本地密钥（`.env`）、说明文档（本目录**不是**业务 git 仓库）
 - `tripqot_dev\app\`：**git 仓库**（分支 `dev` / `prod`）。DB 不在本地，**直连 AWS 现有 DynamoDB（经 AppSync）**

@@ -1,8 +1,6 @@
 package com.tripqot.app.ui
 
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -202,10 +200,8 @@ private fun QuickCreateFromPhotos(vm: AppViewModel) {
     var showGallery by remember { mutableStateOf(false) }
 
     // 権限を要求してから自前のギャラリー(MediaStore)を開く。
-    // Android 14+ の「選択した写真のみ許可」でも選んだ写真は取得できるため、拒否されても開く。
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions(),
-    ) {
+    // 誤って拒否した場合は再申請ダイアログ、永久拒否時は設定画面へ誘導する。
+    val requestGalleryAccess = rememberGalleryAccessRequester {
         showGallery = true
     }
 
@@ -271,13 +267,18 @@ private fun QuickCreateFromPhotos(vm: AppViewModel) {
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+    Text(
+        text = "一度に選べる写真は最大${AppViewModel.MAX_QUICK_CREATE_PHOTOS}枚です。",
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.primary,
+    )
 
     OutlinedButton(
-        onClick = { permissionLauncher.launch(galleryReadPermissions()) },
+        onClick = requestGalleryAccess,
         enabled = !vm.quickCreateBusy && !reading,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Text(if (reading) "写真を読み込み中…" else "写真を選択")
+        Text(if (reading) "写真を読み込み中…" else "写真を選択（最大${AppViewModel.MAX_QUICK_CREATE_PHOTOS}枚）")
     }
 
     if (vm.quickCreateBusy || reading) {
@@ -317,6 +318,7 @@ private fun QuickCreateFromPhotos(vm: AppViewModel) {
  * 端末ギャラリー(MediaStore)の写真をアプリ内のグリッドで表示し、複数選択する。
  * 端末標準のフォトピッカー(Photo Picker)は GPS を常にマスクするため使わず、
  * MediaStore の URI を直接扱う自前ピッカーにすることで EXIF の GPS を取得可能にする。
+ * 選択上限は [AppViewModel.MAX_QUICK_CREATE_PHOTOS] 枚。
  */
 @Composable
 private fun GalleryPhotoPicker(
@@ -324,8 +326,10 @@ private fun GalleryPhotoPicker(
     onConfirm: (List<Uri>) -> Unit,
 ) {
     val context = LocalContext.current
+    val maxPhotos = AppViewModel.MAX_QUICK_CREATE_PHOTOS
     var images by remember { mutableStateOf<List<GalleryImage>?>(null) }
     var selected by remember { mutableStateOf(setOf<Long>()) }
+    var hitLimit by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         images = withContext(Dispatchers.IO) { queryGalleryImages(context) }
@@ -343,7 +347,8 @@ private fun GalleryPhotoPicker(
         ) {
             TextButton(onClick = onCancel) { Text("キャンセル") }
             Text(
-                text = "写真を選択" + if (selected.isNotEmpty()) "（${selected.size}枚）" else "",
+                text = "写真を選択" +
+                    if (selected.isNotEmpty()) "（${selected.size}/${maxPhotos}）" else "（最大${maxPhotos}枚）",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
@@ -351,7 +356,10 @@ private fun GalleryPhotoPicker(
             TextButton(
                 onClick = {
                     onConfirm(
-                        images.orEmpty().filter { it.id in selected }.map { it.uri },
+                        images.orEmpty()
+                            .filter { it.id in selected }
+                            .take(maxPhotos)
+                            .map { it.uri },
                     )
                 },
                 enabled = selected.isNotEmpty(),
@@ -361,6 +369,46 @@ private fun GalleryPhotoPicker(
         }
 
         val loaded = images
+        if (loaded != null && loaded.isNotEmpty()) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        selected = loaded.take(maxPhotos).map { it.id }.toSet()
+                        hitLimit = loaded.size > maxPhotos
+                    },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("すべて選択")
+                }
+                OutlinedButton(
+                    onClick = {
+                        selected = emptySet()
+                        hitLimit = false
+                    },
+                    enabled = selected.isNotEmpty(),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("すべて解除")
+                }
+            }
+            Text(
+                text = if (hitLimit) {
+                    "一度に選べるのは最大${maxPhotos}枚です（新しい順に${maxPhotos}枚を選択しました）"
+                } else {
+                    "タップで選択。最大${maxPhotos}枚まで選べます。"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = if (hitLimit) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+        }
+
         when {
             loaded == null -> Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -392,10 +440,14 @@ private fun GalleryPhotoPicker(
                             .aspectRatio(1f)
                             .clip(RoundedCornerShape(4.dp))
                             .clickable {
-                                selected = if (isSelected) {
-                                    selected - image.id
+                                if (isSelected) {
+                                    selected = selected - image.id
+                                    hitLimit = false
+                                } else if (selected.size >= maxPhotos) {
+                                    hitLimit = true
                                 } else {
-                                    selected + image.id
+                                    selected = selected + image.id
+                                    hitLimit = false
                                 }
                             },
                     ) {

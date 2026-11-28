@@ -17,6 +17,9 @@ data class VerifiedPlace(
     val address: String?,
     val country: String?,
     val source: String,
+    val nearestStation: String? = null,
+    val businessHourOpen: String? = null,
+    val businessHourClose: String? = null,
 )
 
 /**
@@ -72,16 +75,20 @@ object PlaceVerifier {
 
     private fun buildOpenAiBody(place: RecognizedPlace, useWebSearch: Boolean): String {
         val prompt = StringBuilder()
-        prompt.append("次の地点情報をネット検索で確認し、正しい名称・住所・国名に直してください。\n")
+        prompt.append("次の地点情報をネット検索で確認し、正しい名称・住所・国名・最寄り駅・営業時間に直してください。\n")
         prompt.append("名称: ").append(place.name.orEmpty()).append('\n')
         prompt.append("住所: ").append(place.address.orEmpty()).append('\n')
         prompt.append("国名: ").append(place.country.orEmpty()).append('\n')
+        prompt.append("最寄り駅(参考): ").append(place.nearestStation.orEmpty()).append('\n')
         if (place.latitude != null && place.longitude != null) {
             prompt.append("緯度経度: ").append(place.latitude).append(',').append(place.longitude).append('\n')
         }
         prompt.append("出力は次のJSONのみで、前後に説明文やコードブロックを付けないでください。\n")
         prompt.append("{\"placeName\":\"正式名称(日本語。特定できなければ空文字)\",")
-        prompt.append("\"address\":\"住所(日本語。不明なら空文字)\",\"country\":\"国名(日本語。不明なら空文字)\"}")
+        prompt.append("\"address\":\"住所(日本語。不明なら空文字)\",\"country\":\"国名(日本語。不明なら空文字)\",")
+        prompt.append("\"nearestStation\":\"最寄り駅名(日本語。不明なら空文字)\",")
+        prompt.append("\"businessHourOpen\":\"営業開始(HH:mm。不明なら空文字)\",")
+        prompt.append("\"businessHourClose\":\"営業終了(HH:mm。不明なら空文字)\"}")
 
         return buildString {
             append("{\"model\":\"").append(escape(searchModel)).append("\",")
@@ -122,7 +129,15 @@ object PlaceVerifier {
         val name = str(obj, "placeName") ?: place.name
         val address = (str(obj, "address") ?: place.address)?.take(MAX_ADDRESS_LENGTH)
         if (name == null && address == null) return null
-        return VerifiedPlace(name, address, str(obj, "country") ?: place.country, "openai")
+        return VerifiedPlace(
+            name = name,
+            address = address,
+            country = str(obj, "country") ?: place.country,
+            source = "openai",
+            nearestStation = str(obj, "nearestStation") ?: place.nearestStation,
+            businessHourOpen = str(obj, "businessHourOpen") ?: place.businessHourOpen,
+            businessHourClose = str(obj, "businessHourClose") ?: place.businessHourClose,
+        )
     }
 
     /** OpenAI Chat Completions へ POST し (HTTPステータス, レスポンス本文) を返す */

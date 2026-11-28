@@ -247,7 +247,7 @@ private fun loadScaledBitmap(context: Context, uri: Uri): Bitmap {
 
 /**
  * 地点に紐づく動画の参照。videos フィールド(改行区切り)の1件を表す。
- * 外部URL(YouTube/TikTok等)またはアップロード動画の S3 キー(planID/videoID)のいずれか。
+ * 外部URL(YouTube/TikTok等)またはアップロード動画の ID / S3 キー。
  */
 sealed interface SpotVideoRef {
     /** YouTube(埋め込みURL) */
@@ -259,9 +259,29 @@ sealed interface SpotVideoRef {
     /** それ以外の外部URL */
     data class Web(val url: String) : SpotVideoRef
 
-    /** アップロード動画(S3キー planID/videoID) */
-    data class S3(val key: String) : SpotVideoRef
+    /**
+     * アップロード動画。
+     * [stored] は Web 互換の videoID、または旧 Android の `planId/videoId`。
+     */
+    data class S3(val stored: String) : SpotVideoRef
 }
+
+/** 地点動画の最大長(秒)。アップロード時に強制する。 */
+const val MAX_SPOT_VIDEO_SECONDS = 30
+
+/** 1地点あたり登録できる動画は1件まで(外部URL / アップロード共通) */
+const val MAX_SPOT_VIDEOS = 1
+
+/** 端末アップロードで許可する動画 MIME(主流フォーマット) */
+val ALLOWED_SPOT_VIDEO_MIME_TYPES = setOf(
+    "video/mp4",
+    "video/quicktime", // .mov
+    "video/webm",
+    "video/3gpp",
+    "video/3gpp2",
+    "video/x-m4v",
+    "video/mpeg",
+)
 
 private val YOUTUBE_ID_REGEX =
     Regex("(?:youtube\\.com/(?:watch\\?v=|embed/|shorts/|live/)|youtu\\.be/)([A-Za-z0-9_-]{6,})")
@@ -288,6 +308,18 @@ fun parseSpotVideoRef(video: String): SpotVideoRef {
         return SpotVideoRef.Web(v)
     }
     return SpotVideoRef.S3(v)
+}
+
+/**
+ * S3 protected 上の実キーを返す。
+ * Web は videoID のみ保存し取得時に `tripPlanID/videoID` を組み立てる。
+ * 旧 Android は既に `planId/videoId` を保存している場合がある。
+ */
+fun resolveSpotVideoStorageKey(planId: String?, stored: String): String {
+    val key = stored.trim()
+    if (key.isEmpty()) return key
+    if (key.contains('/')) return key
+    return if (!planId.isNullOrBlank()) "$planId/$key" else key
 }
 
 /** 動画一覧に表示するラベル(Web版 spot.tsx の動画表示相当) */

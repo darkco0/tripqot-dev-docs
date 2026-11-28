@@ -5,14 +5,20 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.media.MediaPlayer
+import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.MediaController
+import android.widget.VideoView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -83,8 +89,10 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
     var showShare by remember { mutableStateOf(false) }
     var showQuote by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showExportMenu by remember { mutableStateOf(false) }
     var commentText by remember { mutableStateOf("") }
     var translateMenu by remember { mutableStateOf(false) }
+    val context = LocalContext.current
 
     LazyColumn(
         modifier = Modifier
@@ -229,45 +237,111 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
         }
 
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // ボタンが折り返して縦にならないよう、等幅・コンパクトにする
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
                 val liked = vm.isLiked(plan)
-                OutlinedButton(onClick = { vm.toggleLike() }) {
-                    Text(if (liked) "いいね解除" else "いいね")
+                val btnPad = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                val btnMod = Modifier.weight(1f)
+                if (vm.isAdmin()) {
+                    // おすすめは公開旅程のみ表示(非公開には付けない)
+                    if (plan.accessLevel == "public") {
+                        val recommended =
+                            plan.tripPlanCategories?.contains(AppViewModel.RECOMMEND_CATEGORY) == true
+                        OutlinedButton(
+                            onClick = { vm.toggleRecommendCategory() },
+                            modifier = btnMod,
+                            contentPadding = btnPad,
+                            enabled = !vm.detailBusy,
+                        ) {
+                            Text(
+                                text = if (recommended) "★おすすめ" else "☆おすすめ",
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = { vm.toggleLike() },
+                        modifier = btnMod,
+                        contentPadding = btnPad,
+                    ) {
+                        Text(
+                            text = if (liked) "いいね解除" else "いいね",
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { showShare = true },
+                        modifier = btnMod,
+                        contentPadding = btnPad,
+                    ) {
+                        Text("共有", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    }
+                    if (!vm.isMyPlan(plan)) {
+                        OutlinedButton(
+                            onClick = { showQuote = true },
+                            modifier = btnMod,
+                            contentPadding = btnPad,
+                        ) {
+                            Text("引用", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                        }
+                    }
                 }
-                OutlinedButton(onClick = { showShare = true }) {
-                    Text("共有")
-                }
-                if (!vm.isMyPlan(plan)) {
-                    OutlinedButton(onClick = { showQuote = true }) {
-                        Text("引用")
+                Box(modifier = btnMod) {
+                    OutlinedButton(
+                        onClick = { showExportMenu = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = btnPad,
+                    ) {
+                        Text("出力", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    }
+                    DropdownMenu(
+                        expanded = showExportMenu,
+                        onDismissRequest = { showExportMenu = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Excel (CSV)") },
+                            onClick = {
+                                showExportMenu = false
+                                runCatching { shareTripPlanAsExcel(context, plan) }
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("PDF") },
+                            onClick = {
+                                showExportMenu = false
+                                runCatching { shareTripPlanAsPdf(context, plan) }
+                            },
+                        )
                     }
                 }
                 if (vm.isMyPlan(plan)) {
-                    Button(
+                    OutlinedButton(
                         onClick = {
                             vm.navigate(AppRoute.TripEdit(route.username, route.tripPlanID))
                         },
+                        modifier = btnMod,
+                        contentPadding = btnPad,
                     ) {
-                        Text("編集")
+                        Text("編集", style = MaterialTheme.typography.labelMedium, maxLines = 1)
                     }
-                    OutlinedButton(onClick = { showDeleteConfirm = true }) {
-                        Text("削除")
+                    OutlinedButton(
+                        onClick = { showDeleteConfirm = true },
+                        modifier = btnMod,
+                        contentPadding = btnPad,
+                    ) {
+                        Text("削除", style = MaterialTheme.typography.labelMedium, maxLines = 1)
                     }
                 }
             }
         }
 
         vm.deletePlanError?.let { item { ErrorText(it) } }
-
-        if (vm.isMyPlan(plan) && !plan.editingUser.isNullOrBlank() && plan.editingUser != vm.username) {
-            item {
-                Text(
-                    text = "現在「${plan.editingUser}」が編集中です。",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
-        }
 
         item {
             Text(
@@ -874,6 +948,7 @@ private fun SpotRow(
     playingVideo?.let { video ->
         VideoPlayerDialog(
             vm = vm,
+            planId = planId,
             identityID = plan.identityID,
             video = video,
             onDismiss = { playingVideo = null },
@@ -881,69 +956,138 @@ private fun SpotRow(
     }
 }
 
-/** 地点の動画を再生するダイアログ。YouTube/TikTok は埋め込み、アップロード動画は署名付きURLで再生。 */
+/** 動画再生ソース(埋め込みURL or S3署名付き直リンク) */
+private sealed interface SpotVideoPlayerSource {
+    data class Embed(val url: String) : SpotVideoPlayerSource
+    data class Direct(val url: String) : SpotVideoPlayerSource
+}
+
+/**
+ * 地点の動画を再生するダイアログ。
+ * YouTube/TikTok は WebView 埋め込み、アップロード動画は VideoView + 署名付き URL
+ * (WebView の data HTML だと署名 URL の & や混合コンテンツで再生できないため)。
+ */
 @Composable
 private fun VideoPlayerDialog(
     vm: AppViewModel,
+    planId: String,
     identityID: String?,
     video: String,
     onDismiss: () -> Unit,
 ) {
-    var source by remember(video) { mutableStateOf<Pair<Boolean, String>?>(null) }
-    LaunchedEffect(video) {
-        source = when (val ref = parseSpotVideoRef(video)) {
-            is SpotVideoRef.YouTube -> false to ref.embedUrl
-            is SpotVideoRef.TikTok -> false to ref.embedUrl
-            is SpotVideoRef.Web -> false to ref.url
-            is SpotVideoRef.S3 -> {
-                val url = vm.imageUrl(ref.key, identityID)
-                if (url == null) {
-                    null
-                } else {
-                    true to (
-                        "<html><body style=\"margin:0;background:#000;\">" +
-                            "<video src=\"$url\" controls autoplay playsinline " +
-                            "style=\"width:100%;height:100%;\"></video></body></html>"
-                        )
+    var source by remember(video, planId) { mutableStateOf<SpotVideoPlayerSource?>(null) }
+    var loadError by remember(video) { mutableStateOf<String?>(null) }
+    var playError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(video, planId) {
+        loadError = null
+        playError = null
+        source = null
+        source = try {
+            when (val ref = parseSpotVideoRef(video)) {
+                is SpotVideoRef.YouTube -> SpotVideoPlayerSource.Embed(ref.embedUrl)
+                is SpotVideoRef.TikTok -> SpotVideoPlayerSource.Embed(ref.embedUrl)
+                is SpotVideoRef.Web -> SpotVideoPlayerSource.Embed(ref.url)
+                is SpotVideoRef.S3 -> {
+                    val key = resolveSpotVideoStorageKey(planId, ref.stored)
+                    val url = vm.imageUrl(key, identityID)
+                        ?: throw IllegalStateException("動画URLの取得に失敗しました")
+                    SpotVideoPlayerSource.Direct(url)
                 }
             }
+        } catch (e: Exception) {
+            loadError = e.message ?: "動画を開けませんでした"
+            null
         }
     }
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp)
-                .aspectRatio(16f / 9f)
-                .background(Color.Black),
-            contentAlignment = Alignment.Center,
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            val src = source
-            if (src == null) {
-                CircularProgressIndicator(modifier = Modifier.size(32.dp))
-            } else {
-                AndroidView(
-                    factory = { ctx ->
-                        WebView(ctx).apply {
-                            settings.javaScriptEnabled = true
-                            settings.domStorageEnabled = true
-                            settings.mediaPlaybackRequiresUserGesture = false
-                            webViewClient = WebViewClient()
-                        }
-                    },
-                    update = { webView ->
-                        val (isHtml, content) = src
-                        if (isHtml) {
-                            webView.loadDataWithBaseURL(null, content, "text/html", "utf-8", null)
-                        } else {
-                            webView.loadUrl(content)
-                        }
-                    },
-                    modifier = Modifier.fillMaxSize(),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = spotVideoLabel(video),
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleSmall,
                 )
+                TextButton(onClick = onDismiss) {
+                    Text("閉じる", color = Color.White)
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 9f)
+                    .background(Color.Black),
+                contentAlignment = Alignment.Center,
+            ) {
+                when {
+                    loadError != null || playError != null -> Text(
+                        text = loadError ?: playError.orEmpty(),
+                        color = Color.White,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(16.dp),
+                    )
+                    source == null -> CircularProgressIndicator(modifier = Modifier.size(32.dp))
+                    else -> {
+                        val src = source!!
+                        when (src) {
+                            is SpotVideoPlayerSource.Embed -> AndroidView(
+                                factory = { ctx ->
+                                    WebView(ctx).apply {
+                                        settings.javaScriptEnabled = true
+                                        settings.domStorageEnabled = true
+                                        settings.mediaPlaybackRequiresUserGesture = false
+                                        webViewClient = WebViewClient()
+                                        webChromeClient = WebChromeClient()
+                                    }
+                                },
+                                update = { it.loadUrl(src.url) },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                            is SpotVideoPlayerSource.Direct -> AndroidView(
+                                factory = { ctx ->
+                                    VideoView(ctx).apply {
+                                        val controller = MediaController(ctx)
+                                        controller.setAnchorView(this)
+                                        setMediaController(controller)
+                                        setOnErrorListener { _, what, extra ->
+                                            playError = "再生に失敗しました ($what/$extra)"
+                                            true
+                                        }
+                                        setOnPreparedListener { mp: MediaPlayer ->
+                                            mp.isLooping = false
+                                            start()
+                                        }
+                                        setVideoURI(Uri.parse(src.url))
+                                        layoutParams = FrameLayout.LayoutParams(
+                                            FrameLayout.LayoutParams.MATCH_PARENT,
+                                            FrameLayout.LayoutParams.MATCH_PARENT,
+                                        )
+                                    }
+                                },
+                                update = { view ->
+                                    if (view.tag != src.url) {
+                                        view.tag = src.url
+                                        view.setVideoURI(Uri.parse(src.url))
+                                    }
+                                },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                    }
+                }
             }
         }
     }

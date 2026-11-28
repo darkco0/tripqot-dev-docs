@@ -168,37 +168,39 @@ class AiChatRepository {
         throw IllegalStateException("タイムアウトしました。時間をおいて再度お試しください。")
     }
 
-    /** 公開された旅程の一覧を取得(AWS_IAM / ゲストでも可) */
+    /** 公開された旅程の一覧を取得。管理者(asAdmin)は USER_POOLS で非公開も含む。 */
     suspend fun listPublishedTripPlans(
         page: Int = 1,
         orderBy: String = "firstPublishedOn",
+        asAdmin: Boolean = false,
     ): List<TripPlanOverview> =
         ApiClient.query(
-            ApiClient.API_IAM,
+            if (asAdmin) ApiClient.API_USER_POOLS else ApiClient.API_IAM,
             GraphQLDocuments.LIST_PUBLISHED_TRIP_PLANS,
             mapOf("page" to page, "orderBy" to orderBy),
             ListPublishedTripPlansData::class.java,
         )?.listPublishedTripPlans?.tripPlanOverviews ?: emptyList()
 
-    /** 公開旅程の一覧を総件数つきで取得(ページング用) */
+    /** 公開旅程の一覧を総件数つきで取得(ページング用)。管理者は非公開も含む。 */
     suspend fun listPublishedTripPlansPage(
         page: Int = 1,
         orderBy: String = "firstPublishedOn",
+        asAdmin: Boolean = false,
     ): ListPublishedTripPlansResult? =
         ApiClient.query(
-            ApiClient.API_IAM,
+            if (asAdmin) ApiClient.API_USER_POOLS else ApiClient.API_IAM,
             GraphQLDocuments.LIST_PUBLISHED_TRIP_PLANS,
             mapOf("page" to page, "orderBy" to orderBy),
             ListPublishedTripPlansData::class.java,
         )?.listPublishedTripPlans
 
     /**
-     * 特定ユーザの公開旅程を取得(Web版個人ページの listPublishedTripPlans(username) と同じ)。
+     * 特定ユーザの旅程一覧。管理者は非公開も含む。
      * NOTE: バックエンドは username 指定時に orderBy を併用できないため page/orderBy は渡さない。
      */
-    suspend fun listUserTripPlans(username: String): List<TripPlanOverview> =
+    suspend fun listUserTripPlans(username: String, asAdmin: Boolean = false): List<TripPlanOverview> =
         ApiClient.query(
-            ApiClient.API_IAM,
+            if (asAdmin) ApiClient.API_USER_POOLS else ApiClient.API_IAM,
             GraphQLDocuments.LIST_PUBLISHED_TRIP_PLANS,
             mapOf("username" to username),
             ListPublishedTripPlansData::class.java,
@@ -389,14 +391,18 @@ class AiChatRepository {
 
     // ---------------------------------------------------------- 旅程詳細/作成/編集
 
-    /** 他人の公開旅程の詳細を取得(公開データ / AWS_IAM) */
+    /**
+     * 他人の旅程詳細を取得。
+     * 通常は AWS_IAM(公開範囲のみ)。管理者(asAdmin)は USER_POOLS で非公開・全地点を取得。
+     */
     suspend fun getPublishedTripPlan(
         username: String,
         tripPlanID: String,
         accessCode: String? = null,
+        asAdmin: Boolean = false,
     ): TripPlan? =
         ApiClient.query(
-            ApiClient.API_IAM,
+            if (asAdmin) ApiClient.API_USER_POOLS else ApiClient.API_IAM,
             GraphQLDocuments.GET_PUBLISHED_TRIP_PLAN,
             mapOf("username" to username, "tripPlanID" to tripPlanID, "accessCode" to accessCode),
             GetPublishedTripPlanData::class.java,

@@ -20,11 +20,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -292,11 +295,10 @@ private fun PlanPhotosCard(vm: AppViewModel, plan: TripPlan) {
         }
     }
 
-    // ギャラリーへのアクセス権限を先に要求してから、システムファイル選択を開く
-    // (写真のEXIF位置情報を読み取るため、システム写真選択ではなくファイル選択を使う)
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions(),
-    ) { launcher.launch(arrayOf("image/*")) }
+    // ギャラリー権限 → 許可後にファイル選択。誤拒否時は再申請、永久拒否時は設定へ。
+    val requestGalleryAccess = rememberGalleryAccessRequester {
+        launcher.launch(arrayOf("image/*"))
+    }
 
     val photos = plan.tripPlanPhotoList?.mapNotNull { it.photoID } ?: emptyList()
 
@@ -415,7 +417,7 @@ private fun PlanPhotosCard(vm: AppViewModel, plan: TripPlan) {
             }
 
             OutlinedButton(
-                onClick = { permissionLauncher.launch(galleryReadPermissions()) },
+                onClick = requestGalleryAccess,
                 enabled = !vm.editBusy && !compressing,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -474,30 +476,55 @@ private fun RouteEditCard(
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Column(
+                        Row(
                             modifier = Modifier
                                 .weight(1f)
-                                .clickable { editingSpot = i },
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f))
+                                .clickable { editingSpot = i }
+                                .padding(horizontal = 10.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(
-                                text = spot.name ?: "(名称未設定)",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            val time = listOfNotNull(
-                                spot.arrivalTime?.takeIf { it.isNotBlank() },
-                                spot.departureTime?.takeIf { it.isNotBlank() },
-                            ).joinToString("-")
-                            val transport = transportationLabel(spot.transportation)
-                            val sub = listOf(time, transport).filter { it.isNotBlank() }.joinToString(" / ")
-                            if (sub.isNotBlank()) {
-                                Text(sub, style = MaterialTheme.typography.labelSmall)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = spot.name ?: "(名称未設定)",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                val time = listOfNotNull(
+                                    spot.arrivalTime?.takeIf { it.isNotBlank() },
+                                    spot.departureTime?.takeIf { it.isNotBlank() },
+                                ).joinToString("-")
+                                val transport = transportationLabel(spot.transportation)
+                                val sub = listOf(time, transport)
+                                    .filter { it.isNotBlank() }
+                                    .joinToString(" / ")
+                                if (sub.isNotBlank()) {
+                                    Text(sub, style = MaterialTheme.typography.labelSmall)
+                                }
+                                Text(
+                                    text = "▶ タップしてこの地点を編集",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Bold,
+                                )
                             }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = "編集",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(28.dp),
+                            )
                         }
                         if (spots.size > 1) {
-                            TextButton(onClick = { vm.deleteSpot(routeIndex, i) }, enabled = !vm.editBusy) {
+                            TextButton(
+                                onClick = { vm.deleteSpot(routeIndex, i) },
+                                enabled = !vm.editBusy,
+                            ) {
                                 Text("削除")
                             }
                         }
@@ -589,35 +616,60 @@ private fun SpotEditDialog(
                 .ifEmpty { listOfNotNull(spot.thumbnailID?.takeIf { it.isNotBlank() }) },
         )
     }
-    var videos by remember { mutableStateOf(parseSpotVideos(spot.videos)) }
+    var videos by remember {
+        mutableStateOf(parseSpotVideos(spot.videos).take(MAX_SPOT_VIDEOS))
+    }
     var videoInput by remember { mutableStateOf("") }
+    var videoError by remember { mutableStateOf<String?>(null) }
     var aiGenerating by remember { mutableStateOf(false) }
     var uploadingVideo by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val canAddVideo = videos.size < MAX_SPOT_VIDEOS
 
-    // 端末から選択した動画を S3 へアップロードし、地点に紐づける
+    // 端末から選択した動画を S3 へアップロードし、地点に紐づける(1地点1本・30秒以内)
     val videoPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
         val pid = planId
         if (uri != null && !pid.isNullOrBlank()) {
+            if (!canAddVideo) {
+                videoError = "1つの地点に登録できる動画は${MAX_SPOT_VIDEOS}本までです。先に削除してください。"
+                return@rememberLauncherForActivityResult
+            }
             scope.launch {
                 uploadingVideo = true
-                val key = runCatching { vm.uploadSpotVideo(context, pid, uri) }.getOrNull()
-                if (key != null) videos = videos + key
+                videoError = null
+                runCatching { vm.uploadSpotVideo(context, pid, uri) }
+                    .onSuccess { id -> videos = listOf(id) }
+                    .onFailure { e ->
+                        videoError = e.message ?: "動画のアップロードに失敗しました"
+                    }
                 uploadingVideo = false
             }
         }
     }
 
-    // 写真を選択し直したら、その写真から AI が旅行小記を自動生成してメモへ反映する
+    // 写真を選び直したら AI で旅行小記・住所・最寄り駅・営業時間を補完(空欄のみ上書き)
     val initialPhotos = remember { selectedPhotos }
     LaunchedEffect(selectedPhotos) {
         if (selectedPhotos == initialPhotos || selectedPhotos.isEmpty()) return@LaunchedEffect
         aiGenerating = true
-        val generated = vm.generateSpotNote(context, planId, identityID, selectedPhotos)
-        if (!generated.isNullOrBlank()) note = generated
+        val place = vm.generateSpotPlaceFromPhotos(context, planId, identityID, selectedPhotos)
+        if (place != null) {
+            if (!place.note.isNullOrBlank()) note = place.note
+            if (address.isBlank() && !place.address.isNullOrBlank()) address = place.address
+            if (nearestStation.isBlank() && !place.nearestStation.isNullOrBlank()) {
+                nearestStation = place.nearestStation
+            }
+            if (open.isBlank() && !place.businessHourOpen.isNullOrBlank()) {
+                open = place.businessHourOpen
+            }
+            if (close.isBlank() && !place.businessHourClose.isNullOrBlank()) {
+                close = place.businessHourClose
+            }
+            if (name.isBlank() && !place.name.isNullOrBlank()) name = place.name
+        }
         aiGenerating = false
     }
 
@@ -644,7 +696,7 @@ private fun SpotEditDialog(
                             "spotType" to (spot.spotType ?: ""),
                             "photoIDs" to selectedPhotos,
                             "thumbnailID" to (selectedPhotos.firstOrNull() ?: ""),
-                            "videos" to joinSpotVideos(videos),
+                            "videos" to joinSpotVideos(videos.take(MAX_SPOT_VIDEOS)),
                         ),
                     )
                 },
@@ -806,11 +858,17 @@ private fun SpotEditDialog(
                     }
                 }
 
-                // 地点に紐づける動画(Web版 edit-spot 相当: YouTube/TikTokの外部リンク or 端末からアップロード)
+                // 地点に紐づける動画(1地点1本・最大30秒。YouTube/TikTok URL または端末アップロード)
                 Text(
-                    text = "動画（${videos.size}件）",
+                    text = "動画（${videos.size}/${MAX_SPOT_VIDEOS}）",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = "1地点につき1本まで。端末アップロードは${MAX_SPOT_VIDEO_SECONDS}秒以内" +
+                        "（MP4 / MOV / WebM / 3GP など）。",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 videos.forEach { video ->
                     Row(
@@ -823,35 +881,76 @@ private fun SpotEditDialog(
                             maxLines = 1,
                             modifier = Modifier.weight(1f),
                         )
-                        TextButton(onClick = { videos = videos - video }) { Text("削除") }
+                        TextButton(
+                            onClick = {
+                                videos = emptyList()
+                                videoError = null
+                            },
+                        ) { Text("削除") }
                     }
                 }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    OutlinedTextField(
-                        value = videoInput,
-                        onValueChange = { videoInput = it },
-                        label = { Text("YouTube/TikTokのURL") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(
+                if (canAddVideo) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        OutlinedTextField(
+                            value = videoInput,
+                            onValueChange = { videoInput = it },
+                            label = { Text("YouTube/TikTokのURL") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(
+                            onClick = {
+                                val v = videoInput.trim()
+                                if (v.startsWith("http://") || v.startsWith("https://")) {
+                                    videos = listOf(v)
+                                    videoInput = ""
+                                    videoError = null
+                                } else {
+                                    videoError = "http(s) の URL を入力してください"
+                                }
+                            },
+                        ) { Text("追加") }
+                    }
+                    OutlinedButton(
                         onClick = {
-                            val v = videoInput.trim()
-                            if (v.startsWith("http://") || v.startsWith("https://")) {
-                                videos = videos + v
-                                videoInput = ""
-                            }
+                            videoError = null
+                            videoPicker.launch(
+                                arrayOf(
+                                    "video/mp4",
+                                    "video/quicktime",
+                                    "video/webm",
+                                    "video/3gpp",
+                                    "video/x-m4v",
+                                    "video/*",
+                                ),
+                            )
                         },
-                    ) { Text("追加") }
+                        enabled = !uploadingVideo && !planId.isNullOrBlank(),
+                    ) {
+                        Text(
+                            if (uploadingVideo) {
+                                "アップロード中…"
+                            } else {
+                                "端末から動画をアップロード（${MAX_SPOT_VIDEO_SECONDS}秒以内）"
+                            },
+                        )
+                    }
+                } else {
+                    Text(
+                        text = "別の動画にする場合は、先に削除してください。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
-                OutlinedButton(
-                    onClick = { videoPicker.launch(arrayOf("video/*")) },
-                    enabled = !uploadingVideo && !planId.isNullOrBlank(),
-                ) {
-                    Text(if (uploadingVideo) "アップロード中…" else "端末から動画をアップロード")
+                videoError?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
                 }
             }
         },

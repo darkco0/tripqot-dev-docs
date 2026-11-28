@@ -429,7 +429,7 @@ class AppViewModel : ViewModel() {
                     authMessage = "追加の確認が必要です"
                 }
             } catch (e: Exception) {
-                authMessage = friendlyAuthError(e)
+                authMessage = friendlySignInError(e)
             } finally {
                 authBusy = false
             }
@@ -456,32 +456,92 @@ class AppViewModel : ViewModel() {
         }
     }
 
+    private fun emailFormatError(email: String): String? {
+        val trimmed = email.trim()
+        if (trimmed.isBlank()) return "新規登録にはメールアドレスが必要です"
+        // Cognito が受け付ける簡易形式チェック
+        val ok = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$").matches(trimmed)
+        return if (ok) null else "メールアドレスの形式が正しくありません"
+    }
+
+    /** Amplify/Cognito 例外の message・cause・クラス名をまとめて照合できるようにする */
+    private fun authErrorBlob(e: Throwable): String {
+        val parts = mutableListOf<String>()
+        var cur: Throwable? = e
+        var depth = 0
+        while (cur != null && depth < 8) {
+            cur.message?.takeIf { it.isNotBlank() }?.let { parts.add(it) }
+            parts.add(cur.javaClass.name)
+            parts.add(cur.javaClass.simpleName)
+            cur = cur.cause
+            depth++
+        }
+        return parts.joinToString("\n")
+    }
+
     /** Cognito のエラーを利用者向けの日本語メッセージに変換する */
     private fun friendlyAuthError(e: Exception): String {
-        val text = e.message ?: ""
+        val text = authErrorBlob(e)
         return when {
-            text.contains("NotAuthorizedException", ignoreCase = true) ||
+            text.contains("UsernameExists", ignoreCase = true) ->
+                "このユーザー名は既に登録されています。ログインしてください。"
+            text.contains("AliasExists", ignoreCase = true) ->
+                "このメールアドレスは既に登録されています。別のメールかログインをお試しください。"
+            text.contains("InvalidPassword", ignoreCase = true) ||
+                text.contains("Password did not conform", ignoreCase = true) ->
+                "パスワードの形式が正しくありません。8文字以上で英大文字・英小文字・数字を含めてください。"
+            text.contains("InvalidParameter", ignoreCase = true) ->
+                "入力内容に問題があります。ユーザー名・メールアドレス・パスワードを確認してください。"
+            text.contains("CodeDelivery", ignoreCase = true) ->
+                "確認メールを送信できませんでした。メールアドレスを確認してください。"
+            text.contains("UserNotConfirmed", ignoreCase = true) ->
+                "メールの確認が完了していません。確認コードを入力してください。"
+            text.contains("CodeMismatch", ignoreCase = true) -> "確認コードが正しくありません"
+            text.contains("ExpiredCode", ignoreCase = true) ->
+                "確認コードの有効期限が切れています。再送信するか新規登録からやり直してください。"
+            text.contains("LimitExceeded", ignoreCase = true) ||
+                text.contains("TooManyRequests", ignoreCase = true) ->
+                "試行回数が上限に達しました。しばらくしてからお試しください"
+            text.contains("PasswordResetRequired", ignoreCase = true) -> "パスワードの再設定が必要です"
+            text.contains("UserNotFound", ignoreCase = true) -> "ユーザーが見つかりません"
+            text.contains("NotAuthorized", ignoreCase = true) ||
                 text.contains("Incorrect username or password", ignoreCase = true) ->
                 "ユーザー名またはパスワードが正しくありません"
-            // Cognito が「ユーザー不在」を隠すために返す汎用メッセージ
             text.contains("not authorized", ignoreCase = true) ->
                 "ユーザー名またはパスワードが正しくありません"
-            text.contains("UserNotFoundException", ignoreCase = true) -> "ユーザーが見つかりません"
-            text.contains("InvalidPasswordException") -> "パスワードの形式が正しくありません"
-            text.contains("UsernameExistsException") -> "このユーザー名は既に登録されています"
-            text.contains("CodeMismatchException") -> "確認コードが正しくありません"
-            text.contains("LimitExceededException") -> "試行回数が上限に達しました。しばらくしてからお試しください"
-            text.contains("UserNotConfirmedException") -> "メールの確認が完了していません"
-            text.contains("PasswordResetRequiredException") -> "パスワードの再設定が必要です"
-            text.isNotBlank() -> text
+            e.message?.isNotBlank() == true -> e.message!!
             else -> "処理に失敗しました"
+        }
+    }
+
+    private fun friendlySignInError(e: Exception): String {
+        val base = friendlyAuthError(e)
+        return if (base == "ユーザー名またはパスワードが正しくありません") {
+            "ユーザー名またはパスワードが正しくありません。初めての方は「新規登録」を押してください。"
+        } else {
+            base
+        }
+    }
+
+    private fun friendlySignUpError(e: Exception): String {
+        val base = friendlyAuthError(e)
+        // 登録フローでログイン用メッセージが出ると原因が分からなくなる
+        return if (base == "ユーザー名またはパスワードが正しくありません") {
+            "登録に失敗しました。ユーザー名・メールアドレス・パスワードを確認してください。"
+        } else {
+            base
         }
     }
 
     fun signUp(user: String, password: String, email: String) {
         val name = user.trim()
+        val mail = email.trim()
         if (name.isBlank() || password.isBlank()) {
             authMessage = "ユーザー名とパスワードを入力してください"
+            return
+        }
+        emailFormatError(mail)?.let {
+            authMessage = it
             return
         }
         passwordPolicyError(password)?.let {
@@ -492,16 +552,16 @@ class AppViewModel : ViewModel() {
         authMessage = null
         viewModelScope.launch {
             try {
-                val result = doSignUp(name, password, email.trim().ifBlank { name })
+                val result = doSignUp(name, password, mail)
                 if (result.isSignUpComplete) {
                     // 登録完了後はそのままログインして会員画面へ
                     signInAfterRegistration(name, password)
                 } else {
                     needConfirm = true
-                    authMessage = "確認コードを入力してください"
+                    authMessage = "確認コードをメールに送信しました。メールを確認してコードを入力してください。"
                 }
             } catch (e: Exception) {
-                authMessage = friendlyAuthError(e)
+                authMessage = friendlySignUpError(e)
             } finally {
                 authBusy = false
             }
@@ -527,7 +587,7 @@ class AppViewModel : ViewModel() {
                     authMessage = "確認コードが正しくありません"
                 }
             } catch (e: Exception) {
-                authMessage = friendlyAuthError(e)
+                authMessage = friendlySignUpError(e)
             } finally {
                 authBusy = false
             }
@@ -536,17 +596,23 @@ class AppViewModel : ViewModel() {
 
     /** 新規登録(または確認)完了後に自動ログインし、会員画面へ進める */
     private suspend fun signInAfterRegistration(name: String, password: String) {
-        val result = doSignIn(name, password)
-        if (result.isSignedIn) {
-            username = fetchCurrentUsername() ?: name
+        try {
+            val result = doSignIn(name, password)
+            if (result.isSignedIn) {
+                username = fetchCurrentUsername() ?: name
+                needConfirm = false
+                // Web版 confirm-sign-up.tsx と同様、サインイン直後に User 初期レコードを作成する
+                ensureCurrentUserProfile()
+                authMessage = "登録が完了しました"
+                loadPlans()
+                loadProfile()
+            } else {
+                authMessage = "登録は完了しました。ログインしてください。"
+            }
+        } catch (e: Exception) {
+            // 登録自体は成功している可能性があるので、ログイン失敗を登録失敗と誤表示しない
             needConfirm = false
-            // Web版 confirm-sign-up.tsx と同様、サインイン直後に User 初期レコードを作成する
-            ensureCurrentUserProfile()
-            authMessage = "登録が完了しました"
-            loadPlans()
-            loadProfile()
-        } else {
-            authMessage = "登録は完了しました。ログインしてください。"
+            authMessage = "登録は完了しました。下の「ログイン」を押してください。"
         }
     }
 
@@ -701,15 +767,16 @@ class AppViewModel : ViewModel() {
         }
 
     /**
-     * 地点に紐づけた写真から AI(視覚モデル)で旅行小記を生成する。
+     * 地点に紐づけた写真から AI(視覚モデル)で旅行小記・住所・最寄り駅・営業時間を推定する。
      * 写真は S3 から一時ファイルへダウンロードして解析する。生成できなければ null を返す。
+     * 可能ならネット検索で照合して精度を上げる。
      */
-    suspend fun generateSpotNote(
+    suspend fun generateSpotPlaceFromPhotos(
         context: Context,
         planId: String?,
         identityID: String?,
         photoIDs: List<String>,
-    ): String? {
+    ): RecognizedPlace? {
         if (!PhotoAiRecognizer.isConfigured || planId.isNullOrBlank() || photoIDs.isEmpty()) return null
         val files = withContext(Dispatchers.IO) {
             photoIDs.filter { it.isNotBlank() }.take(AI_PHOTOS_PER_NODE).mapNotNull { photoId ->
@@ -723,22 +790,108 @@ class AppViewModel : ViewModel() {
         if (files.isEmpty()) return null
         val place = runCatching { PhotoAiRecognizer.recognize(files) }.getOrNull()
         files.forEach { runCatching { it.delete() } }
-        return place?.note?.takeIf { it.isNotBlank() }
+        if (place == null) return null
+        val verified = runCatching { PlaceVerifier.verify(place) }.getOrNull()
+        return if (verified != null) {
+            place.copy(
+                name = verified.name ?: place.name,
+                address = verified.address ?: place.address,
+                country = place.country ?: verified.country,
+                nearestStation = verified.nearestStation ?: place.nearestStation,
+                businessHourOpen = verified.businessHourOpen ?: place.businessHourOpen,
+                businessHourClose = verified.businessHourClose ?: place.businessHourClose,
+            )
+        } else {
+            place
+        }
     }
 
-    /** 端末から選択した動画を S3(protected) へアップロードし、保存用キー(planId/videoID)を返す */
+    /** @deprecated 互換のため残す。新規は [generateSpotPlaceFromPhotos] を使う */
+    suspend fun generateSpotNote(
+        context: Context,
+        planId: String?,
+        identityID: String?,
+        photoIDs: List<String>,
+    ): String? = generateSpotPlaceFromPhotos(context, planId, identityID, photoIDs)
+        ?.note?.takeIf { it.isNotBlank() }
+
+    /**
+     * 端末から選択した動画を S3(protected) へアップロードする。
+     * Web 版と同じく **videoID のみ** を返し、再生時に `planId/videoID` へ解決する。
+     * 長さは [MAX_SPOT_VIDEO_SECONDS] 秒以内、MIME は主流動画形式のみ許可。
+     */
     suspend fun uploadSpotVideo(context: Context, planId: String, uri: Uri): String {
-        val key = "$planId/${repo.newId()}"
-        val tmp = File.createTempFile("tripqot_video_", ".mp4", context.cacheDir)
+        val contentType = context.contentResolver.getType(uri)?.lowercase().orEmpty()
+        val mimeOk = contentType.startsWith("video/") && (
+            contentType in ALLOWED_SPOT_VIDEO_MIME_TYPES ||
+                contentType == "video/*" ||
+                contentType.substringBefore(';') in ALLOWED_SPOT_VIDEO_MIME_TYPES
+            )
+        if (contentType.isNotBlank() && !mimeOk) {
+            throw IllegalStateException(
+                "対応していない動画形式です（MP4 / MOV / WebM / 3GP などをご利用ください）",
+            )
+        }
+        val durationMs = withContext(Dispatchers.IO) { readVideoDurationMs(context, uri) }
+        if (durationMs != null && durationMs > MAX_SPOT_VIDEO_SECONDS * 1000L) {
+            throw IllegalStateException(
+                "動画は${MAX_SPOT_VIDEO_SECONDS}秒以内にしてください（現在 ${((durationMs + 999) / 1000)}秒）",
+            )
+        }
+        val videoId = repo.newId()
+        val key = "$planId/$videoId"
+        val ext = when {
+            contentType.contains("webm") -> ".webm"
+            contentType.contains("quicktime") || contentType.contains("mov") -> ".mov"
+            contentType.contains("3gpp") -> ".3gp"
+            else -> ".mp4"
+        }
+        val tmp = File.createTempFile("tripqot_video_", ext, context.cacheDir)
         withContext(Dispatchers.IO) {
             context.contentResolver.openInputStream(uri)?.use { input ->
                 tmp.outputStream().use { input.copyTo(it) }
+            } ?: throw IllegalStateException("動画を読み取れませんでした")
+            // コピー後にも長さを再確認(一部端末で URI 直読みが失敗するため)
+            if (durationMs == null) {
+                val copiedMs = readVideoDurationMs(tmp)
+                if (copiedMs != null && copiedMs > MAX_SPOT_VIDEO_SECONDS * 1000L) {
+                    throw IllegalStateException(
+                        "動画は${MAX_SPOT_VIDEO_SECONDS}秒以内にしてください（現在 ${((copiedMs + 999) / 1000)}秒）",
+                    )
+                }
             }
         }
-        val contentType = context.contentResolver.getType(uri) ?: "video/mp4"
-        repo.uploadImage(key, tmp, contentType)
-        runCatching { tmp.delete() }
-        return key
+        val uploadType = contentType.takeIf { it.startsWith("video/") } ?: "video/mp4"
+        try {
+            repo.uploadImage(key, tmp, uploadType)
+        } finally {
+            runCatching { tmp.delete() }
+        }
+        return videoId
+    }
+
+    private fun readVideoDurationMs(context: Context, uri: Uri): Long? {
+        val r = android.media.MediaMetadataRetriever()
+        return try {
+            r.setDataSource(context, uri)
+            r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+        } catch (_: Exception) {
+            null
+        } finally {
+            runCatching { r.release() }
+        }
+    }
+
+    private fun readVideoDurationMs(file: File): Long? {
+        val r = android.media.MediaMetadataRetriever()
+        return try {
+            r.setDataSource(file.absolutePath)
+            r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+        } catch (_: Exception) {
+            null
+        } finally {
+            runCatching { r.release() }
+        }
     }
 
     /** タイムラインの並び順(新着=firstPublishedOn / いいね順=likedCount / 引用順=quotedCount) */
@@ -814,7 +967,11 @@ class AppViewModel : ViewModel() {
             try {
                 val orderBy = plansOrderBy
                 val result = withGuestRetry {
-                    repo.listPublishedTripPlansPage(page = 1, orderBy = orderBy)
+                    repo.listPublishedTripPlansPage(
+                        page = 1,
+                        orderBy = orderBy,
+                        asAdmin = isAdmin(),
+                    )
                 }
                 // 取得中に並び順が変わっていたら結果を捨てる
                 if (orderBy != plansOrderBy) return@launch
@@ -843,7 +1000,11 @@ class AppViewModel : ViewModel() {
         viewModelScope.launch {
             try {
                 val result = withGuestRetry {
-                    repo.listPublishedTripPlansPage(page = next, orderBy = plansOrderBy)
+                    repo.listPublishedTripPlansPage(
+                        page = next,
+                        orderBy = plansOrderBy,
+                        asAdmin = isAdmin(),
+                    )
                 }
                 val items = result?.tripPlanOverviews ?: emptyList()
                 if (items.isEmpty()) {
@@ -992,10 +1153,11 @@ class AppViewModel : ViewModel() {
         closeSpotComments()
         viewModelScope.launch {
             try {
-                detailPlan = if (owner == username) {
-                    repo.getTripPlan(owner, planId)
-                } else {
-                    repo.getPublishedTripPlan(owner, planId, accessCode)
+                detailPlan = when {
+                    owner == username -> repo.getTripPlan(owner, planId)
+                    // 管理者は USER_POOLS で getPublishedTripPlan を呼び、非公開・全地点を取得
+                    isAdmin() -> repo.getPublishedTripPlan(owner, planId, accessCode, asAdmin = true)
+                    else -> repo.getPublishedTripPlan(owner, planId, accessCode, asAdmin = false)
                 }
                 if (detailPlan != null) {
                     loadSpotCommentCounts(owner, planId)
@@ -1025,10 +1187,10 @@ class AppViewModel : ViewModel() {
         detailError = null
         viewModelScope.launch {
             try {
-                detailPlan = if (owner == username) {
-                    repo.getTripPlan(owner, planId)
-                } else {
-                    repo.getPublishedTripPlan(owner, planId, detailAccessCode)
+                detailPlan = when {
+                    owner == username -> repo.getTripPlan(owner, planId)
+                    isAdmin() -> repo.getPublishedTripPlan(owner, planId, detailAccessCode, asAdmin = true)
+                    else -> repo.getPublishedTripPlan(owner, planId, detailAccessCode, asAdmin = false)
                 }
                 if (detailPlan != null) loadSpotCommentCounts(owner, planId)
             } catch (e: Exception) {
@@ -1042,8 +1204,45 @@ class AppViewModel : ViewModel() {
     fun isMyPlan(plan: TripPlan?): Boolean =
         plan?.username != null && plan.username == username
 
+    /** Web版 useCurrentUser.isAdmin と同じ(ユーザ名 admin) */
+    fun isAdmin(): Boolean = username == ADMIN_USERNAME
+
     fun isLiked(plan: TripPlan?): Boolean =
         plan?.likedUsernames?.contains(username) == true
+
+    /** おすすめカテゴリの追加/削除(管理者のみ・公開旅程向け) */
+    fun toggleRecommendCategory() {
+        val plan = detailPlan ?: return
+        if (!isAdmin()) {
+            detailMessage = "管理者のみおすすめを設定できます"
+            return
+        }
+        if (plan.accessLevel != "public") {
+            detailMessage = "非公開の旅程にはおすすめを付けられません"
+            return
+        }
+        val owner = plan.username ?: return
+        val planId = plan.tripPlanID ?: return
+        val has = plan.tripPlanCategories?.contains(RECOMMEND_CATEGORY) == true
+        detailBusy = true
+        viewModelScope.launch {
+            try {
+                val updated = repo.updateUserTripPlan(
+                    username = owner,
+                    tripPlanID = planId,
+                    accessCode = detailAccessCode,
+                    type = if (has) UPTYPE_CTGR_DEL else UPTYPE_CTGR_ADD,
+                    categoryName = RECOMMEND_CATEGORY,
+                )
+                if (updated != null) detailPlan = updated
+                detailMessage = if (has) "おすすめから外しました" else "おすすめに追加しました"
+            } catch (e: Exception) {
+                detailMessage = e.message ?: "おすすめの更新に失敗しました"
+            } finally {
+                detailBusy = false
+            }
+        }
+    }
 
     /** いいねの追加/解除(ログイン必須)。成功時は詳細を更新する */
     fun toggleLike() {
@@ -1430,7 +1629,7 @@ class AppViewModel : ViewModel() {
                     ?: throw IllegalStateException("ユーザーが見つかりません")
                 userPageUser = u
                 userPageStatistics = repo.getUserStatistics(username)
-                userPagePlans = repo.listUserTripPlans(username)
+                userPagePlans = repo.listUserTripPlans(username, asAdmin = isAdmin())
                 userPageAvatar = if (u.hasProfileImage == true) {
                     try {
                         repo.getImageUrl("profile", u.identityID)
@@ -1590,6 +1789,10 @@ class AppViewModel : ViewModel() {
         }
         if (inputs.isEmpty()) {
             quickCreateError = "写真を選択してください"
+            return
+        }
+        if (inputs.size > MAX_QUICK_CREATE_PHOTOS) {
+            quickCreateError = "一度に選べる写真は最大${MAX_QUICK_CREATE_PHOTOS}枚です"
             return
         }
         val photos = inputs.map { QuickPhoto(repo.newId(), it) }
@@ -1876,6 +2079,9 @@ class AppViewModel : ViewModel() {
                         name = verified.name ?: original.name,
                         address = verified.address ?: original.address,
                         country = original.country ?: verified.country,
+                        nearestStation = verified.nearestStation ?: original.nearestStation,
+                        businessHourOpen = verified.businessHourOpen ?: original.businessHourOpen,
+                        businessHourClose = verified.businessHourClose ?: original.businessHourClose,
                     )
                 }
                 onProgress(i + 1, entries.size)
@@ -1936,6 +2142,9 @@ class AppViewModel : ViewModel() {
                             spt["name"] = hotel.name.take(MAX_SPOT_NAME_LENGTH)
                             laddr = hotel.address ?: laddr
                             lurl = hotel.link
+                            if (!hotel.nearestStation.isNullOrBlank()) {
+                                spt["nearestStation"] = hotel.nearestStation
+                            }
                         }
                     }
                 }
@@ -1947,6 +2156,7 @@ class AppViewModel : ViewModel() {
                 if (country == null && !locinf.country.isNullOrBlank()) country = locinf.country
             }
             // AI が写真内容から推定した場所で不足分を補完する(GPS が無い写真でも地点名が付く)
+            // 最寄り駅・住所・営業時間も空欄なら埋める
             if (ai != null) {
                 if (spt["name"].toString().isBlank() && !ai.name.isNullOrBlank()) {
                     spt["name"] = ai.name.take(MAX_SPOT_NAME_LENGTH)
@@ -1957,11 +2167,42 @@ class AppViewModel : ViewModel() {
                 if (spt["address"] == null && !ai.address.isNullOrBlank()) {
                     spt["address"] = ai.address
                 }
+                if (spt["nearestStation"] == null && !ai.nearestStation.isNullOrBlank()) {
+                    spt["nearestStation"] = ai.nearestStation
+                }
+                if (spt["businessHourOpen"] == null && !ai.businessHourOpen.isNullOrBlank()) {
+                    spt["businessHourOpen"] = ai.businessHourOpen
+                }
+                if (spt["businessHourClose"] == null && !ai.businessHourClose.isNullOrBlank()) {
+                    spt["businessHourClose"] = ai.businessHourClose
+                }
                 // 地点の写真から生成した旅行小記を、この地点の注釈として設定する
                 if (!ai.note.isNullOrBlank()) {
                     spt["note"] = ai.note
                 }
                 if (country == null && !ai.country.isNullOrBlank()) country = ai.country
+            }
+            // 宿泊タイプで駅が未設定なら、近隣ホテル検索から最寄り駅を補完する
+            if (spt["nearestStation"] == null &&
+                (spt["spotType"] == "hotel" || ai?.spotType == "hotel")
+            ) {
+                val lat = psp.firstOrNull()?.lat ?: ai?.latitude
+                val lng = psp.firstOrNull()?.lng ?: ai?.longitude
+                if (lat != null && lng != null) {
+                    val hotel = try {
+                        RakutenHotels.search(lat, lng, "0.5").hotels.firstOrNull()
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (hotel != null) {
+                        if (!hotel.nearestStation.isNullOrBlank()) {
+                            spt["nearestStation"] = hotel.nearestStation
+                        }
+                        if (spt["address"] == null && !hotel.address.isNullOrBlank()) {
+                            spt["address"] = hotel.address
+                        }
+                    }
+                }
             }
             if (spt["name"].toString().isBlank()) {
                 spt["name"] = "思い出の場所"
@@ -3567,8 +3808,11 @@ class AppViewModel : ViewModel() {
         /** 新規地点の初期名「仮地点N」から番号を取り出す */
         private val TEMPORARY_SPOT_NAME_REGEX = Regex("""^仮地点(\d+)$""")
 
+        /** 写真からのクイック作成で一度に選べる写真の上限(選択 UI と一致) */
+        const val MAX_QUICK_CREATE_PHOTOS = 24
+
         /** 写真からの地点推定に使う AI 呼び出しの上限枚数 */
-        const val MAX_AI_PHOTOS = 24
+        const val MAX_AI_PHOTOS = MAX_QUICK_CREATE_PHOTOS
 
         /** AI 呼び出しの同時実行数 */
         const val MAX_AI_CONCURRENCY = 3
@@ -3576,8 +3820,9 @@ class AppViewModel : ViewModel() {
         /** 1地点の AI 解析でまとめて送る写真の最大枚数(旅行小記の生成に使う) */
         const val AI_PHOTOS_PER_NODE = 3
 
-        /** Web版 Constant.ts の recommendCategory と同じ値 */
+        /** Web版 Constant.ts の recommendCategory / adminUsername と同じ値 */
         const val RECOMMEND_CATEGORY = "おすすめ"
+        const val ADMIN_USERNAME = "admin"
 
         // Web版 TRIPPLAN_UPTYPE と同じ値
         const val UPTYPE_START = 1
@@ -3588,6 +3833,8 @@ class AppViewModel : ViewModel() {
         const val UPTYPE_SPOT_DEL = 7
         const val UPTYPE_ATTR_UPD = 8
         const val UPTYPE_END = 9
+        const val UPTYPE_CTGR_ADD = 11
+        const val UPTYPE_CTGR_DEL = 12
 
         /** Web版 Constant.ts の MAX_SPOT_NAME_LENGTH と同じ値 */
         const val MAX_SPOT_NAME_LENGTH = 30
