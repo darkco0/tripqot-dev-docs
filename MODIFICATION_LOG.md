@@ -23,7 +23,7 @@ Agent 改完并准备 commit / 发版时必须更新本文件。
 - 内容：
   - Amplify job 149 因 `ExportTripPlanButton` 的 `TripPlan | TripPlanNotOwner` 类型错误失败，生产未更新
   - 放宽导出按钮 props 类型后重新 `prod→main`
-- 发布：CodeCommit / Amplify 重建中
+- 发布：CodeCommit `8321371` / Amplify job **150 SUCCEED**
 
 ## 2026-11-28 — 发版 Android 1.0.7 + Amplify（管理员/导出/注册/键盘等）
 
