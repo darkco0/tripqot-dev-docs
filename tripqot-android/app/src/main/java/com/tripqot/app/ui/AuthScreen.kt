@@ -2,6 +2,7 @@ package com.tripqot.app.ui
 
 import android.content.Intent
 import android.net.Uri
+import android.view.autofill.AutofillManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -33,13 +34,16 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.AutofillType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -53,10 +57,30 @@ import coil.compose.AsyncImage
 import com.tripqot.app.data.model.TripPlanOverview
 import com.tripqot.app.data.model.UserProfile
 import com.tripqot.app.data.model.UserStatistics
+import kotlinx.coroutines.delay
 
 @Composable
 fun AuthScreen(vm: AppViewModel) {
-    if (vm.username != null) {
+    val context = LocalContext.current
+    // 既にログイン済みならすぐプロフィール。新規ログイン時は保存ダイアログのため一瞬サインイン画面を残す。
+    var showProfile by remember { mutableStateOf(vm.username != null) }
+
+    LaunchedEffect(vm.username) {
+        if (vm.username == null) {
+            showProfile = false
+            return@LaunchedEffect
+        }
+        if (!showProfile) {
+            // ログイン成功直後: Autofill に「保存しますか」を出させる
+            runCatching {
+                context.getSystemService(AutofillManager::class.java)?.commit()
+            }
+            delay(250)
+        }
+        showProfile = true
+    }
+
+    if (showProfile && vm.username != null) {
         ProfileScreen(vm)
     } else {
         SignInScreen(vm)
@@ -371,6 +395,7 @@ private fun snsLinks(profile: UserProfile?): List<Pair<String, String>> {
 
 // ------------------------------------------------------------ 未ログイン(サインイン/登録)
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun SignInScreen(vm: AppViewModel) {
     var user by remember { mutableStateOf("") }
@@ -406,7 +431,12 @@ private fun SignInScreen(vm: AppViewModel) {
                 keyboardType = KeyboardType.Text,
                 imeAction = ImeAction.Next,
             ),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .autofill(
+                    autofillTypes = listOf(AutofillType.Username),
+                    onFill = { user = it },
+                ),
         )
         OutlinedTextField(
             value = password,
@@ -418,7 +448,12 @@ private fun SignInScreen(vm: AppViewModel) {
                 keyboardType = KeyboardType.Password,
                 imeAction = ImeAction.Done,
             ),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .autofill(
+                    autofillTypes = listOf(AutofillType.Password),
+                    onFill = { password = it },
+                ),
         )
         OutlinedTextField(
             value = email,
@@ -429,7 +464,12 @@ private fun SignInScreen(vm: AppViewModel) {
                 keyboardType = KeyboardType.Email,
                 imeAction = ImeAction.Done,
             ),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .autofill(
+                    autofillTypes = listOf(AutofillType.EmailAddress),
+                    onFill = { email = it },
+                ),
         )
 
         Button(
@@ -520,7 +560,12 @@ private fun SignInScreen(vm: AppViewModel) {
                         keyboardType = KeyboardType.Password,
                         imeAction = ImeAction.Done,
                     ),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .autofill(
+                            autofillTypes = listOf(AutofillType.NewPassword),
+                            onFill = { newPassword = it },
+                        ),
                 )
                 Button(
                     onClick = { vm.confirmPasswordReset(user, code, newPassword) },

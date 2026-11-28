@@ -16,12 +16,14 @@ import com.amplifyframework.auth.result.AuthSignOutResult
 import com.amplifyframework.auth.result.AuthSignUpResult
 import com.amplifyframework.api.graphql.GraphQLOperation
 import com.amplifyframework.core.Amplify
+import com.tripqot.app.TripqotApplication
 import com.tripqot.app.data.AiChatRepository
 import com.tripqot.app.data.ApiClient
 import com.tripqot.app.data.GraphQLDocuments
 import com.tripqot.app.data.HotelsInfo
 import com.tripqot.app.data.PhotoAiRecognizer
 import com.tripqot.app.data.PlaceVerifier
+import com.tripqot.app.data.PlansCache
 import com.tripqot.app.data.RakutenHotels
 import com.tripqot.app.data.RecognizedPlace
 import com.tripqot.app.data.model.AppNotification
@@ -42,6 +44,7 @@ import com.tripqot.app.data.model.UserComment
 import com.tripqot.app.data.model.UserProfile
 import com.tripqot.app.data.model.UserStatistics
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -163,6 +166,8 @@ class AppViewModel : ViewModel() {
         private set
     private var plansPage = 1
     private var plansTotal = 0
+    /** キャッシュ表示中のバックグラウンド更新用ジョブ(新しい要求でキャンセルする) */
+    private var plansLoadJob: Job? = null
 
     // ---- プロフィール(個人画面) ----
     var profile by mutableStateOf<UserProfile?>(null)
@@ -353,8 +358,38 @@ class AppViewModel : ViewModel() {
         private set
 
     init {
+        // 起動直後は端末キャッシュを先に表示し、その後ネットワークで最新化する
+        restorePlansCache()
         refreshAuth()
         loadPlans()
+    }
+
+    /** ホーム一覧の端末キャッシュを復元する(新着タブの orderBy と一致する場合のみ) */
+    private fun restorePlansCache() {
+        try {
+            val app = TripqotApplication.instance
+            val cached = PlansCache.load(app, plansOrderBy) ?: return
+            plans = cached.plans
+            plansTotal = cached.total
+            plansPage = cached.page
+            plansHasMore = plans.isNotEmpty() && plans.size < plansTotal
+        } catch (_: Exception) {
+            // Application 未初期化などは無視する
+        }
+    }
+
+    private fun persistPlansCache() {
+        try {
+            PlansCache.save(
+                context = TripqotApplication.instance,
+                orderBy = plansOrderBy,
+                plans = plans,
+                total = plansTotal,
+                page = plansPage,
+            )
+        } catch (_: Exception) {
+            // キャッシュ保存失敗は無視する
+        }
     }
 
     // ---------------------------------------------------------------- 認証
@@ -669,22 +704,35 @@ class AppViewModel : ViewModel() {
             block()
         }
 
-    /** 先頭ページから読み込み直す */
+    /**
+     * 先頭ページから最新の公開旅程を取得する。
+     * 既に一覧(キャッシュ含む)がある場合は画面を空にせず、バックグラウンドで差し替える。
+     */
     fun loadPlans() {
-        plansBusy = true
         plansError = null
-        plansPage = 1
-        viewModelScope.launch {
+        // キャッシュがある時はフルスクリーンの読み込み表示を出さず、静かに更新する
+        val showBlockingBusy = plans.isEmpty()
+        if (showBlockingBusy) plansBusy = true
+        plansLoadJob?.cancel()
+        plansLoadJob = viewModelScope.launch {
             try {
+                val orderBy = plansOrderBy
                 val result = withGuestRetry {
-                    repo.listPublishedTripPlansPage(page = 1, orderBy = plansOrderBy)
+                    repo.listPublishedTripPlansPage(page = 1, orderBy = orderBy)
                 }
+                // 取得中に並び順が変わっていたら結果を捨てる
+                if (orderBy != plansOrderBy) return@launch
                 val items = result?.tripPlanOverviews ?: emptyList()
                 plans = items
+                plansPage = 1
                 plansTotal = result?.count ?: items.size
                 plansHasMore = items.isNotEmpty() && plans.size < plansTotal
+                persistPlansCache()
             } catch (e: Exception) {
-                plansError = e.message ?: "読み込みに失敗しました"
+                // キャッシュ表示中の失敗は既存一覧を残し、空の時だけエラーを出す
+                if (plans.isEmpty()) {
+                    plansError = e.message ?: "読み込みに失敗しました"
+                }
             } finally {
                 plansBusy = false
             }
@@ -709,6 +757,7 @@ class AppViewModel : ViewModel() {
                     plansPage = next
                     result?.count?.let { plansTotal = it }
                     plansHasMore = plans.size < plansTotal
+                    persistPlansCache()
                 }
             } catch (e: Exception) {
                 plansError = e.message ?: "追加読み込みに失敗しました"
@@ -2117,12 +2166,69 @@ class AppViewModel : ViewModel() {
             editMessage = "1日の地点は最大${MAX_SPOT_NUM}件までです"
             return
         }
-        applyEdit(
-            plan,
-            type = UPTYPE_SPOT_ADD,
-            route = mapOf("routeIndex" to routeIndex, "routeID" to route.routeID),
-            spot = mapOf("spotIndex" to spotIndex, "spotId" to repo.newId()),
-        )
+        val owner = plan.username ?: return
+        val planId = plan.tripPlanID ?: return
+        val spotId = repo.newId()
+        val defaultName = nextTemporarySpotName(plan)
+        editBusy = true
+        editError = null
+        editMessage = null
+        viewModelScope.launch {
+            try {
+                // 1) 地点を追加(spotIndex の直後。先頭追加は -1)
+                var updated = repo.updateUserTripPlan(
+                    username = owner,
+                    tripPlanID = planId,
+                    accessCode = plan.accessCode,
+                    type = UPTYPE_SPOT_ADD,
+                    route = mapOf("routeIndex" to routeIndex, "routeID" to route.routeID),
+                    spot = mapOf(
+                        "spotIndex" to spotIndex,
+                        "spotId" to spotId,
+                        "name" to defaultName,
+                    ),
+                )
+                // 2) バックエンドが ADD 時に name を無視する場合があるため、空なら UPD で仮地点名を入れる
+                if (updated != null) {
+                    val newIndex = updated.routes
+                        ?.getOrNull(routeIndex)
+                        ?.spots
+                        ?.indexOfFirst { it.spotId == spotId }
+                        ?: -1
+                    val newSpot = updated.routes?.getOrNull(routeIndex)?.spots?.getOrNull(newIndex)
+                    if (newIndex >= 0 && newSpot?.name.isNullOrBlank()) {
+                        updated = repo.updateUserTripPlan(
+                            username = owner,
+                            tripPlanID = planId,
+                            accessCode = updated.accessCode ?: plan.accessCode,
+                            type = UPTYPE_SPOT_UPD,
+                            route = mapOf("routeIndex" to routeIndex, "routeID" to route.routeID),
+                            spot = mapOf("spotIndex" to newIndex, "spotId" to spotId, "name" to defaultName),
+                        ) ?: updated
+                    }
+                    editPlan = updated
+                }
+            } catch (e: Exception) {
+                editError = e.message ?: "更新に失敗しました"
+            } finally {
+                editBusy = false
+            }
+        }
+    }
+
+    /** 旅程全体で未使用の「仮地点N」名を返す */
+    private fun nextTemporarySpotName(plan: TripPlan): String {
+        val used = plan.routes
+            ?.flatMap { it.spots.orEmpty() }
+            ?.mapNotNull { spot ->
+                val name = spot.name?.trim().orEmpty()
+                TEMPORARY_SPOT_NAME_REGEX.matchEntire(name)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            }
+            ?.toSet()
+            .orEmpty()
+        var n = 1
+        while (n in used) n++
+        return "仮地点$n"
     }
 
     fun saveSpot(routeIndex: Int, spotIndex: Int, values: Map<String, Any?>) {
@@ -2876,7 +2982,12 @@ class AppViewModel : ViewModel() {
         if (plansOrderBy == orderBy) return
         plansOrderBy = orderBy
         // "recommend" / "my" は別APIを使うためここでは再読み込みしない
-        if (orderBy != "recommend" && orderBy != "my") loadPlans()
+        if (orderBy != "recommend" && orderBy != "my") {
+            // 同じ並びのキャッシュがあれば先に表示し、裏で最新を取得する
+            plans = emptyList()
+            restorePlansCache()
+            loadPlans()
+        }
     }
 
     /** 自分の旅程一覧を取得(Web版 index.tsx のマイ旅程タブ / listTripPlans) */
@@ -3362,6 +3473,9 @@ class AppViewModel : ViewModel() {
         const val MAX_SPOT_NUM = 10
         const val MAX_SPOT_PHOTO_NUM = 10
         const val NOTIFICATIONS_LIMIT = 20
+
+        /** 新規地点の初期名「仮地点N」から番号を取り出す */
+        private val TEMPORARY_SPOT_NAME_REGEX = Regex("""^仮地点(\d+)$""")
 
         /** 写真からの地点推定に使う AI 呼び出しの上限枚数 */
         const val MAX_AI_PHOTOS = 24

@@ -459,6 +459,17 @@ private fun RouteEditCard(
                 }
             }
 
+            // 先頭(既存地点の前)にも追加できるよう、Web版と同じく spotIndex=-1 を渡す
+            if (spots.isEmpty()) {
+                OutlinedButton(
+                    onClick = { vm.addSpot(routeIndex, -1) },
+                    enabled = !vm.editBusy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("+ 地点を追加")
+                }
+            }
+
             spots.forEachIndexed { i, spot ->
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
@@ -491,16 +502,16 @@ private fun RouteEditCard(
                             }
                         }
                     }
+                    // 各地点の直後に「+」を置き、任意位置へ地点を挿入できるようにする(Web版 AddSpotButton 相当)
+                    TextButton(
+                        onClick = { vm.addSpot(routeIndex, i) },
+                        enabled = !vm.editBusy && spots.size < AppViewModel.MAX_SPOT_NUM,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("+ この地点の後に追加")
+                    }
                     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 }
-            }
-
-            OutlinedButton(
-                onClick = { vm.addSpot(routeIndex, spots.size - 1) },
-                enabled = !vm.editBusy && spots.size < AppViewModel.MAX_SPOT_NUM,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("地点を追加")
             }
 
             OutlinedButton(

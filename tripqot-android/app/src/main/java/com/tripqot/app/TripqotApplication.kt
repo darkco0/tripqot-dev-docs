@@ -16,6 +16,7 @@ class TripqotApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        instance = this
         try {
             Amplify.addPlugin(AWSCognitoAuthPlugin())
             // GraphQL(AppSync)呼び出しの OkHttp 待ち時間を延長する。既定の read timeout(10秒)では、
@@ -48,5 +49,9 @@ class TripqotApplication : Application() {
 
     companion object {
         private const val TAG = "tripqot"
+
+        @Volatile
+        lateinit var instance: TripqotApplication
+            private set
     }
 }
