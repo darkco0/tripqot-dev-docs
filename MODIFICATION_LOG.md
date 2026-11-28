@@ -16,6 +16,16 @@ Agent 改完并准备 commit / 发版时必须更新本文件。
 
 ---
 
+## 2026-11-29 — 管理员能打开未公开旅程详情
+
+- 版本：Web + Amplify schema/Lambda
+- 范围：Web + Amplify
+- 内容：
+  - 根因：`TripPlanNotOwner` 仅 `@aws_iam`，管理员 Cognito 可读「新着」列表（`TripPlanOverview` 已有 userPools）但详情字段被拒
+  - 为 `TripPlanNotOwner` / `TranslatedRoute` / `TranslatedSpot` 增加 `@aws_cognito_user_pools`
+  - Lambda 补齐草稿旅程必填字段；前端 null 时抛错避免永久转圈
+- 发布：CodeCommit / Amplify 重建中
+
 ## 2026-11-29 — 修复 Amplify 构建失败并重新部署 Web
 
 - 版本：Web（跟上一条 1.0.7 功能）
