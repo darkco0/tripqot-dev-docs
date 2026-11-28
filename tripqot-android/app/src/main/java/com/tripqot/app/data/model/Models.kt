@@ -431,6 +431,9 @@ data class UserRequestResult(val username: String? = null, val requestID: String
 
 data class CreateUserRequestData(val createUserRequest: UserRequestResult? = null)
 
+/** Web版 confirm-sign-up.tsx の createUser 応答 */
+data class CreateUserData(val createUser: UserProfile? = null)
+
 data class WithdrawalRequestResult(val username: String? = null)
 
 data class CreateWithdrawalRequestData(val createWithdrawalRequest: WithdrawalRequestResult? = null)

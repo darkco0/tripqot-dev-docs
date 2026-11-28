@@ -15,6 +15,7 @@ import com.tripqot.app.data.model.BbsChannel
 import com.tripqot.app.data.model.BbsPost
 import com.tripqot.app.data.model.BbsTopic
 import com.tripqot.app.data.model.CreateTripPlanData
+import com.tripqot.app.data.model.CreateUserData
 import com.tripqot.app.data.model.CreateUserRequestData
 import com.tripqot.app.data.model.CreateWithdrawalRequestData
 import com.tripqot.app.data.model.DeleteTripPlanData
@@ -308,6 +309,18 @@ class AiChatRepository {
             mapOf("username" to username),
             GetUserData::class.java,
         )?.getUser
+
+    /**
+     * 会員登録直後の User 初期レコード作成(Web版 confirm-sign-up.tsx / USER_POOLS)。
+     * identityID は Cognito Identity Pool の ID。
+     */
+    suspend fun createUser(input: Map<String, Any?>): UserProfile? =
+        ApiClient.query(
+            ApiClient.API_USER_POOLS,
+            GraphQLDocuments.CREATE_USER,
+            mapOf("input" to input),
+            CreateUserData::class.java,
+        )?.createUser
 
     /** ユーザ統計情報を取得(Web版 getUserStatistics / AWS_IAM) */
     suspend fun getUserStatistics(username: String): UserStatistics? =

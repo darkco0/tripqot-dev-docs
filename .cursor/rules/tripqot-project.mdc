@@ -1,0 +1,37 @@
+---
+description: tripqot 项目结构、密钥位置、Play/Git 发布必遵规则
+alwaysApply: true
+---
+
+# tripqot Agent 必遵
+
+完整细则见仓库根目录 [`AGENT_PROJECT_RULES.md`](AGENT_PROJECT_RULES.md)。改代码 / 提交 / 上架前必须对照执行。
+
+## 结构（勿弄混 Git）
+
+- **`app\`**：Web；独立 Git（CodeCommit；`dev`/`prod`）。生产推送触发 Amplify。
+- **`tripqot-android\`**：Android；提交到**根仓库** `github` → `tripqot-dev-docs`。
+- **`scripts\`**：在 `tripqot_dev\` 跑；不要在 `app\` 里跑 deploy 脚本当 cwd。
+
+## 密钥（永不提交 / 不回显）
+
+- `tripqot_dev\.env`、`tripqot-android\keystore.properties`、`keystore\.env`、`keystore\*.json`、`*.jks`
+- 版本号：`tripqot-android\app\build.gradle.kts`（`versionCode`/`versionName`）
+
+## Android 发版顺序
+
+1. bump `versionCode`（+1）与 `versionName`
+2. `gradlew :app:bundleRelease :app:assembleRelease`（Drive 锁失败则清 `app\build`）
+3. 上传 AAB 到 Play **alpha**（SA JSON + `play-store-assets\upload_alpha_*.py` 或 GPP）
+4. 可选：同步 APK → `s3://tripqot.com/apk/tripqot.apk`
+5. Console「公開の概要」若**審査中**，商店不会立刻有新版本；API `completed` ≠ 可下载
+
+## Git
+
+- 仅用户明确要求时 commit/push；不改 `git config`；不 force push main。
+- 根仓库：`git push github HEAD`。Web：`cd app` 再 push；prod 用既定 deploy 流程。
+- 勿 add：`.env`、keystore、dist 大包、密钥。
+
+## 用户规则对齐
+
+用户要求「所有 Agent 修改或提交必须严格参照项目规则」→ 以本文 + `AGENT_PROJECT_RULES.md` 为准。

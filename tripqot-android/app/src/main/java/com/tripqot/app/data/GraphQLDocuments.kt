@@ -483,6 +483,29 @@ object GraphQLDocuments {
         }
     """.trimIndent()
 
+    /**
+     * 会員登録直後に DynamoDB User を初期化する(Web版 confirm-sign-up.tsx の createUser と同じ)。
+     * Android でもサインアップ後に呼ばないと identityID が無く旅程作成に失敗する。
+     */
+    val CREATE_USER = """
+        mutation CreateUser(${'$'}input: CreateUserInput!, ${'$'}condition: ModelUserConditionInput) {
+          createUser(input: ${'$'}input, condition: ${'$'}condition) {
+            username
+            identityID
+            displayName
+            gainedTotalPoints
+            readNotifications
+            hasProfileImage
+            isDisplayUnreadMark
+            createdOn
+            updatedOn
+            noMagazine
+            likedTripPlanKeys { username tripPlanID }
+            owner
+          }
+        }
+    """.trimIndent()
+
     // ------------------------------------------------------------------ 掲示板(BBS)
 
     val GET_BBS_CHANNELS_BY_PARENT = """

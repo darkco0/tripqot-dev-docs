@@ -9,8 +9,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.amplifyframework.auth.AuthUserAttributeKey
 import com.amplifyframework.auth.AuthSession
+import com.amplifyframework.auth.cognito.AWSCognitoAuthSession
 import com.amplifyframework.auth.options.AuthSignUpOptions
 import com.amplifyframework.auth.result.AuthResetPasswordResult
+import com.amplifyframework.auth.result.AuthSessionResult
 import com.amplifyframework.auth.result.AuthSignInResult
 import com.amplifyframework.auth.result.AuthSignOutResult
 import com.amplifyframework.auth.result.AuthSignUpResult
@@ -439,6 +441,21 @@ class AppViewModel : ViewModel() {
         authMessage = null
     }
 
+    /**
+     * パスワードポリシー: 8文字以上、英大文字・英小文字・数字を各1文字以上。
+     * 問題がなければ null、あれば利用者向けメッセージを返す。
+     */
+    private fun passwordPolicyError(password: String): String? {
+        val hasLower = password.any { it in 'a'..'z' }
+        val hasUpper = password.any { it in 'A'..'Z' }
+        val hasDigit = password.any { it.isDigit() }
+        return when {
+            password.length < 8 || !hasLower || !hasUpper || !hasDigit ->
+                "パスワードは8文字以上で、英大文字・英小文字・数字をそれぞれ1文字以上含めてください"
+            else -> null
+        }
+    }
+
     /** Cognito のエラーを利用者向けの日本語メッセージに変換する */
     private fun friendlyAuthError(e: Exception): String {
         val text = e.message ?: ""
@@ -467,14 +484,18 @@ class AppViewModel : ViewModel() {
             authMessage = "ユーザー名とパスワードを入力してください"
             return
         }
+        passwordPolicyError(password)?.let {
+            authMessage = it
+            return
+        }
         authBusy = true
         authMessage = null
         viewModelScope.launch {
             try {
                 val result = doSignUp(name, password, email.trim().ifBlank { name })
                 if (result.isSignUpComplete) {
-                    authMessage = "登録が完了しました。ログインしてください。"
-                    needConfirm = false
+                    // 登録完了後はそのままログインして会員画面へ
+                    signInAfterRegistration(name, password)
                 } else {
                     needConfirm = true
                     authMessage = "確認コードを入力してください"
@@ -487,19 +508,90 @@ class AppViewModel : ViewModel() {
         }
     }
 
-    fun confirmSignUp(user: String, code: String) {
+    fun confirmSignUp(user: String, code: String, password: String) {
         authBusy = true
         viewModelScope.launch {
             try {
-                val result = doConfirm(user.trim(), code.trim())
-                needConfirm = !result.isSignUpComplete
-                authMessage = if (result.isSignUpComplete) "確認が完了しました。ログインしてください。" else "確認コードが正しくありません"
+                val name = user.trim()
+                val result = doConfirm(name, code.trim())
+                if (result.isSignUpComplete) {
+                    needConfirm = false
+                    // メール確認後もそのままログインして会員画面へ
+                    if (password.isNotBlank()) {
+                        signInAfterRegistration(name, password)
+                    } else {
+                        authMessage = "確認が完了しました。ログインしてください。"
+                    }
+                } else {
+                    needConfirm = true
+                    authMessage = "確認コードが正しくありません"
+                }
             } catch (e: Exception) {
                 authMessage = friendlyAuthError(e)
             } finally {
                 authBusy = false
             }
         }
+    }
+
+    /** 新規登録(または確認)完了後に自動ログインし、会員画面へ進める */
+    private suspend fun signInAfterRegistration(name: String, password: String) {
+        val result = doSignIn(name, password)
+        if (result.isSignedIn) {
+            username = fetchCurrentUsername() ?: name
+            needConfirm = false
+            // Web版 confirm-sign-up.tsx と同様、サインイン直後に User 初期レコードを作成する
+            ensureCurrentUserProfile()
+            authMessage = "登録が完了しました"
+            loadPlans()
+            loadProfile()
+        } else {
+            authMessage = "登録は完了しました。ログインしてください。"
+        }
+    }
+
+    /**
+     * ログイン中ユーザの DynamoDB User を返す。未作成なら Cognito identityID で createUser する。
+     * 新規登録直後に getUser が空だと旅程作成で「ユーザー情報の取得に失敗」になるため必須。
+     */
+    private suspend fun ensureCurrentUserProfile(): UserProfile {
+        val user = username
+            ?: throw IllegalStateException("ログインが必要です")
+        val existing = profile ?: repo.getUser(user)?.also { profile = it }
+        if (!existing?.identityID.isNullOrBlank()) {
+            return existing!!
+        }
+        val identityId = fetchCognitoIdentityId()
+            ?: throw IllegalStateException("ユーザー情報の取得に失敗しました。再度ログインしてください。")
+        return try {
+            val created = repo.createUser(
+                mapOf(
+                    "username" to user,
+                    "identityID" to identityId,
+                    "displayName" to "",
+                    "gainedTotalPoints" to 0,
+                    "readNotifications" to emptyList<String>(),
+                    "isDisplayUnreadMark" to true,
+                ),
+            ) ?: throw IllegalStateException("ユーザー情報の作成に失敗しました")
+            profile = created
+            created
+        } catch (e: Exception) {
+            // 既に作成済み(競合)なら再取得
+            val retried = repo.getUser(user)?.also { profile = it }
+            if (!retried?.identityID.isNullOrBlank()) {
+                retried!!
+            } else {
+                throw e
+            }
+        }
+    }
+
+    /** Cognito Identity Pool の identityId(Web版 Auth.currentUserInfo().id 相当) */
+    private suspend fun fetchCognitoIdentityId(): String? {
+        val session = fetchSession() as? AWSCognitoAuthSession ?: return null
+        val result = session.identityIdResult
+        return if (result.type == AuthSessionResult.Type.SUCCESS) result.value else null
     }
 
     fun signOut() {
@@ -561,6 +653,10 @@ class AppViewModel : ViewModel() {
         val name = userInput.trim()
         if (name.isBlank() || code.isBlank() || newPassword.isBlank()) {
             resetMessage = "確認コードと新しいパスワードを入力してください"
+            return
+        }
+        passwordPolicyError(newPassword)?.let {
+            resetMessage = it
             return
         }
         resetBusy = true
@@ -1412,10 +1508,7 @@ class AppViewModel : ViewModel() {
         createError = null
         viewModelScope.launch {
             try {
-                val me = profile ?: repo.getUser(user).also { profile = it }
-                if (me?.identityID.isNullOrBlank()) {
-                    throw IllegalStateException("ユーザー情報の取得に失敗しました。再度ログインしてください。")
-                }
+                val me = ensureCurrentUserProfile()
                 val planId = repo.newId()
                 val days = req.days
                 val routes = buildRoutes(days)
@@ -1522,10 +1615,7 @@ class AppViewModel : ViewModel() {
         quickCreateProgress = 0f
         viewModelScope.launch {
             try {
-                val me = profile ?: repo.getUser(user).also { profile = it }
-                if (me?.identityID.isNullOrBlank()) {
-                    throw IllegalStateException("ユーザー情報の取得に失敗しました。再度ログインしてください。")
-                }
+                val me = ensureCurrentUserProfile()
                 val planId = repo.newId()
 
                 // 1) 写真を S3(protected) へアップロード

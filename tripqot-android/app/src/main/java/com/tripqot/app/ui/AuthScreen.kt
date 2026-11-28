@@ -24,10 +24,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -52,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.tripqot.app.data.model.TripPlanOverview
@@ -404,6 +408,8 @@ private fun SignInScreen(vm: AppViewModel) {
     var code by remember { mutableStateOf("") }
     var newPassword by remember { mutableStateOf("") }
     var showReset by remember { mutableStateOf(false) }
+    var passwordVisible by remember { mutableStateOf(false) }
+    var newPasswordVisible by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -443,7 +449,19 @@ private fun SignInScreen(vm: AppViewModel) {
             onValueChange = { password = it },
             label = { Text("パスワード") },
             singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
+            visualTransformation = if (passwordVisible) {
+                VisualTransformation.None
+            } else {
+                PasswordVisualTransformation()
+            },
+            trailingIcon = {
+                IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                    Icon(
+                        imageVector = if (passwordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                        contentDescription = if (passwordVisible) "パスワードを隠す" else "パスワードを表示",
+                    )
+                }
+            },
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Password,
                 imeAction = ImeAction.Done,
@@ -454,6 +472,11 @@ private fun SignInScreen(vm: AppViewModel) {
                     autofillTypes = listOf(AutofillType.Password),
                     onFill = { password = it },
                 ),
+        )
+        Text(
+            text = "パスワードは8文字以上で、英大文字・英小文字・数字をそれぞれ1文字以上含めてください。",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         OutlinedTextField(
             value = email,
@@ -504,7 +527,7 @@ private fun SignInScreen(vm: AppViewModel) {
                 modifier = Modifier.fillMaxWidth(),
             )
             Button(
-                onClick = { vm.confirmSignUp(user, code) },
+                onClick = { vm.confirmSignUp(user, code, password) },
                 enabled = !vm.authBusy,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -555,7 +578,27 @@ private fun SignInScreen(vm: AppViewModel) {
                     onValueChange = { newPassword = it },
                     label = { Text("新しいパスワード") },
                     singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
+                    visualTransformation = if (newPasswordVisible) {
+                        VisualTransformation.None
+                    } else {
+                        PasswordVisualTransformation()
+                    },
+                    trailingIcon = {
+                        IconButton(onClick = { newPasswordVisible = !newPasswordVisible }) {
+                            Icon(
+                                imageVector = if (newPasswordVisible) {
+                                    Icons.Filled.VisibilityOff
+                                } else {
+                                    Icons.Filled.Visibility
+                                },
+                                contentDescription = if (newPasswordVisible) {
+                                    "パスワードを隠す"
+                                } else {
+                                    "パスワードを表示"
+                                },
+                            )
+                        }
+                    },
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Password,
                         imeAction = ImeAction.Done,
@@ -566,6 +609,11 @@ private fun SignInScreen(vm: AppViewModel) {
                             autofillTypes = listOf(AutofillType.NewPassword),
                             onFill = { newPassword = it },
                         ),
+                )
+                Text(
+                    text = "パスワードは8文字以上で、英大文字・英小文字・数字をそれぞれ1文字以上含めてください。",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Button(
                     onClick = { vm.confirmPasswordReset(user, code, newPassword) },
