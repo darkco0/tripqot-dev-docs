@@ -16,6 +16,15 @@ Agent 改完并准备 commit / 发版时必须更新本文件。
 
 ---
 
+## 2026-11-29 — Web 编辑节点崩溃修复 + APK 地点信息折叠显示
+
+- 版本：Android **1.0.8** (`versionCode` 9) / Web
+- 范围：Android + Web
+- 内容：
+  1. Web：编辑地点时 client exception — `spot-address` 解析 Google Maps `/place` URL 越界；编辑态 `spots`/`publicSettings`/翻译字段空指针；`videos` 非字符串防护；编辑 spot 缺省字段补齐
+  2. APK：详情地点「住所・駅・営業時間」改为可折叠展开（有数据时显示入口）
+- 发布：Web CodeCommit / Amplify；Play alpha + S3 APK（进行中）
+
 ## 2026-11-29 — 管理员能打开未公开旅程详情
 
 - 版本：Web + Amplify schema/Lambda

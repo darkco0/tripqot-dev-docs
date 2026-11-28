@@ -33,8 +33,11 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -867,39 +870,91 @@ private fun SpotRow(
         if (time.isNotBlank()) {
             Text(text = time, style = MaterialTheme.typography.labelSmall)
         }
-        (translatedSpot?.address ?: spot.address)?.takeIf { it.isNotBlank() }?.let {
-            LinkifiedText(text = it, style = MaterialTheme.typography.labelSmall)
-        }
-        // Web版 search-map/spot-address 相当: 地点を外部 Google マップアプリで開く
-        val mapQuery = (translatedSpot?.address ?: spot.address)?.takeIf { it.isNotBlank() }
-            ?: spot.name?.takeIf { it.isNotBlank() }
-        if (mapQuery != null) {
-            val context = LocalContext.current
-            OutlinedButton(
-                onClick = {
-                    openUrl(
-                        context,
-                        "https://www.google.com/maps/search/?api=1&query=${Uri.encode(mapQuery)}",
-                    )
-                },
-            ) { Text("地図で開く") }
-        }
-        (translatedSpot?.nearestStation ?: spot.nearestStation)?.takeIf { it.isNotBlank() }?.let {
-            Text(text = "最寄り駅: $it", style = MaterialTheme.typography.labelSmall)
-        }
+
+        // 住所・最寄り駅・営業時間は折りたたみ表示(情報があるときのみ)
+        val addressText = (translatedSpot?.address ?: spot.address)?.takeIf { it.isNotBlank() }
+        val stationText = (translatedSpot?.nearestStation ?: spot.nearestStation)
+            ?.takeIf { it.isNotBlank() }
         val businessHour = buildString {
             val open = spot.businessHourOpen?.takeIf { it.isNotBlank() }
             val close = spot.businessHourClose?.takeIf { it.isNotBlank() }
             if (open != null || close != null) {
-                append("営業時間 ")
                 append(open ?: "")
-                if (open != null && close != null) append("-")
+                if (open != null && close != null) append(" - ")
                 append(close ?: "")
             }
+        }.takeIf { it.isNotBlank() }
+        val hasPlaceInfo = addressText != null || stationText != null || businessHour != null
+        var placeInfoExpanded by remember(spot.spotId) { mutableStateOf(false) }
+        if (hasPlaceInfo) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { placeInfoExpanded = !placeInfoExpanded }
+                    .padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "住所・駅・営業時間",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    imageVector = if (placeInfoExpanded) {
+                        Icons.Filled.ExpandLess
+                    } else {
+                        Icons.Filled.ExpandMore
+                    },
+                    contentDescription = if (placeInfoExpanded) "閉じる" else "開く",
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            AnimatedVisibility(visible = placeInfoExpanded) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    addressText?.let {
+                        Text(text = "住所", style = MaterialTheme.typography.labelSmall)
+                        LinkifiedText(text = it, style = MaterialTheme.typography.bodySmall)
+                    }
+                    stationText?.let {
+                        Text(text = "最寄り駅: $it", style = MaterialTheme.typography.bodySmall)
+                    }
+                    businessHour?.let {
+                        Text(text = "営業時間: $it", style = MaterialTheme.typography.bodySmall)
+                    }
+                    val mapQuery = addressText ?: spot.name?.takeIf { it.isNotBlank() }
+                    if (mapQuery != null) {
+                        val context = LocalContext.current
+                        OutlinedButton(
+                            onClick = {
+                                openUrl(
+                                    context,
+                                    "https://www.google.com/maps/search/?api=1&query=${Uri.encode(mapQuery)}",
+                                )
+                            },
+                        ) { Text("地図で開く") }
+                    }
+                }
+            }
+        } else {
+            // 住所等が無くても地図検索できるよう地点名だけは出す
+            val mapQuery = spot.name?.takeIf { it.isNotBlank() }
+            if (mapQuery != null) {
+                val context = LocalContext.current
+                OutlinedButton(
+                    onClick = {
+                        openUrl(
+                            context,
+                            "https://www.google.com/maps/search/?api=1&query=${Uri.encode(mapQuery)}",
+                        )
+                    },
+                ) { Text("地図で開く") }
+            }
         }
-        if (businessHour.isNotBlank()) {
-            Text(text = businessHour, style = MaterialTheme.typography.labelSmall)
-        }
+
         (translatedSpot?.note ?: spot.note)?.takeIf { it.isNotBlank() }?.let {
             LinkifiedText(text = it, style = MaterialTheme.typography.bodySmall)
         }
