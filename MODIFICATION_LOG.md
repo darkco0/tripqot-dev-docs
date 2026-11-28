@@ -16,6 +16,13 @@ Agent 改完并准备 commit / 发版时必须更新本文件。
 
 ---
 
+## 2026-11-29 — 编辑输入 name/note/budget 空值再加固
+
+- 版本：Web
+- 范围：Web
+- 内容：`InputSpotName` / `InputSpotNote` 用 `?? ""` 防 `.length` 空指针；`InputBudget` 去掉 `find(...)!`；`parseSpotVideos` 仅接受 string
+- 发布：CodeCommit / Amplify（跟进 [Find web edit spot crash](cdb5c5d3-aef7-44af-80b4-44545ea00252)）
+
 ## 2026-11-29 — Web 编辑节点崩溃修复 + APK 地点信息折叠显示
 
 - 版本：Android **1.0.8** (`versionCode` 9) / Web
