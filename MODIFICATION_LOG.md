@@ -16,6 +16,15 @@ Agent 改完并准备 commit / 发版时必须更新本文件。
 
 ---
 
+## 2026-11-29 — 修复 Amplify 构建失败并重新部署 Web
+
+- 版本：Web（跟上一条 1.0.7 功能）
+- 范围：Web
+- 内容：
+  - Amplify job 149 因 `ExportTripPlanButton` 的 `TripPlan | TripPlanNotOwner` 类型错误失败，生产未更新
+  - 放宽导出按钮 props 类型后重新 `prod→main`
+- 发布：CodeCommit / Amplify 重建中
+
 ## 2026-11-28 — 发版 Android 1.0.7 + Amplify（管理员/导出/注册/键盘等）
 
 - 版本：Android **1.0.7** (`versionCode` 8) / Web + Amplify Lambda
@@ -25,7 +34,7 @@ Agent 改完并准备 commit / 发版时必须更新本文件。
   2. 管理员全量旅程・节点；非公开不显示おすすめ；导出 Excel/PDF（路线 only）
   3. 节点视频可播放 / ≤30s / 每节点 1 条
   4. 详情・编辑 UX；照片 AI 补车站・住所・营业；相册权限再申请・最多24张・全选
-- 发布：CodeCommit `prod→main` `c4fe7ae`（Amplify 云端 push）/ Play alpha VC8 completed / S3 `https://tripqot.com/apk/tripqot.apk` / 根仓库 `f5953b6`
+- 发布：CodeCommit `prod→main` `c4fe7ae`（Amplify job 149 **FAILED**，见上条修复）/ Play alpha VC8 completed / S3 `https://tripqot.com/apk/tripqot.apk` / 根仓库 `f5953b6`
 
 ## 2026-11-28 — 新注册用户照片导入「用户信息取得失败」
 
