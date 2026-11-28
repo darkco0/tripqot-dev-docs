@@ -24,7 +24,7 @@ Agent 改完并准备 commit / 发版时必须更新本文件。
   - 根因：`TripPlanNotOwner` 仅 `@aws_iam`，管理员 Cognito 可读「新着」列表（`TripPlanOverview` 已有 userPools）但详情字段被拒
   - 为 `TripPlanNotOwner` / `TranslatedRoute` / `TranslatedSpot` 增加 `@aws_cognito_user_pools`
   - Lambda 补齐草稿旅程必填字段；前端 null 时抛错避免永久转圈
-- 发布：CodeCommit / Amplify 重建中
+- 发布：CodeCommit `4f5c8db` / Amplify job **151 SUCCEED**
 
 ## 2026-11-29 — 修复 Amplify 构建失败并重新部署 Web
 
