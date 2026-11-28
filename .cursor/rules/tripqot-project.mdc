@@ -26,6 +26,10 @@ alwaysApply: true
 4. 可选：同步 APK → `s3://tripqot.com/apk/tripqot.apk`
 5. Console「公開の概要」若**審査中**，商店不会立刻有新版本；API `completed` ≠ 可下载
 
+## 修改日志
+
+- 每次改完：在根目录 [`MODIFICATION_LOG.md`](MODIFICATION_LOG.md) **顶部**追加条目（版本、范围、内容、发布）。
+
 ## Git
 
 - 仅用户明确要求时 commit/push；不改 `git config`；不 force push main。

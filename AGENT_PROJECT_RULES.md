@@ -140,9 +140,10 @@ git commit -m "…"
 ## 6. Agent 检查清单（改完准备发布时）
 
 1. [ ] 改动符合现有代码风格；未泄露密钥  
-2. [ ] Android：已 bump `versionCode` / `versionName`  
-3. [ ] 已 `bundleRelease` + `assembleRelease` 成功  
-4. [ ] 已上传 Play（目标 track）并确认 Console 审核状态  
-5. [ ] 需要时已更新 `tripqot.com/apk/tripqot.apk`  
-6. [ ] 根仓库 / `app` 仓库按对应 remote 提交并 push（用户要求时）  
-7. [ ] 向用户回报：版本号、Play 状态（審査中/已可下）、APK 链接、git commit  
+2. [ ] 已在仓库根目录 [`MODIFICATION_LOG.md`](MODIFICATION_LOG.md) **顶部**追加本次修改条目  
+3. [ ] Android：已 bump `versionCode` / `versionName`  
+4. [ ] 已 `bundleRelease` + `assembleRelease` 成功  
+5. [ ] 已上传 Play（目标 track）并确认 Console 审核状态  
+6. [ ] 需要时已更新 `tripqot.com/apk/tripqot.apk`  
+7. [ ] 根仓库 / `app` 仓库按对应 remote 提交并 push（用户要求时）  
+8. [ ] 向用户回报：版本号、Play 状态（審査中/已可下）、APK 链接、git commit  

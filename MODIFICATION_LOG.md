@@ -1,0 +1,47 @@
+# tripqot 修改日志
+
+每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
+Agent 改完并准备 commit / 发版时必须更新本文件。
+
+格式：
+
+```
+## YYYY-MM-DD — 简述
+- 版本：Android x.y.z (versionCode N) / Web 无则省略
+- 范围：Android | Web | 文档 | 脚本
+- 内容：
+  - …
+- 发布：Play alpha / S3 APK / git commit `hash`（有则写）
+```
+
+---
+
+## 2026-11-28 — 新注册用户照片导入「用户信息取得失败」
+
+- 版本：Android **1.0.6** (`versionCode` 7)
+- 范围：Android
+- 内容：
+  - 根因：注册自动登录后未像 Web `confirm-sign-up` 那样调用 `createUser`，DynamoDB 无 User / `identityID` 为空
+  - 注册登录后调用 `ensureCurrentUserProfile()`（Cognito Identity + `createUser`）
+  - 新建旅程 / 照片快速创建前同样兜底；旧账号缺库记录也会在创建时自动补建
+  - 追加项目规则：`AGENT_PROJECT_RULES.md`、`.cursor/rules/tripqot-project.mdc`
+- 发布：Play Closed testing (alpha) completed；`https://tripqot.com/apk/tripqot.apk`；git `80080ef`
+
+## 2026-11-28 — 登录 Autofill / 注册后进会员 / 密码策略与显示
+
+- 版本：并入 **1.0.6**（此前本地曾编 1.0.5，以 1.0.6 为准上架）
+- 范围：Android
+- 内容：
+  - 登录表单 Autofill（用户名 / 密码）
+  - 注册或邮件确认完成后自动 `signIn` 进入会员 UI
+  - 密码显示切换；至少 8 位且含大小写与数字
+
+## 2026-11-28 — 首页缓存、编辑中途插入节点、仮地点N
+
+- 版本：Android **1.0.4** (`versionCode` 5) 一带发版链路；后续版本叠加
+- 范围：Android
+- 内容：
+  - 「新着」缓存优先 + 后台刷新
+  - 旅程编辑：每个节点后 `+` 可中途插入
+  - 追加节点默认名【仮地点N】自动编号
+  - Play Closed testing / SA 上传脚本与文档完善
