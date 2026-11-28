@@ -31,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -50,6 +51,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.tripqot.app.data.PhotoAiRecognizer
 import com.tripqot.app.data.model.RouteModel
 import com.tripqot.app.data.model.SpotModel
 import com.tripqot.app.data.model.TripPlan
@@ -273,35 +277,47 @@ private fun PlanPhotosCard(vm: AppViewModel, plan: TripPlan) {
     val scope = rememberCoroutineScope()
     var selected by remember(plan.updatedOn) { mutableStateOf<Set<String>>(emptySet()) }
     var compressing by remember { mutableStateOf(false) }
+    var showGallery by remember { mutableStateOf(false) }
 
-    val launcher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenMultipleDocuments(),
-    ) { uris ->
-        if (uris.isNotEmpty()) {
-            compressing = true
-            scope.launch {
-                val files = withContext(Dispatchers.IO) {
-                    uris.mapNotNull { uri ->
-                        try {
-                            compressImageToJpeg(context, uri)
-                        } catch (_: Exception) {
-                            null
+    // ギャラリー権限 → 日ごとグループのアプリ内ピッカー。誤拒否時は再申請、永久拒否時は設定へ。
+    val requestGalleryAccess = rememberGalleryAccessRequester {
+        showGallery = true
+    }
+
+    if (showGallery) {
+        Dialog(
+            onDismissRequest = { showGallery = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Surface(modifier = Modifier.fillMaxSize()) {
+                GalleryPhotoPicker(
+                    maxPhotos = 40,
+                    onCancel = { showGallery = false },
+                    onConfirm = { uris ->
+                        showGallery = false
+                        if (uris.isNotEmpty()) {
+                            compressing = true
+                            scope.launch {
+                                val files = withContext(Dispatchers.IO) {
+                                    uris.mapNotNull { uri ->
+                                        try {
+                                            compressImageToJpeg(context, uri)
+                                        } catch (_: Exception) {
+                                            null
+                                        }
+                                    }
+                                }
+                                compressing = false
+                                if (files.isNotEmpty()) vm.uploadTripPlanPhotos(files)
+                            }
                         }
-                    }
-                }
-                compressing = false
-                if (files.isNotEmpty()) vm.uploadTripPlanPhotos(files)
+                    },
+                )
             }
         }
     }
 
-    // ギャラリー権限 → 許可後にファイル選択。誤拒否時は再申請、永久拒否時は設定へ。
-    val requestGalleryAccess = rememberGalleryAccessRequester {
-        launcher.launch(arrayOf("image/*"))
-    }
-
     val photos = plan.tripPlanPhotoList?.mapNotNull { it.photoID } ?: emptyList()
-
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("写真", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
@@ -622,10 +638,15 @@ private fun SpotEditDialog(
     var videoInput by remember { mutableStateOf("") }
     var videoError by remember { mutableStateOf<String?>(null) }
     var aiGenerating by remember { mutableStateOf(false) }
+    var aiError by remember { mutableStateOf<String?>(null) }
     var uploadingVideo by remember { mutableStateOf(false) }
+    var uploadingPhotos by remember { mutableStateOf(false) }
+    var showGallery by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val canAddVideo = videos.size < MAX_SPOT_VIDEOS
+    val remainingPhotoSlots =
+        (AppViewModel.MAX_SPOT_PHOTO_NUM - selectedPhotos.size).coerceAtLeast(0)
 
     // 端末から選択した動画を S3 へアップロードし、地点に紐づける(1地点1本・30秒以内)
     val videoPicker = rememberLauncherForActivityResult(
@@ -650,27 +671,83 @@ private fun SpotEditDialog(
         }
     }
 
-    // 写真を選び直したら AI で旅行小記・住所・最寄り駅・営業時間を補完(空欄のみ上書き)
-    val initialPhotos = remember { selectedPhotos }
-    LaunchedEffect(selectedPhotos) {
-        if (selectedPhotos == initialPhotos || selectedPhotos.isEmpty()) return@LaunchedEffect
+    val requestGalleryAccess = rememberGalleryAccessRequester {
+        if (remainingPhotoSlots > 0) showGallery = true
+    }
+
+    fun runAiRecognition() {
+        if (selectedPhotos.isEmpty() || aiGenerating) return
         aiGenerating = true
-        val place = vm.generateSpotPlaceFromPhotos(context, planId, identityID, selectedPhotos)
-        if (place != null) {
-            if (!place.note.isNullOrBlank()) note = place.note
-            if (address.isBlank() && !place.address.isNullOrBlank()) address = place.address
-            if (nearestStation.isBlank() && !place.nearestStation.isNullOrBlank()) {
-                nearestStation = place.nearestStation
+        aiError = null
+        scope.launch {
+            val place = vm.generateSpotPlaceFromPhotos(context, planId, identityID, selectedPhotos)
+            if (place != null) {
+                // AI 認識時は地点名・小記を更新。住所などは空欄のみ補完。
+                if (!place.name.isNullOrBlank()) name = place.name.take(AppViewModel.MAX_SPOT_NAME_LENGTH)
+                if (!place.note.isNullOrBlank()) note = place.note
+                if (address.isBlank() && !place.address.isNullOrBlank()) address = place.address
+                if (nearestStation.isBlank() && !place.nearestStation.isNullOrBlank()) {
+                    nearestStation = place.nearestStation
+                }
+                if (open.isBlank() && !place.businessHourOpen.isNullOrBlank()) {
+                    open = place.businessHourOpen
+                }
+                if (close.isBlank() && !place.businessHourClose.isNullOrBlank()) {
+                    close = place.businessHourClose
+                }
+            } else {
+                aiError = if (!PhotoAiRecognizer.isConfigured) {
+                    "AI認識が設定されていません"
+                } else {
+                    "AI認識に失敗しました。写真を変えて再試行してください。"
+                }
             }
-            if (open.isBlank() && !place.businessHourOpen.isNullOrBlank()) {
-                open = place.businessHourOpen
-            }
-            if (close.isBlank() && !place.businessHourClose.isNullOrBlank()) {
-                close = place.businessHourClose
-            }
-            if (name.isBlank() && !place.name.isNullOrBlank()) name = place.name
+            aiGenerating = false
         }
-        aiGenerating = false
+    }
+
+    if (showGallery) {
+        Dialog(
+            onDismissRequest = { showGallery = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Surface(modifier = Modifier.fillMaxSize()) {
+                GalleryPhotoPicker(
+                    maxPhotos = remainingPhotoSlots.coerceAtLeast(1),
+                    title = "地点に追加する写真",
+                    onCancel = { showGallery = false },
+                    onConfirm = { uris ->
+                        showGallery = false
+                        if (uris.isEmpty()) return@GalleryPhotoPicker
+                        scope.launch {
+                            uploadingPhotos = true
+                            aiError = null
+                            try {
+                                val files = withContext(Dispatchers.IO) {
+                                    uris.take(remainingPhotoSlots).mapNotNull { uri ->
+                                        try {
+                                            compressImageToJpeg(context, uri)
+                                        } catch (_: Exception) {
+                                            null
+                                        }
+                                    }
+                                }
+                                if (files.isNotEmpty()) {
+                                    val newIds = vm.uploadTripPlanPhotosSuspend(files)
+                                    selectedPhotos =
+                                        (selectedPhotos + newIds).distinct()
+                                            .take(AppViewModel.MAX_SPOT_PHOTO_NUM)
+                                }
+                            } catch (e: Exception) {
+                                aiError = e.message ?: "写真の追加に失敗しました"
+                            } finally {
+                                uploadingPhotos = false
+                            }
+                        }
+                    },
+                )
+            }
+        }
     }
 
     AlertDialog(
@@ -800,20 +877,40 @@ private fun SpotEditDialog(
                     minLines = 2,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (aiGenerating) {
-                    Text("AIが旅行小記を生成しています…", style = MaterialTheme.typography.labelSmall)
-                }
-
-                // 地点に紐づける写真(Web版 spot-photos.tsx 相当 / 最大10枚)
+                // 地点に紐づける写真(アルバム直接追加 + 旅程内写真から選択 / 最大10枚)
                 Text(
                     text = "写真（${selectedPhotos.size}/${AppViewModel.MAX_SPOT_PHOTO_NUM}枚）",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                 )
-                if (allPhotoIDs.isEmpty()) {
-                    Text("旅程の写真がありません。先に「写真」から追加してください。", style = MaterialTheme.typography.labelSmall)
+                OutlinedButton(
+                    onClick = requestGalleryAccess,
+                    enabled = !uploadingPhotos && remainingPhotoSlots > 0,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        when {
+                            uploadingPhotos -> "写真を追加中…"
+                            remainingPhotoSlots <= 0 -> "写真は上限です"
+                            else -> "アルバムから追加"
+                        },
+                    )
+                }
+                Text(
+                    text = "端末のアルバムから直接追加できます（撮影日ごとに表示）。" +
+                        "下の一覧は旅程に既にある写真からの選択です。",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                val planPhotos = (vm.editPlan?.tripPlanPhotoList?.mapNotNull { it.photoID }
+                    ?: allPhotoIDs).distinct()
+                if (planPhotos.isEmpty()) {
+                    Text(
+                        text = "まだ旅程の写真がありません。「アルバムから追加」で追加できます。",
+                        style = MaterialTheme.typography.labelSmall,
+                    )
                 } else {
-                    allPhotoIDs.chunked(3).forEach { row ->
+                    planPhotos.chunked(3).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             row.forEach { photoId ->
                                 val isSelected = photoId in selectedPhotos
@@ -856,6 +953,30 @@ private fun SpotEditDialog(
                             }
                         }
                     }
+                }
+
+                Button(
+                    onClick = { runAiRecognition() },
+                    enabled = selectedPhotos.isNotEmpty() && !aiGenerating && !uploadingPhotos,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        if (aiGenerating) "AI認識中…"
+                        else "AIで認識（地点名・小記など）",
+                    )
+                }
+                Text(
+                    text = "選択した写真をもとに、地点名・旅行小記・住所などをAIが記入します。" +
+                        "ボタンを押したときだけ実行されます。",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                aiError?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
                 }
 
                 // 地点に紐づける動画(1地点1本・最大30秒。YouTube/TikTok URL または端末アップロード)

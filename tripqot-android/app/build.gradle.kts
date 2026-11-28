@@ -23,8 +23,8 @@ android {
         applicationId = "com.tripqot.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 9
-        versionName = "1.0.8"
+        versionCode = 10
+        versionName = "1.0.9"
 
         // 写真からの地点認識(OpenAI 視覚モデル)。キーは keystore.properties(Git 管理外)から
         // 読み込み、APK に埋め込む。未設定の場合は空文字となり、アプリ側で認識機能を無効化する。
@@ -125,6 +125,10 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+
+    // ログイン成功後の「パスワードを保存しますか」(Google / Samsung パスワードマネージャ等)
+    implementation("androidx.credentials:credentials:1.3.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
 
     // ---- AWS Amplify (Cognito / AppSync / S3 Storage) ----
     implementation("com.amplifyframework:core:2.32.0")

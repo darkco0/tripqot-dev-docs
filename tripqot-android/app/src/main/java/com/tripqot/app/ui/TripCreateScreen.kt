@@ -1,40 +1,24 @@
 package com.tripqot.app.ui
 
-import android.net.Uri
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,16 +26,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -214,6 +194,7 @@ private fun QuickCreateFromPhotos(vm: AppViewModel) {
         ) {
             Surface(modifier = Modifier.fillMaxSize()) {
                 GalleryPhotoPicker(
+                    maxPhotos = AppViewModel.MAX_QUICK_CREATE_PHOTOS,
                     onCancel = { showGallery = false },
                     onConfirm = { uris ->
                         showGallery = false
@@ -262,13 +243,15 @@ private fun QuickCreateFromPhotos(vm: AppViewModel) {
 
     Text(
         text = "ギャラリーから写真をまとめて選ぶと、撮影日時と位置情報、写真の内容から場所を判定し、" +
-            "ネット検索で照合したうえで、非公開の旅程を自動で作成します。作成には少し時間がかかりますが、" +
-            "他の画面に移動しても処理は続きます。",
+            "ネット検索で照合したうえで、非公開の旅程を自動で作成します。" +
+            "対応する旅程は最大${AppViewModel.MAX_DAY_NUM}泊（${AppViewModel.MAX_DAY_NUM + 1}日間）までです。" +
+            "作成には少し時間がかかりますが、他の画面に移動しても処理は続きます。",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     Text(
-        text = "一度に選べる写真は最大${AppViewModel.MAX_QUICK_CREATE_PHOTOS}枚です。",
+        text = "一度に選べる写真は最大${AppViewModel.MAX_QUICK_CREATE_PHOTOS}枚です。" +
+            "それ以上の写真は、作成後の旅程編集画面から追加できます。",
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.primary,
     )
@@ -311,172 +294,6 @@ private fun QuickCreateFromPhotos(vm: AppViewModel) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.error,
         )
-    }
-}
-
-/**
- * 端末ギャラリー(MediaStore)の写真をアプリ内のグリッドで表示し、複数選択する。
- * 端末標準のフォトピッカー(Photo Picker)は GPS を常にマスクするため使わず、
- * MediaStore の URI を直接扱う自前ピッカーにすることで EXIF の GPS を取得可能にする。
- * 選択上限は [AppViewModel.MAX_QUICK_CREATE_PHOTOS] 枚。
- */
-@Composable
-private fun GalleryPhotoPicker(
-    onCancel: () -> Unit,
-    onConfirm: (List<Uri>) -> Unit,
-) {
-    val context = LocalContext.current
-    val maxPhotos = AppViewModel.MAX_QUICK_CREATE_PHOTOS
-    var images by remember { mutableStateOf<List<GalleryImage>?>(null) }
-    var selected by remember { mutableStateOf(setOf<Long>()) }
-    var hitLimit by remember { mutableStateOf(false) }
-
-    LaunchedEffect(Unit) {
-        images = withContext(Dispatchers.IO) { queryGalleryImages(context) }
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            TextButton(onClick = onCancel) { Text("キャンセル") }
-            Text(
-                text = "写真を選択" +
-                    if (selected.isNotEmpty()) "（${selected.size}/${maxPhotos}）" else "（最大${maxPhotos}枚）",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(
-                onClick = {
-                    onConfirm(
-                        images.orEmpty()
-                            .filter { it.id in selected }
-                            .take(maxPhotos)
-                            .map { it.uri },
-                    )
-                },
-                enabled = selected.isNotEmpty(),
-            ) {
-                Text("決定")
-            }
-        }
-
-        val loaded = images
-        if (loaded != null && loaded.isNotEmpty()) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                OutlinedButton(
-                    onClick = {
-                        selected = loaded.take(maxPhotos).map { it.id }.toSet()
-                        hitLimit = loaded.size > maxPhotos
-                    },
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text("すべて選択")
-                }
-                OutlinedButton(
-                    onClick = {
-                        selected = emptySet()
-                        hitLimit = false
-                    },
-                    enabled = selected.isNotEmpty(),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text("すべて解除")
-                }
-            }
-            Text(
-                text = if (hitLimit) {
-                    "一度に選べるのは最大${maxPhotos}枚です（新しい順に${maxPhotos}枚を選択しました）"
-                } else {
-                    "タップで選択。最大${maxPhotos}枚まで選べます。"
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = if (hitLimit) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-            )
-        }
-
-        when {
-            loaded == null -> Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                CircularProgressIndicator(modifier = Modifier.size(20.dp))
-                Text("写真を読み込み中…", style = MaterialTheme.typography.bodySmall)
-            }
-
-            loaded.isEmpty() -> Text(
-                text = "写真にアクセスできませんでした。端末の設定から写真へのアクセスを許可してください。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-            )
-
-            else -> LazyVerticalGrid(
-                columns = GridCells.Fixed(3),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-                contentPadding = PaddingValues(0.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-            ) {
-                items(loaded, key = { it.id }) { image ->
-                    val isSelected = image.id in selected
-                    Box(
-                        modifier = Modifier
-                            .aspectRatio(1f)
-                            .clip(RoundedCornerShape(4.dp))
-                            .clickable {
-                                if (isSelected) {
-                                    selected = selected - image.id
-                                    hitLimit = false
-                                } else if (selected.size >= maxPhotos) {
-                                    hitLimit = true
-                                } else {
-                                    selected = selected + image.id
-                                    hitLimit = false
-                                }
-                            },
-                    ) {
-                        AsyncImage(
-                            model = image.uri,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                        if (isSelected) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(Color(0x66000000)),
-                            )
-                            Icon(
-                                imageVector = Icons.Filled.CheckCircle,
-                                contentDescription = "選択中",
-                                tint = Color.White,
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(4.dp)
-                                    .size(20.dp),
-                            )
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 

@@ -2,7 +2,6 @@ package com.tripqot.app.ui
 
 import android.content.Intent
 import android.net.Uri
-import android.view.autofill.AutofillManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -70,19 +69,20 @@ import kotlinx.coroutines.launch
 fun AuthScreen(vm: AppViewModel) {
     val context = LocalContext.current
     // 既にログイン済みならすぐプロフィール。新規ログイン時は保存ダイアログのため一瞬サインイン画面を残す。
-    var showProfile by remember { mutableStateOf(vm.username != null) }
+    var showProfile by remember { mutableStateOf(vm.username != null && vm.pendingPasswordSave == null) }
 
-    LaunchedEffect(vm.username) {
+    LaunchedEffect(vm.username, vm.pendingPasswordSave) {
         if (vm.username == null) {
             showProfile = false
             return@LaunchedEffect
         }
-        if (!showProfile) {
-            // ログイン成功直後: Autofill に「保存しますか」を出させる
-            runCatching {
-                context.getSystemService(AutofillManager::class.java)?.commit()
-            }
-            delay(250)
+        val pending = vm.pendingPasswordSave
+        if (pending != null) {
+            // ログイン画面を残したまま、システムへ「パスワードを保存しますか」を出す
+            showProfile = false
+            offerSavePassword(context, pending.first, pending.second)
+            vm.clearPendingPasswordSave()
+            delay(200)
         }
         showProfile = true
     }
@@ -405,6 +405,7 @@ private fun snsLinks(profile: UserProfile?): List<Pair<String, String>> {
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun SignInScreen(vm: AppViewModel) {
+    val context = LocalContext.current
     var user by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
@@ -415,6 +416,13 @@ private fun SignInScreen(vm: AppViewModel) {
     var newPasswordVisible by remember { mutableStateOf(false) }
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
+
+    // 起動時にシステム保存済みアカウントがあれば選択 UI を出す(Google / Samsung 等)
+    LaunchedEffect(Unit) {
+        val saved = requestSavedPassword(context) ?: return@LaunchedEffect
+        user = saved.first
+        password = saved.second
+    }
 
     fun scrollFieldIntoView() {
         scope.launch {
@@ -448,6 +456,7 @@ private fun SignInScreen(vm: AppViewModel) {
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Text,
                 imeAction = ImeAction.Next,
+                autoCorrect = false,
             ),
             modifier = Modifier
                 .fillMaxWidth()
@@ -477,7 +486,8 @@ private fun SignInScreen(vm: AppViewModel) {
             },
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Password,
-                imeAction = ImeAction.Next,
+                imeAction = ImeAction.Done,
+                autoCorrect = false,
             ),
             modifier = Modifier
                 .fillMaxWidth()
@@ -492,6 +502,7 @@ private fun SignInScreen(vm: AppViewModel) {
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        // メール欄は新規登録用。Autofill の Username/Password 判定を乱さないようヒントを付けない。
         OutlinedTextField(
             value = email,
             onValueChange = { email = it },
@@ -500,14 +511,11 @@ private fun SignInScreen(vm: AppViewModel) {
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Email,
                 imeAction = ImeAction.Done,
+                autoCorrect = false,
             ),
             modifier = Modifier
                 .fillMaxWidth()
-                .onFocusEvent { if (it.isFocused) scrollFieldIntoView() }
-                .autofill(
-                    autofillTypes = listOf(AutofillType.EmailAddress),
-                    onFill = { email = it },
-                ),
+                .onFocusEvent { if (it.isFocused) scrollFieldIntoView() },
         )
 
         vm.authMessage?.let {

@@ -16,12 +16,32 @@ Agent 改完并准备 commit / 发版时必须更新本文件。
 
 ---
 
+## 2026-11-29 — APK 1.0.9：相册按天 / 节点直加图 / AI 可选 / 保存密码 / Language
+
+- 版本：Android **1.0.9** (`versionCode` 10)
+- 范围：Android
+- 内容：
+  1. 相册选择改为 X 风格按拍摄日分组（今日/昨日/日期头 + 选择序号）
+  2. 节点编辑可「アルバムから追加」直接从手机相册上传并挂到节点
+  3. 节点编辑的 AI 识别改为显式按钮；点击后才写地点名・小记等
+  4. 照片生成旅程上限 **40** 张；文案说明最大 14 泊，超出可在旅程编辑追加
+  5. 旅程详情翻译按钮文案改为 **Language**
+  6. 登录/注册成功后 Credential Manager + Autofill 提示系统保存密码，下次可自动填入
+- 发布：Play alpha **1.0.9** VC10 completed；S3 `https://tripqot.com/apk/tripqot.apk`
+
+## 2026-11-29 — 货币单位「円」与 Web ¥/JPY 对齐
+
+- 版本：Web
+- 范围：Web
+- 内容：`findUnitCurrency` 识别 Android 保存的「円」及 ¥/JPY；编辑预算/行程费用不再因单位找不到而崩溃或空白
+- 发布：CodeCommit `579c3a2` → Amplify main（job **154**）
+
 ## 2026-11-29 — 编辑输入 name/note/budget 空值再加固
 
 - 版本：Web
 - 范围：Web
 - 内容：`InputSpotName` / `InputSpotNote` 用 `?? ""` 防 `.length` 空指针；`InputBudget` 去掉 `find(...)!`；`parseSpotVideos` 仅接受 string
-- 发布：CodeCommit / Amplify（跟进 [Find web edit spot crash](cdb5c5d3-aef7-44af-80b4-44545ea00252)）
+- 发布：Amplify job **153 SUCCEED**（`1d069f7`）；线上已验证编辑弹窗可打开
 
 ## 2026-11-29 — Web 编辑节点崩溃修复 + APK 地点信息折叠显示
 

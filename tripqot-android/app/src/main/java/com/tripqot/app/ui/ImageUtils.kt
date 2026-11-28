@@ -61,7 +61,20 @@ data class GalleryImage(
     val id: Long,
     val uri: Uri,
     val dateAddedSec: Long,
-)
+    /** MediaStore DATE_TAKEN(ms)。0 の場合は未設定。 */
+    val dateTakenMs: Long = 0L,
+) {
+    /** 並び・日付グループ用の時刻(ms)。撮影日時優先、無ければ追加日時。 */
+    val sortEpochMs: Long
+        get() = if (dateTakenMs > 0L) dateTakenMs else dateAddedSec * 1000L
+
+    /** 端末タイムゾーンでの暦日(epoch day)。X 風の日ごとグループに使う。 */
+    val dayEpochDay: Long
+        get() = java.time.Instant.ofEpochMilli(sortEpochMs)
+            .atZone(java.time.ZoneId.systemDefault())
+            .toLocalDate()
+            .toEpochDay()
+}
 
 /**
  * 端末のギャラリー(MediaStore.Images)から写真を新しい順に取得する。
@@ -74,6 +87,7 @@ fun queryGalleryImages(context: Context, limit: Int = 1000): List<GalleryImage> 
     val projection = arrayOf(
         android.provider.MediaStore.Images.Media._ID,
         android.provider.MediaStore.Images.Media.DATE_ADDED,
+        android.provider.MediaStore.Images.Media.DATE_TAKEN,
     )
     val images = mutableListOf<GalleryImage>()
     try {
@@ -82,18 +96,22 @@ fun queryGalleryImages(context: Context, limit: Int = 1000): List<GalleryImage> 
             projection,
             null,
             null,
-            "${android.provider.MediaStore.Images.Media.DATE_ADDED} DESC",
+            "${android.provider.MediaStore.Images.Media.DATE_TAKEN} DESC, " +
+                "${android.provider.MediaStore.Images.Media.DATE_ADDED} DESC",
         )?.use { cursor ->
             val idColumn = cursor.getColumnIndexOrThrow(android.provider.MediaStore.Images.Media._ID)
-            val dateColumn =
+            val addedColumn =
                 cursor.getColumnIndexOrThrow(android.provider.MediaStore.Images.Media.DATE_ADDED)
+            val takenColumn =
+                cursor.getColumnIndexOrThrow(android.provider.MediaStore.Images.Media.DATE_TAKEN)
             while (cursor.moveToNext() && images.size < limit) {
                 val id = cursor.getLong(idColumn)
                 images.add(
                     GalleryImage(
                         id = id,
                         uri = android.content.ContentUris.withAppendedId(collection, id),
-                        dateAddedSec = cursor.getLong(dateColumn),
+                        dateAddedSec = cursor.getLong(addedColumn),
+                        dateTakenMs = cursor.getLong(takenColumn).coerceAtLeast(0L),
                     ),
                 )
             }
@@ -101,7 +119,7 @@ fun queryGalleryImages(context: Context, limit: Int = 1000): List<GalleryImage> 
     } catch (e: Exception) {
         Log.w("ImageUtils", "ギャラリーの写真を取得できませんでした", e)
     }
-    return images
+    return images.sortedByDescending { it.sortEpochMs }
 }
 
 /**

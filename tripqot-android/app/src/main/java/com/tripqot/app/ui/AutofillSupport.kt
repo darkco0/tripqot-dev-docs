@@ -13,8 +13,9 @@ import androidx.compose.ui.platform.LocalAutofill
 import androidx.compose.ui.platform.LocalAutofillTree
 
 /**
- * Compose 1.6 向けの Autofill 接続。
- * システム( Google パスワードマネージャ等)がユーザー名/パスワード欄を認識できるようにする。
+ * Compose 向け Autofill 接続。
+ * Google / Samsung 等のパスワードマネージャがユーザー名・パスワード欄を認識し、
+ * フォーカス時に候補を出せるようにする(保存ダイアログは Credential Manager 側)。
  */
 @OptIn(ExperimentalComposeUiApi::class)
 fun Modifier.autofill(
@@ -23,17 +24,15 @@ fun Modifier.autofill(
 ): Modifier = composed {
     val autofill = LocalAutofill.current
     val autofillTree = LocalAutofillTree.current
-    val autofillNode = remember(autofillTypes, onFill) {
+    val autofillNode = remember {
         AutofillNode(
             autofillTypes = autofillTypes,
             onFill = onFill,
         )
     }
 
-    // AutofillTree にノードを登録する(再コンポーズ時も同じノードを維持)
-    if (autofillTree.children[autofillNode.id] == null) {
-        autofillTree += autofillNode
-    }
+    // 再コンポーズでも同一ノードを AutofillTree に載せる
+    autofillTree += autofillNode
 
     this
         .onGloballyPositioned { coordinates ->

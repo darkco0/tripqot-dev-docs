@@ -155,6 +155,17 @@ class AppViewModel : ViewModel() {
     var needConfirm by mutableStateOf(false)
         private set
 
+    /**
+     * ログイン/登録成功直後、システムパスワードマネージャへ保存を促すための一時値。
+     * UI 側で Credential Manager / Autofill commit 後に [clearPendingPasswordSave] する。
+     */
+    var pendingPasswordSave by mutableStateOf<Pair<String, String>?>(null)
+        private set
+
+    fun clearPendingPasswordSave() {
+        pendingPasswordSave = null
+    }
+
     // ---- タイムライン(公開旅程) ----
     var plans by mutableStateOf<List<TripPlanOverview>>(emptyList())
         private set
@@ -421,6 +432,7 @@ class AppViewModel : ViewModel() {
                 val result = doSignIn(name, password)
                 if (result.isSignedIn) {
                     username = fetchCurrentUsername() ?: name
+                    pendingPasswordSave = name to password
                     authMessage = "ログインしました"
                     needConfirm = false
                     loadPlans()
@@ -600,6 +612,7 @@ class AppViewModel : ViewModel() {
             val result = doSignIn(name, password)
             if (result.isSignedIn) {
                 username = fetchCurrentUsername() ?: name
+                pendingPasswordSave = name to password
                 needConfirm = false
                 // Web版 confirm-sign-up.tsx と同様、サインイン直後に User 初期レコードを作成する
                 ensureCurrentUserProfile()
@@ -734,6 +747,7 @@ class AppViewModel : ViewModel() {
                 val result = doSignIn(name, newPassword)
                 if (result.isSignedIn) {
                     username = fetchCurrentUsername() ?: name
+                    pendingPasswordSave = name to newPassword
                     resetCodeSent = false
                     authMessage = "パスワードを変更してログインしました"
                     loadPlans()
@@ -1792,7 +1806,9 @@ class AppViewModel : ViewModel() {
             return
         }
         if (inputs.size > MAX_QUICK_CREATE_PHOTOS) {
-            quickCreateError = "一度に選べる写真は最大${MAX_QUICK_CREATE_PHOTOS}枚です"
+            quickCreateError =
+                "一度に選べる写真は最大${MAX_QUICK_CREATE_PHOTOS}枚です。" +
+                    "それ以上は作成後の旅程編集画面から追加できます。"
             return
         }
         val photos = inputs.map { QuickPhoto(repo.newId(), it) }
@@ -1807,7 +1823,10 @@ class AppViewModel : ViewModel() {
             days = ((lastDate.time - firstDate.time) / 86_400_000L).toInt()
             if (days > MAX_DAY_NUM) {
                 quickCreateError =
-                    "写真の期間が${MAX_DAY_NUM}泊を超えています（${startAt}〜${toDateString(lastDate)}）"
+                    "写真からの自動作成は最大${MAX_DAY_NUM}泊" +
+                        "（${MAX_DAY_NUM + 1}日間）までの旅程に対応しています" +
+                        "（${startAt}〜${toDateString(lastDate)}）。" +
+                        "期間が長い場合は写真を絞り込むか、作成後に旅程編集で日程を追加してください。"
                 return
             }
         }
@@ -2626,36 +2645,12 @@ class AppViewModel : ViewModel() {
      */
     fun uploadTripPlanPhotos(files: List<File>) {
         if (files.isEmpty()) return
-        val plan = editPlan ?: return
-        val owner = plan.username ?: return
-        val planId = plan.tripPlanID ?: return
         editBusy = true
         editError = null
         editMessage = null
         viewModelScope.launch {
             try {
-                val added = mutableListOf<TripPlanPhoto>()
-                files.forEach { file ->
-                    val photoId = repo.newId()
-                    repo.uploadImage("$planId/$photoId", file)
-                    added.add(
-                        TripPlanPhoto(
-                            photoID = photoId,
-                            note = "",
-                            lastModifiedOn = (file.lastModified() / 1000).toInt(),
-                        ),
-                    )
-                }
-                val existing = plan.tripPlanPhotoList ?: emptyList()
-                val merged = (added + existing).sortedBy { it.lastModifiedOn ?: 0 }
-                val updated = repo.updateUserTripPlan(
-                    username = owner,
-                    tripPlanID = planId,
-                    accessCode = plan.accessCode,
-                    type = UPTYPE_ATTR_UPD,
-                    attributes = mapOf("tripPlanPhotoList" to merged.map { photoToMap(it) }),
-                )
-                if (updated != null) editPlan = updated
+                uploadTripPlanPhotosSuspend(files)
                 editMessage = "写真を追加しました"
             } catch (e: Exception) {
                 editError = e.message ?: "写真の追加に失敗しました"
@@ -2663,6 +2658,40 @@ class AppViewModel : ViewModel() {
                 editBusy = false
             }
         }
+    }
+
+    /**
+     * 旅程へ写真をアップロードし、追加された photoID 一覧を返す。
+     * 地点編集ダイアログからアルバム直接追加する際に使う。
+     */
+    suspend fun uploadTripPlanPhotosSuspend(files: List<File>): List<String> {
+        if (files.isEmpty()) return emptyList()
+        val plan = editPlan ?: throw IllegalStateException("旅程が読み込まれていません")
+        val owner = plan.username ?: throw IllegalStateException("旅程の所有者が不明です")
+        val planId = plan.tripPlanID ?: throw IllegalStateException("旅程IDが不明です")
+        val added = mutableListOf<TripPlanPhoto>()
+        files.forEach { file ->
+            val photoId = repo.newId()
+            repo.uploadImage("$planId/$photoId", file)
+            added.add(
+                TripPlanPhoto(
+                    photoID = photoId,
+                    note = "",
+                    lastModifiedOn = (file.lastModified() / 1000).toInt(),
+                ),
+            )
+        }
+        val existing = plan.tripPlanPhotoList ?: emptyList()
+        val merged = (added + existing).sortedBy { it.lastModifiedOn ?: 0 }
+        val updated = repo.updateUserTripPlan(
+            username = owner,
+            tripPlanID = planId,
+            accessCode = plan.accessCode,
+            type = UPTYPE_ATTR_UPD,
+            attributes = mapOf("tripPlanPhotoList" to merged.map { photoToMap(it) }),
+        )
+        if (updated != null) editPlan = updated
+        return added.mapNotNull { it.photoID }
     }
 
     /** 旅程のサムネイルに設定(Web版 trip-plan-photo-edit-button.tsx と同じ標準 updateTripPlan) */
@@ -3808,8 +3837,8 @@ class AppViewModel : ViewModel() {
         /** 新規地点の初期名「仮地点N」から番号を取り出す */
         private val TEMPORARY_SPOT_NAME_REGEX = Regex("""^仮地点(\d+)$""")
 
-        /** 写真からのクイック作成で一度に選べる写真の上限(選択 UI と一致) */
-        const val MAX_QUICK_CREATE_PHOTOS = 24
+        /** 写真からのクイック作成で一度に選べる写真の上限(選択 UI と一致)。超過分は旅程編集で追加可 */
+        const val MAX_QUICK_CREATE_PHOTOS = 40
 
         /** 写真からの地点推定に使う AI 呼び出しの上限枚数 */
         const val MAX_AI_PHOTOS = MAX_QUICK_CREATE_PHOTOS

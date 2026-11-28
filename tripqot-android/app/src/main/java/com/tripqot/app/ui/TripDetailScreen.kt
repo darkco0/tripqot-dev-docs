@@ -170,7 +170,7 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
                         onClick = { translateMenu = true },
                         enabled = !vm.translateBusy,
                     ) {
-                        Text(if (vm.translateBusy) "翻訳中…" else "翻訳")
+                        Text(if (vm.translateBusy) "…" else "Language")
                     }
                     DropdownMenu(
                         expanded = translateMenu,
