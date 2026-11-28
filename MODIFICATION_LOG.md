@@ -25,7 +25,7 @@ Agent 改完并准备 commit / 发版时必须更新本文件。
   2. 管理员全量旅程・节点；非公开不显示おすすめ；导出 Excel/PDF（路线 only）
   3. 节点视频可播放 / ≤30s / 每节点 1 条
   4. 详情・编辑 UX；照片 AI 补车站・住所・营业；相册权限再申请・最多24张・全选
-- 发布：CodeCommit `prod→main`（Amplify 云端 push）/ Play alpha / S3 `tripqot.com/apk/tripqot.apk` / 根仓库 `github`
+- 发布：CodeCommit `prod→main` `c4fe7ae`（Amplify 云端 push）/ Play alpha VC8 completed / S3 `https://tripqot.com/apk/tripqot.apk` / 根仓库 `f5953b6`
 
 ## 2026-11-28 — 新注册用户照片导入「用户信息取得失败」
 
