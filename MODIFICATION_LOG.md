@@ -27,7 +27,7 @@ Agent 改完并准备 commit / 发版时必须更新本文件。
   4. 照片生成旅程上限 **40** 张；文案说明最大 14 泊，超出可在旅程编辑追加
   5. 旅程详情翻译按钮文案改为 **Language**
   6. 登录/注册成功后 Credential Manager + Autofill 提示系统保存密码，下次可自动填入
-- 发布：Play alpha **1.0.9** VC10 completed；S3 `https://tripqot.com/apk/tripqot.apk`
+- 发布：Play alpha **1.0.9** VC10 completed；S3 `https://tripqot.com/apk/tripqot.apk`；根仓库 `f0b32b5`
 
 ## 2026-11-29 — 货币单位「円」与 Web ¥/JPY 对齐
 
