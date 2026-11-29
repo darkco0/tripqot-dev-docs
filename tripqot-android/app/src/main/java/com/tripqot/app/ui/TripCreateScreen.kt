@@ -252,6 +252,13 @@ private fun QuickCreateFromPhotos(vm: AppViewModel) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     Text(
+        text = "※ 写真から旅程を自動作成するには、端末の写真への読み取り許可への同意が必要です。" +
+            "下のボタンを押すと許可の確認が表示されます。" +
+            "許可いただけない場合、撮影日時・位置情報の取得や旅程の自動生成はできません。",
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.error,
+    )
+    Text(
         text = "一度に選べる写真は最大${AppViewModel.MAX_QUICK_CREATE_PHOTOS}枚です。" +
             "それ以上の写真は、作成後の旅程編集画面から追加できます。",
         style = MaterialTheme.typography.labelMedium,

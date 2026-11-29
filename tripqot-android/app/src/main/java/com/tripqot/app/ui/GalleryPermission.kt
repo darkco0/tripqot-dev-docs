@@ -103,7 +103,10 @@ fun rememberGalleryAccessRequester(onGranted: () -> Unit): () -> Unit {
             onDismissRequest = { dialog = GalleryPermissionDialog.None },
             title = { Text("写真へのアクセス") },
             text = {
-                Text("旅程を写真から作成するには、端末の写真へのアクセス許可が必要です。もう一度許可しますか？")
+                Text(
+                    "写真から旅程を自動作成するには、端末の写真への読み取り許可への同意が必要です。" +
+                        "許可いただけない場合は自動生成できません。もう一度許可しますか？",
+                )
             },
             confirmButton = {
                 TextButton(
@@ -126,7 +129,7 @@ fun rememberGalleryAccessRequester(onGranted: () -> Unit): () -> Unit {
             title = { Text("設定で許可してください") },
             text = {
                 Text(
-                    "写真へのアクセスがオフになっています。" +
+                    "写真への読み取り許可がオフのため、旅程を自動作成できません。" +
                         "システム設定の「権限」から写真(またはストレージ)を許可すると、再度使えるようになります。",
                 )
             },

@@ -113,7 +113,15 @@ private fun collectRouteStops(plan: TripPlan): List<RouteStop> {
             val type = spot.spotType.orEmpty()
             if (name.isBlank()) return@forEach
             if (type == "home") return@forEach
-            if (name == "自宅" || name.startsWith("仮地点")) return@forEach
+            // 自宅・仮地点・宿泊プレースホルダはルート概要から除外
+            if (
+                name == "自宅" ||
+                name.startsWith("仮地点") ||
+                name == "ホテル" ||
+                name == "宿泊施設"
+            ) {
+                return@forEach
+            }
             val address = spot.address
                 ?.replace(Regex("""\s*\(https?://[^)]+\)\s*$"""), "")
                 ?.trim()
