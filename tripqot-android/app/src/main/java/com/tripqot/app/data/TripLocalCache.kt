@@ -2,14 +2,13 @@ package com.tripqot.app.data
 
 import android.content.Context
 import android.util.Log
-import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.tripqot.app.data.model.TripPlan
 import java.io.File
 
 /**
  * 旅程詳細・ルート概要の端末キャッシュ。
- * 優先してキャッシュを表示し、プル更新時のみネット再取得する。
+ * 起動・再表示時はキャッシュを先に出し、バックグラウンドで最新化する。
  * 保存から [TTL_MS]（2週間）を超えたファイルは削除する。
  */
 object TripLocalCache {
@@ -18,7 +17,7 @@ object TripLocalCache {
     private const val MAP_DIR = "trip_route_map_cache"
     /** 2週間 */
     private const val TTL_MS = 14L * 24 * 60 * 60 * 1000
-    private val gson = Gson()
+    private val gson = SafeGson.instance
 
     data class DetailPayload(
         val savedAt: Long = System.currentTimeMillis(),
@@ -88,7 +87,7 @@ object TripLocalCache {
             }
             // 旅程が更新されていたらキャッシュ無効
             if (payload.planUpdatedOn != planUpdatedOn) return null
-            if (payload.points.size < 2) return null
+            if (payload.points.isEmpty()) return null
             payload.points
         } catch (e: Exception) {
             Log.w(TAG, "loadMapPoints failed", e)
@@ -102,7 +101,7 @@ object TripLocalCache {
         planUpdatedOn: String?,
         points: List<MapPointPayload>,
     ) {
-        if (planId.isBlank() || points.size < 2) return
+        if (planId.isBlank() || points.isEmpty()) return
         try {
             val dir = File(context.filesDir, MAP_DIR).also { it.mkdirs() }
             File(dir, mapFileName(planId)).writeText(

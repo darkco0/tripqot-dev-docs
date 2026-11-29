@@ -47,6 +47,7 @@ import com.tripqot.app.data.model.TranslatedNtfFromMng
 import com.tripqot.app.data.model.UserComment
 import com.tripqot.app.data.model.UserProfile
 import com.tripqot.app.data.model.UserStatistics
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -183,6 +184,11 @@ class AppViewModel : ViewModel() {
     private var plansTotal = 0
     /** キャッシュ表示中のバックグラウンド更新用ジョブ(新しい要求でキャンセルする) */
     private var plansLoadJob: Job? = null
+    /**
+     * 先頭ページの取得(またはキャッシュ復元)が終わるまで追記読み込みを禁止する。
+     * 空の一覧のまま page=2 だけが載り「最新8件が欠ける」のを防ぐ。
+     */
+    private var allowLoadMore = false
 
     // ---- プロフィール(個人画面) ----
     var profile by mutableStateOf<UserProfile?>(null)
@@ -377,24 +383,57 @@ class AppViewModel : ViewModel() {
         private set
 
     init {
-        // 起動直後は端末キャッシュを先に表示し、その後ネットワークで最新化する
-        restorePlansCache()
+        // 起動直後は端末キャッシュを同期で先に載せ、一覧が空にならないようにする。
+        // その後ネットワークで静かに差し替える(キャッシュがある時は「読み込み中」を出さない)。
+        if (restorePlansCache()) {
+            allowLoadMore = true
+        }
         refreshAuth()
         loadPlans()
     }
 
-    /** ホーム一覧の端末キャッシュを復元する(新着タブの orderBy と一致する場合のみ) */
-    private fun restorePlansCache() {
-        try {
+    /**
+     * ホーム一覧の端末キャッシュを復元する(現在の orderBy と一致する場合のみ)。
+     * @return キャッシュを適用できたとき true
+     */
+    private fun restorePlansCache(): Boolean {
+        return try {
             val app = TripqotApplication.instance
-            val cached = PlansCache.load(app, plansOrderBy) ?: return
+            val cached = PlansCache.load(app, plansOrderBy) ?: return false
             plans = cached.plans
             plansTotal = cached.total
-            plansPage = cached.page
+            // ページ番号は「何件分か」から推定し直す。古いキャッシュが page=2 のみ等の
+            // 不整合でも、追記が page=3 へ飛んで先頭を欠くのを避ける。
+            plansPage = estimatePlansPage(cached.plans.size, cached.page)
             plansHasMore = plans.isNotEmpty() && plans.size < plansTotal
+            plansError = null
+            true
         } catch (_: Exception) {
-            // Application 未初期化などは無視する
+            false
         }
+    }
+
+    /** 1ページあたりの件数(Web / Lambda と同じ 8 件) */
+    private fun estimatePlansPage(loadedCount: Int, cachedPage: Int): Int {
+        if (loadedCount <= 0) return 1
+        val byCount = ((loadedCount + PAGE_SIZE - 1) / PAGE_SIZE).coerceAtLeast(1)
+        // キャッシュ page が件数と大きく食い違う(例: 8件なのに page=2)ときは件数側を信じる
+        return if (cachedPage in 1..byCount) cachedPage.coerceAtLeast(1) else byCount
+    }
+
+    /** ユーザー向けの読み込みエラー文言(内部例外メッセージは出さない) */
+    private fun friendlyPlansError(e: Exception): String {
+        val raw = e.message.orEmpty()
+        if (raw.contains("null object reference", ignoreCase = true) ||
+            raw.contains("NullPointer", ignoreCase = true) ||
+            raw.contains("getValue()", ignoreCase = true)
+        ) {
+            return "読み込みに失敗しました。画面を下に引いて再読み込みしてください。"
+        }
+        if (raw.isBlank() || raw.length > 120 || raw.contains('\n')) {
+            return "読み込みに失敗しました"
+        }
+        return raw
     }
 
     private fun persistPlansCache() {
@@ -787,9 +826,9 @@ class AppViewModel : ViewModel() {
         }
 
     /**
-     * 地点に紐づけた写真から AI(視覚モデル)で旅行小記・住所・最寄り駅・営業時間を推定する。
+     * 地点に紐づけた写真から AI(視覚モデル) + GPS 逆引きで
+     * 地点名・旅行小記・住所・最寄り駅・営業時間を推定する。
      * 写真は S3 から一時ファイルへダウンロードして解析する。生成できなければ null を返す。
-     * 可能ならネット検索で照合して精度を上げる。
      */
     suspend fun generateSpotPlaceFromPhotos(
         context: Context,
@@ -797,9 +836,16 @@ class AppViewModel : ViewModel() {
         identityID: String?,
         photoIDs: List<String>,
     ): RecognizedPlace? {
-        if (!PhotoAiRecognizer.isConfigured || planId.isNullOrBlank() || photoIDs.isEmpty()) return null
+        if (planId.isNullOrBlank() || photoIDs.isEmpty()) return null
+        val ids = photoIDs.filter { it.isNotBlank() }.take(AI_PHOTOS_PER_NODE)
+        // アップロード時に note へ保存した GPS(__TQGEO__)を優先(圧縮 JPEG は EXIF GPS が落ちる)
+        val gpsFromNotes = ids.firstNotNullOfOrNull { id ->
+            editPlan?.tripPlanPhotoList
+                ?.firstOrNull { it.photoID == id }
+                ?.let { parsePhotoGeo(it.note) }
+        }
         val files = withContext(Dispatchers.IO) {
-            photoIDs.filter { it.isNotBlank() }.take(AI_PHOTOS_PER_NODE).mapNotNull { photoId ->
+            ids.mapNotNull { photoId ->
                 runCatching {
                     val f = File.createTempFile("tripqot_ai_", ".jpg", context.cacheDir)
                     repo.downloadImage("$planId/$photoId", f, identityID)
@@ -807,23 +853,106 @@ class AppViewModel : ViewModel() {
                 }.getOrNull()
             }
         }
-        if (files.isEmpty()) return null
-        val place = runCatching { PhotoAiRecognizer.recognize(files) }.getOrNull()
+        if (files.isEmpty() && gpsFromNotes == null) return null
+        val gpsFromExif = files.firstNotNullOfOrNull { readExifGpsFromFile(it) }
+        val gps = gpsFromNotes ?: gpsFromExif
+
+        // 1) Web と同じ searchGeoCodes(GPS→地点名・住所)
+        val geo = if (gps != null) {
+            runCatching {
+                repo.searchGeoCodes(
+                    tripPlanID = planId,
+                    geocodes = listOf(
+                        mapOf(
+                            "photoID" to ids.first(),
+                            "latitude" to gps.first,
+                            "longitude" to gps.second,
+                        ),
+                    ),
+                    language = "ja",
+                    weekday = null,
+                )
+            }.getOrNull()
+        } else {
+            null
+        }
+
+        // 2) 視覚モデルで小記 + 地点補完
+        val ai = if (PhotoAiRecognizer.isConfigured && files.isNotEmpty()) {
+            runCatching {
+                PhotoAiRecognizer.recognize(files, gps?.first, gps?.second)
+            }.getOrNull()
+        } else {
+            null
+        }
         files.forEach { runCatching { it.delete() } }
-        if (place == null) return null
-        val verified = runCatching { PlaceVerifier.verify(place) }.getOrNull()
-        return if (verified != null) {
-            place.copy(
-                name = verified.name ?: place.name,
-                address = verified.address ?: place.address,
-                country = place.country ?: verified.country,
-                nearestStation = verified.nearestStation ?: place.nearestStation,
-                businessHourOpen = verified.businessHourOpen ?: place.businessHourOpen,
-                businessHourClose = verified.businessHourClose ?: place.businessHourClose,
+
+        // 3) ネット照合 / 逆ジオコーディング
+        val seed = RecognizedPlace(
+            name = geo?.name?.takeIf { it.isNotBlank() } ?: ai?.name,
+            address = geo?.address?.takeIf { it.isNotBlank() } ?: ai?.address,
+            country = geo?.country?.takeIf { it.isNotBlank() } ?: ai?.country,
+            spotType = geo?.type?.takeIf { it.isNotBlank() } ?: ai?.spotType.orEmpty(),
+            latitude = gps?.first ?: ai?.latitude ?: geo?.location?.latitude,
+            longitude = gps?.second ?: ai?.longitude ?: geo?.location?.longitude,
+            note = ai?.note,
+            confidence = ai?.confidence ?: if (geo != null) 0.8 else 0.0,
+            nearestStation = ai?.nearestStation,
+            businessHourOpen = geo?.hourOpen?.takeIf { it.isNotBlank() } ?: ai?.businessHourOpen,
+            businessHourClose = geo?.hourClose?.takeIf { it.isNotBlank() } ?: ai?.businessHourClose,
+        )
+        if (seed.name.isNullOrBlank() && seed.note.isNullOrBlank() &&
+            seed.address.isNullOrBlank() && seed.nearestStation.isNullOrBlank()
+        ) {
+            return null
+        }
+        val verified = runCatching { PlaceVerifier.verify(seed) }.getOrNull()
+        var merged = if (verified != null) {
+            seed.copy(
+                name = listOfNotNull(verified.name, seed.name).firstOrNull { it.isNotBlank() },
+                address = listOfNotNull(verified.address, seed.address).firstOrNull { it.isNotBlank() },
+                country = listOfNotNull(seed.country, verified.country).firstOrNull { it.isNotBlank() },
+                nearestStation = listOfNotNull(verified.nearestStation, seed.nearestStation)
+                    .firstOrNull { it.isNotBlank() },
+                businessHourOpen = listOfNotNull(verified.businessHourOpen, seed.businessHourOpen)
+                    .firstOrNull { it.isNotBlank() },
+                businessHourClose = listOfNotNull(verified.businessHourClose, seed.businessHourClose)
+                    .firstOrNull { it.isNotBlank() },
             )
         } else {
-            place
+            seed
         }
+        // 宿泊付近なら楽天から最寄り駅を補完
+        if (merged.nearestStation.isNullOrBlank()) {
+            val lat = merged.latitude
+            val lng = merged.longitude
+            if (lat != null && lng != null) {
+                val hotel = runCatching {
+                    RakutenHotels.search(lat, lng, "0.5").hotels.firstOrNull()
+                }.getOrNull()
+                if (hotel != null) {
+                    merged = merged.copy(
+                        nearestStation = hotel.nearestStation?.takeIf { it.isNotBlank() }
+                            ?: merged.nearestStation,
+                        address = merged.address?.takeIf { it.isNotBlank() } ?: hotel.address,
+                        name = when {
+                            !merged.name.isNullOrBlank() -> merged.name
+                            hotel.name.isNotBlank() &&
+                                (merged.spotType == "hotel" || hotel.name.contains("ホテル") ||
+                                    hotel.name.contains("旅館")) -> hotel.name.take(MAX_SPOT_NAME_LENGTH)
+                            else -> merged.name
+                        },
+                    )
+                }
+            }
+        }
+        // 名称が空で住所がある場合は住所先頭を名称にする
+        if (merged.name.isNullOrBlank() && !merged.address.isNullOrBlank()) {
+            merged = merged.copy(
+                name = merged.address.substringBefore(',').trim().take(MAX_SPOT_NAME_LENGTH),
+            )
+        }
+        return merged
     }
 
     /** @deprecated 互換のため残す。新規は [generateSpotPlaceFromPhotos] を使う */
@@ -979,6 +1108,8 @@ class AppViewModel : ViewModel() {
      */
     fun loadPlans() {
         plansError = null
+        // 先頭ページ取得中は追記を止め、空一覧へ page=2 だけ載る事故を防ぐ
+        allowLoadMore = false
         // キャッシュがある時はフルスクリーンの読み込み表示を出さず、静かに更新する
         val showBlockingBusy = plans.isEmpty()
         if (showBlockingBusy) plansBusy = true
@@ -986,25 +1117,52 @@ class AppViewModel : ViewModel() {
         plansLoadJob = viewModelScope.launch {
             try {
                 val orderBy = plansOrderBy
+                // Compose State をコルーチン内で何度も読まない(NPE 回避)
+                val admin = username == ADMIN_USERNAME
                 val result = withGuestRetry {
                     repo.listPublishedTripPlansPage(
                         page = 1,
                         orderBy = orderBy,
-                        asAdmin = isAdmin(),
+                        asAdmin = admin,
                     )
                 }
                 // 取得中に並び順が変わっていたら結果を捨てる
                 if (orderBy != plansOrderBy) return@launch
-                val items = result?.tripPlanOverviews ?: emptyList()
+                val items = result?.tripPlanOverviews.orEmpty()
+                    .distinctBy {
+                        it.tripPlanID?.takeIf { id -> id.isNotBlank() }
+                            ?: "${it.username}:${it.tripPlanName}:${it.hashCode()}"
+                    }
+                // ネットが空/失敗相当でも、既に出しているキャッシュを消さない
+                if (items.isEmpty()) {
+                    if (plans.isEmpty()) {
+                        plansError = "公開中の旅程を取得できませんでした"
+                    }
+                    allowLoadMore = plans.isNotEmpty()
+                    return@launch
+                }
+                // 成功時は必ず page1 で置き換え(最新8件を先頭に戻す)
                 plans = items
                 plansPage = 1
                 plansTotal = result?.count ?: items.size
-                plansHasMore = items.isNotEmpty() && plans.size < plansTotal
+                plansHasMore = plans.size < plansTotal
+                allowLoadMore = true
+                plansError = null
                 persistPlansCache()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                // キャッシュ表示中の失敗は既存一覧を残し、空の時だけエラーを出す
+                // ネット失敗時はキャッシュを再適用して画面を空にしない
                 if (plans.isEmpty()) {
-                    plansError = e.message ?: "読み込みに失敗しました"
+                    if (restorePlansCache()) {
+                        allowLoadMore = true
+                        plansError = null
+                    } else {
+                        plansError = friendlyPlansError(e)
+                        allowLoadMore = false
+                    }
+                } else {
+                    allowLoadMore = true
                 }
             } finally {
                 plansBusy = false
@@ -1014,30 +1172,45 @@ class AppViewModel : ViewModel() {
 
     /** 下端到達時に次ページを追記読み込みする */
     fun loadMorePlans() {
+        // 空のまま page>=2 を取ると「最新8件が欠ける」ため厳禁
+        if (!allowLoadMore || plans.isEmpty()) return
         if (plansBusy || plansLoadingMore || !plansHasMore) return
         plansLoadingMore = true
         val next = plansPage + 1
+        val orderBy = plansOrderBy
         viewModelScope.launch {
             try {
                 val result = withGuestRetry {
                     repo.listPublishedTripPlansPage(
                         page = next,
-                        orderBy = plansOrderBy,
+                        orderBy = orderBy,
                         asAdmin = isAdmin(),
                     )
                 }
-                val items = result?.tripPlanOverviews ?: emptyList()
+                if (orderBy != plansOrderBy) return@launch
+                val items = result?.tripPlanOverviews.orEmpty()
                 if (items.isEmpty()) {
                     plansHasMore = false
                 } else {
-                    plans = plans + items
-                    plansPage = next
-                    result?.count?.let { plansTotal = it }
-                    plansHasMore = plans.size < plansTotal
-                    persistPlansCache()
+                    val existingIds = plans.mapNotNull { it.tripPlanID }.toHashSet()
+                    val appended = items.filter { it.tripPlanID == null || it.tripPlanID !in existingIds }
+                    if (appended.isEmpty()) {
+                        plansHasMore = false
+                    } else {
+                        plans = plans + appended
+                        plansPage = next
+                        result?.count?.let { plansTotal = it }
+                        plansHasMore = plans.size < plansTotal
+                        persistPlansCache()
+                    }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                plansError = e.message ?: "追加読み込みに失敗しました"
+                // 追記失敗では既存一覧を消さず、内部例外もそのまま出さない
+                if (plans.isEmpty()) {
+                    plansError = friendlyPlansError(e)
+                }
                 plansHasMore = false
             } finally {
                 plansLoadingMore = false
@@ -1170,7 +1343,7 @@ class AppViewModel : ViewModel() {
         clearTranslation()
         closeSpotComments()
 
-        // 端末キャッシュを優先表示。プル更新するまでネット再取得しない。
+        // 端末キャッシュを先に表示し、バックグラウンドで最新化する
         val cached = runCatching {
             TripLocalCache.loadDetail(TripqotApplication.instance, owner, planId)
         }.getOrNull()
@@ -1178,6 +1351,7 @@ class AppViewModel : ViewModel() {
             detailPlan = cached
             detailBusy = false
             loadSpotCommentCounts(owner, planId)
+            refreshDetailInBackground(owner, planId, accessCode, countView = false)
             return
         }
 
@@ -1199,6 +1373,33 @@ class AppViewModel : ViewModel() {
                 detailError = e.message ?: "旅程の読み込みに失敗しました"
             } finally {
                 detailBusy = false
+            }
+        }
+    }
+
+    /**
+     * 詳細画面をブロックせずにネットから差し替える。
+     * キャッシュ表示中の失敗は握りつぶし、画面上の旅程は残す。
+     */
+    private fun refreshDetailInBackground(
+        owner: String,
+        planId: String,
+        accessCode: String?,
+        countView: Boolean,
+    ) {
+        viewModelScope.launch {
+            try {
+                val loaded = fetchDetailPlan(owner, planId, accessCode) ?: return@launch
+                // 別の旅程を開いていたら結果を捨てる
+                if (detailPlan?.tripPlanID != null && detailPlan?.tripPlanID != planId) return@launch
+                detailPlan = loaded
+                persistDetailCache(loaded)
+                loadSpotCommentCounts(owner, planId)
+                if (countView && owner != username) {
+                    runCatching { repo.addTripPlanViews(owner, planId) }
+                }
+            } catch (_: Exception) {
+                // キャッシュ表示を維持
             }
         }
     }
@@ -1508,10 +1709,21 @@ class AppViewModel : ViewModel() {
         translateTarget = target
         viewModelScope.launch {
             try {
-                translatedPlan = repo.getTranslatedTripPlan(owner, planId, accessCode, target)
-                    ?: throw IllegalStateException("翻訳結果を取得できませんでした")
+                val code = accessCode?.takeIf { it.isNotBlank() }
+                    ?: detailPlan?.accessCode?.takeIf { it.isNotBlank() }
+                    ?: ""
+                translatedPlan = repo.getTranslatedTripPlan(owner, planId, code, target)
+                    ?: throw IllegalStateException(
+                        "翻訳結果を取得できませんでした。公開旅程のみ翻訳できます。しばらくして再試行してください。",
+                    )
             } catch (e: Exception) {
-                translateError = e.message ?: "翻訳に失敗しました"
+                val msg = e.message?.takeIf { it.isNotBlank() } ?: "翻訳に失敗しました"
+                translateError = when {
+                    msg.contains("timeout", ignoreCase = true) ||
+                        msg.contains("OkHttp", ignoreCase = true) ->
+                        "翻訳がタイムアウトしました。旅程が大きい場合は時間をおいて再試行してください。"
+                    else -> msg
+                }
                 translatedPlan = null
                 translateTarget = null
             } finally {
@@ -1836,8 +2048,8 @@ class AppViewModel : ViewModel() {
     }
 
     /**
-     * ギャラリーで選択した写真から旅程を**バックグラウンドで**生成し、完了後に自動的に
-     * 非公開(private)で保存する。画面遷移してもアプリ内(View Model スコープ)では処理が継続する。
+     * ギャラリーで選択した写真から旅程を生成し、完了後に自動的に非公開(private)で保存する。
+     * 作成中に画面を離れると処理は中断されるため、完了まで作成画面に留まる必要がある。
      *
      * 1) 写真を S3 へアップロード、2) EXIF(撮影日時・GPS)で日付ごとに地点をクラスタリング、
      * 3) GPS が無い地点は AI(OpenAI 視覚モデル)が写真内容から場所を推定、
@@ -2797,20 +3009,25 @@ class AppViewModel : ViewModel() {
     /**
      * 旅程へ写真をアップロードし、追加された photoID 一覧を返す。
      * 地点編集ダイアログからアルバム直接追加する際に使う。
+     * [gpsList] は各ファイルに対応する EXIF GPS(圧縮前に取得したもの)。note に保存し AI 認識で使う。
      */
-    suspend fun uploadTripPlanPhotosSuspend(files: List<File>): List<String> {
+    suspend fun uploadTripPlanPhotosSuspend(
+        files: List<File>,
+        gpsList: List<Pair<Double, Double>?> = emptyList(),
+    ): List<String> {
         if (files.isEmpty()) return emptyList()
         val plan = editPlan ?: throw IllegalStateException("旅程が読み込まれていません")
         val owner = plan.username ?: throw IllegalStateException("旅程の所有者が不明です")
         val planId = plan.tripPlanID ?: throw IllegalStateException("旅程IDが不明です")
         val added = mutableListOf<TripPlanPhoto>()
-        files.forEach { file ->
+        files.forEachIndexed { index, file ->
             val photoId = repo.newId()
             repo.uploadImage("$planId/$photoId", file)
+            val gps = gpsList.getOrNull(index)
             added.add(
                 TripPlanPhoto(
                     photoID = photoId,
-                    note = "",
+                    note = photoGeoNote(gps?.first, gps?.second).orEmpty(),
                     lastModifiedOn = (file.lastModified() / 1000).toInt(),
                 ),
             )
@@ -3487,16 +3704,23 @@ class AppViewModel : ViewModel() {
     /** 並び順を切り替えて再読み込みする(orderBy: firstPublishedOn / likedCount / quotedCount / recommend / my) */
     fun setPlansOrder(orderBy: String) {
         if (plansOrderBy == orderBy) return
-        plansOrderBy = orderBy
-        // タブ切替時に前タブの深いスクロール位置を残すと LazyColumn がクラッシュする
+        // 先にスクロール位置と epoch を更新し、Compose 側が先頭の LazyList を作ってから一覧を差し替える
         homeScrollIndex = 0
         homeScrollOffset = 0
         homeOrderEpoch++
+        plansOrderBy = orderBy
         // "recommend" / "my" は別APIを使うためここでは再読み込みしない
         if (orderBy != "recommend" && orderBy != "my") {
-            // 同じ並びのキャッシュがあれば先に表示し、裏で最新を取得する
-            plans = emptyList()
-            restorePlansCache()
+            // キャッシュが無ければ空にしてから取得(古い並びの一覧を誤表示しない)
+            if (restorePlansCache()) {
+                allowLoadMore = true
+            } else {
+                plans = emptyList()
+                plansTotal = 0
+                plansPage = 1
+                plansHasMore = false
+                allowLoadMore = false
+            }
             loadPlans()
         }
     }
@@ -3984,6 +4208,8 @@ class AppViewModel : ViewModel() {
         const val MAX_SPOT_NUM = 10
         const val MAX_SPOT_PHOTO_NUM = 10
         const val NOTIFICATIONS_LIMIT = 20
+        /** 公開旅程一覧の1ページ件数(Web / Lambda と同じ) */
+        const val PAGE_SIZE = 8
 
         /** 新規地点の初期名「仮地点N」から番号を取り出す */
         private val TEMPORARY_SPOT_NAME_REGEX = Regex("""^仮地点(\d+)$""")

@@ -166,7 +166,7 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
             item { LinkifiedText(text = it, style = MaterialTheme.typography.bodyMedium) }
         }
 
-        // 旅程全体のルート概要図(Timeline 風)。地点があれば最前方に表示する。
+        // Web 版「ルート」相当: 折りたたみ地点一覧 + Google マップへ行程を渡す
         item { TripRouteOverviewMap(plan = plan) }
 
         // ---- 翻訳(Web版 getTranslatedTripPlan 相当) ----
@@ -191,7 +191,7 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
                                     vm.translatePlan(
                                         owner = plan.username ?: route.username,
                                         planId = plan.tripPlanID ?: route.tripPlanID,
-                                        accessCode = route.accessCode,
+                                        accessCode = route.accessCode ?: plan.accessCode,
                                         target = code,
                                     )
                                 },
@@ -940,34 +940,26 @@ private fun SpotRow(
                     businessHour?.let {
                         Text(text = "営業時間: $it", style = MaterialTheme.typography.bodySmall)
                     }
-                    val mapQuery = addressText ?: spot.name?.takeIf { it.isNotBlank() }
-                    if (mapQuery != null) {
-                        val context = LocalContext.current
-                        OutlinedButton(
-                            onClick = {
-                                openUrl(
-                                    context,
-                                    "https://www.google.com/maps/search/?api=1&query=${Uri.encode(mapQuery)}",
-                                )
-                            },
-                        ) { Text("地図で開く") }
-                    }
                 }
             }
-        } else {
-            // 住所等が無くても地図検索できるよう地点名だけは出す
-            val mapQuery = spot.name?.takeIf { it.isNotBlank() }
-            if (mapQuery != null) {
-                val context = LocalContext.current
-                OutlinedButton(
-                    onClick = {
-                        openUrl(
-                            context,
-                            "https://www.google.com/maps/search/?api=1&query=${Uri.encode(mapQuery)}",
-                        )
-                    },
-                ) { Text("地図で開く") }
-            }
+        }
+
+        // 各地点で常に地図ボタンを出す(折りたたみの外)
+        val mapQuery = addressText
+            ?.replace(Regex("""\s*\(https?://[^)]+\)\s*$"""), "")
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?: spot.name?.takeIf { it.isNotBlank() }
+        if (mapQuery != null) {
+            val context = LocalContext.current
+            OutlinedButton(
+                onClick = {
+                    openUrl(
+                        context,
+                        "https://www.google.com/maps/search/?api=1&query=${Uri.encode(mapQuery)}",
+                    )
+                },
+            ) { Text("地図で開く") }
         }
 
         (translatedSpot?.note ?: spot.note)?.takeIf { it.isNotBlank() }?.let {

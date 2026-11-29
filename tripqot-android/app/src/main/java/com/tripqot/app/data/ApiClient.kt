@@ -81,6 +81,18 @@ object ApiClient {
                 },
             )
         }
+        // GraphQL エラーがあって data が空のとき、呼び出し側が原因を分かるように例外にする
+        // (翻訳 Lambda 失敗などが「結果なし」とだけ見えるのを防ぐ)
+        val errors = response.errors
+        if (!errors.isNullOrEmpty()) {
+            val msg = errors.joinToString("; ") { err ->
+                err.message?.takeIf { it.isNotBlank() } ?: err.toString()
+            }
+            Log.w(TAG, "query GraphQL errors api=$apiName: $msg")
+            if (response.data == null) {
+                throw IllegalStateException(msg)
+            }
+        }
         return response.data
     }
 

@@ -11,8 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -29,6 +29,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -38,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 
 /** Web版 Constant.ts の PREFECTURES と同じ都道府県リスト(検索用) */
 private val PREFECTURES = com.tripqot.app.data.JapanRegions.SEARCH_PREFECTURES
@@ -45,48 +47,30 @@ private val PREFECTURES = com.tripqot.app.data.JapanRegions.SEARCH_PREFECTURES
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(vm: AppViewModel) {
-    // 旅程詳細から戻った時は homeScroll* を復元。タブ切替(homeOrderEpoch)では先頭から作り直す
-    val listState = remember(vm.homeOrderEpoch) {
-        LazyListState(
-            firstVisibleItemIndex = vm.homeScrollIndex,
-            firstVisibleItemScrollOffset = vm.homeScrollOffset,
-        )
+    // タブ切替ごとに一覧 Compose を作り直し、古いスクロール index を持ち込まない
+    key(vm.homeOrderEpoch) {
+        HomeFeed(vm = vm, restoreScroll = vm.homeOrderEpoch == 0)
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HomeFeed(vm: AppViewModel, restoreScroll: Boolean) {
+    // タブ切替後は常に先頭。詳細から戻った初回だけ homeScroll* を復元する
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = 0,
+        initialFirstVisibleItemScrollOffset = 0,
+    )
 
     var queryInput by remember { mutableStateOf(vm.searchQuery) }
     var searchType by remember { mutableStateOf(vm.searchType) }
     var showPrefecturePicker by remember { mutableStateOf(false) }
 
-    // 検索状態が外部(タブ切替等)で変わったら入力欄も同期する
     LaunchedEffect(vm.searchQuery) { queryInput = vm.searchQuery }
 
     val searching = vm.searchQuery.isNotBlank()
     val recommend = vm.plansOrderBy == "recommend"
     val myTab = vm.plansOrderBy == "my"
-
-    // スクロール位置を保存する(戻ってきた時に同じ位置へ復元するため)
-    LaunchedEffect(listState) {
-        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
-            .collect { (index, offset) -> vm.saveHomeScroll(index, offset) }
-    }
-
-    // マイ旅程タブに入ったら自分の旅程を読み込む(Web版 index.tsx の myPlans)
-    LaunchedEffect(myTab, vm.username) {
-        if (myTab && vm.username != null) vm.loadMyTabPlans()
-    }
-
-    // 下端付近まで到達したら次ページを読み込む(無限スクロール)
-    LaunchedEffect(listState, searching, recommend, myTab) {
-        if (searching || recommend || myTab) return@LaunchedEffect
-        snapshotFlow {
-            val lastIndex = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-            lastIndex to listState.layoutInfo.totalItemsCount
-        }.collect { (lastIndex, total) ->
-            if (total > 0 && lastIndex >= total - 3) {
-                vm.loadMorePlans()
-            }
-        }
-    }
 
     fun submitSearch() {
         vm.searchPlans(queryInput, searchType)
@@ -97,12 +81,57 @@ fun HomeScreen(vm: AppViewModel) {
         recommend -> vm.recommendPlans
         myTab -> vm.myTabPlans
         else -> vm.plans
+    }.distinctBy {
+        it.tripPlanID?.takeIf { id -> id.isNotBlank() }
+            ?: "${it.username}:${it.tripPlanName}:${it.hashCode()}"
+    }
+
+    // 詳細から戻ったとき: アイテムが載ってから安全な範囲でスクロール復元
+    LaunchedEffect(restoreScroll, visiblePlans.size) {
+        if (!restoreScroll) return@LaunchedEffect
+        val target = vm.homeScrollIndex
+        if (target <= 0) return@LaunchedEffect
+        delay(48)
+        val maxIdx = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
+        if (maxIdx <= 0) return@LaunchedEffect
+        runCatching {
+            listState.scrollToItem(target.coerceIn(0, maxIdx), vm.homeScrollOffset.coerceAtLeast(0))
+        }
+    }
+
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+            .collect { (index, offset) ->
+                val maxIdx = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
+                vm.saveHomeScroll(index.coerceIn(0, maxIdx), offset.coerceAtLeast(0))
+            }
+    }
+
+    LaunchedEffect(myTab, vm.username) {
+        if (myTab && vm.username != null) vm.loadMyTabPlans()
+    }
+
+    LaunchedEffect(listState, searching, recommend, myTab) {
+        if (searching || recommend || myTab) return@LaunchedEffect
+        snapshotFlow {
+            val lastIndex = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+            lastIndex to listState.layoutInfo.totalItemsCount
+        }.collect { (lastIndex, total) ->
+            // ヘッダーだけの空一覧では追記しない(page=2 だけ載る事故防止)
+            if (vm.plans.isEmpty() || vm.plansBusy) return@collect
+            if (total > 0 && lastIndex >= total - 3) {
+                vm.loadMorePlans()
+            }
+        }
     }
     val errorText = when {
         searching -> vm.searchError
         recommend -> vm.recommendError
         myTab -> vm.myTabError
+        // キャッシュがある時は裏での失敗を赤文字で出さない
         else -> vm.plansError?.takeIf { vm.plans.isEmpty() }
+            ?.takeUnless { it.contains("null object reference", ignoreCase = true) }
+            ?.takeUnless { it.contains("getValue()", ignoreCase = true) }
     }
     // 表示中のタブに応じた読み込み中フラグ(プル・トゥ・リフレッシュのインジケータに使う)
     val listBusy = when {
@@ -259,14 +288,25 @@ fun HomeScreen(vm: AppViewModel) {
             item { ErrorText(errorText) }
         }
 
-        if (searching && vm.searchBusy) {
+        // キャッシュや既存一覧がある時はフル画面の読み込み行を出さない
+        if (searching && vm.searchBusy && vm.searchResults.isEmpty()) {
             item { LoadingRow("検索中…") }
-        } else if (recommend && vm.recommendBusy) {
+        } else if (recommend && vm.recommendBusy && vm.recommendPlans.isEmpty()) {
             item { LoadingRow("おすすめを読み込み中…") }
         } else if (myTab && vm.myTabBusy && vm.myTabPlans.isEmpty()) {
             item { LoadingRow("マイ旅程を読み込み中…") }
         } else if (!searching && !recommend && !myTab && vm.plansBusy && vm.plans.isEmpty()) {
             item { LoadingRow("読み込み中…") }
+        } else if (!searching && !recommend && !myTab &&
+            !vm.plansBusy && vm.plans.isEmpty() && vm.plansError == null
+        ) {
+            item {
+                Text(
+                    text = "公開中の旅程がまだありません。",
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(8.dp),
+                )
+            }
         }
 
         if (myTab && !vm.myTabBusy && vm.myTabPlans.isEmpty() && vm.myTabError == null) {

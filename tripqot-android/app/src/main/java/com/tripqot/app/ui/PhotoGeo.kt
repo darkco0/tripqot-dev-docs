@@ -84,7 +84,22 @@ fun findGalleryGpsByModifiedSec(context: Context, lastModifiedSec: Long): Pair<D
     }
 }
 
-private fun readExifGps(context: Context, uri: Uri): Pair<Double, Double>? {
+/** ローカル JPEG ファイルから EXIF GPS を読む(AI 認識の手がかり用) */
+fun readExifGpsFromFile(file: java.io.File): Pair<Double, Double>? {
+    return try {
+        if (!file.exists() || file.length() <= 0L) return null
+        val latLong = ExifInterface(file.absolutePath).latLong ?: return null
+        val lat = latLong[0]
+        val lng = latLong[1]
+        if (lat !in -90.0..90.0 || lng !in -180.0..180.0) null else lat to lng
+    } catch (e: Exception) {
+        Log.w("PhotoGeo", "EXIF GPS read failed: ${file.name}", e)
+        null
+    }
+}
+
+/** ギャラリー Uri から EXIF GPS を読む(圧縮前に呼ぶこと。圧縮 JPEG は GPS が落ちる) */
+fun readExifGpsFromUri(context: Context, uri: Uri): Pair<Double, Double>? {
     val original = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
         try {
             MediaStore.setRequireOriginal(uri)
@@ -97,10 +112,15 @@ private fun readExifGps(context: Context, uri: Uri): Pair<Double, Double>? {
     return try {
         context.contentResolver.openInputStream(original)?.use { stream ->
             val latLong = ExifInterface(stream).latLong ?: return null
-            latLong[0] to latLong[1]
+            val lat = latLong[0]
+            val lng = latLong[1]
+            if (lat !in -90.0..90.0 || lng !in -180.0..180.0) null else lat to lng
         }
     } catch (e: Exception) {
         Log.w("PhotoGeo", "EXIF GPS read failed: $uri", e)
         null
     }
 }
+
+private fun readExifGps(context: Context, uri: Uri): Pair<Double, Double>? =
+    readExifGpsFromUri(context, uri)

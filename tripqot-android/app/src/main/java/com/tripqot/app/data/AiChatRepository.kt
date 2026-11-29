@@ -433,7 +433,8 @@ class AiChatRepository {
             mapOf(
                 "username" to username,
                 "tripPlanID" to tripPlanID,
-                "accessCode" to accessCode,
+                // null だと変数自体が落ち、Lambda が失敗することがあるため空文字を送る
+                "accessCode" to (accessCode ?: ""),
                 "target" to target,
             ),
             GetTranslatedTripPlanData::class.java,

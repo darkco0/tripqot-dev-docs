@@ -126,7 +126,7 @@ object PlaceVerifier {
         if (content == null || content.isJsonNull) return null
         val json = extractJsonObject(content.asString) ?: return null
         val obj = runCatching { JsonParser.parseString(json).asJsonObject }.getOrNull() ?: return null
-        val name = str(obj, "placeName") ?: place.name
+        val name = str(obj, "placeName") ?: str(obj, "name") ?: place.name
         val address = (str(obj, "address") ?: place.address)?.take(MAX_ADDRESS_LENGTH)
         if (name == null && address == null) return null
         return VerifiedPlace(
@@ -134,7 +134,7 @@ object PlaceVerifier {
             address = address,
             country = str(obj, "country") ?: place.country,
             source = "openai",
-            nearestStation = str(obj, "nearestStation") ?: place.nearestStation,
+            nearestStation = str(obj, "nearestStation") ?: str(obj, "station") ?: place.nearestStation,
             businessHourOpen = str(obj, "businessHourOpen") ?: place.businessHourOpen,
             businessHourClose = str(obj, "businessHourClose") ?: place.businessHourClose,
         )

@@ -683,24 +683,35 @@ private fun SpotEditDialog(
         scope.launch {
             val place = vm.generateSpotPlaceFromPhotos(context, planId, identityID, selectedPhotos)
             if (place != null) {
-                // AI 認識時は地点名・小記を更新。住所などは空欄のみ補完。
-                if (!place.name.isNullOrBlank()) name = place.name.take(AppViewModel.MAX_SPOT_NAME_LENGTH)
+                // AI / GPS 認識結果を地点名・小記・住所・最寄り駅へ反映する(値が来たら上書き)
+                if (!place.name.isNullOrBlank()) {
+                    name = place.name.take(AppViewModel.MAX_SPOT_NAME_LENGTH)
+                }
                 if (!place.note.isNullOrBlank()) note = place.note
-                if (address.isBlank() && !place.address.isNullOrBlank()) address = place.address
-                if (nearestStation.isBlank() && !place.nearestStation.isNullOrBlank()) {
-                    nearestStation = place.nearestStation
+                if (!place.address.isNullOrBlank()) address = place.address
+                if (!place.nearestStation.isNullOrBlank()) nearestStation = place.nearestStation
+                if (!place.businessHourOpen.isNullOrBlank()) open = place.businessHourOpen
+                if (!place.businessHourClose.isNullOrBlank()) close = place.businessHourClose
+                if (name.isBlank() && address.isNotBlank()) {
+                    name = address.substringBefore(',').trim()
+                        .take(AppViewModel.MAX_SPOT_NAME_LENGTH)
                 }
-                if (open.isBlank() && !place.businessHourOpen.isNullOrBlank()) {
-                    open = place.businessHourOpen
+                val filled = buildList {
+                    if (name.isNotBlank()) add("地点名")
+                    if (address.isNotBlank()) add("住所")
+                    if (nearestStation.isNotBlank()) add("最寄り駅")
+                    if (note.isNotBlank()) add("小記")
                 }
-                if (close.isBlank() && !place.businessHourClose.isNullOrBlank()) {
-                    close = place.businessHourClose
+                if (name.isBlank() && address.isBlank() && nearestStation.isBlank()) {
+                    aiError = "小記のみ取得できました。GPS付きの写真でもう一度試すか、地点名を手入力してください。"
+                } else if (filled.isNotEmpty()) {
+                    aiError = null
                 }
             } else {
                 aiError = if (!PhotoAiRecognizer.isConfigured) {
                     "AI認識が設定されていません"
                 } else {
-                    "AI認識に失敗しました。写真を変えて再試行してください。"
+                    "AI認識に失敗しました。GPS付きの写真で再試行するか、地点名を手入力してください。"
                 }
             }
             aiGenerating = false
@@ -724,17 +735,23 @@ private fun SpotEditDialog(
                             uploadingPhotos = true
                             aiError = null
                             try {
-                                val files = withContext(Dispatchers.IO) {
+                                // 圧縮前に GPS を読む(圧縮 JPEG は EXIF GPS が消える)
+                                val prepared = withContext(Dispatchers.IO) {
                                     uris.take(remainingPhotoSlots).mapNotNull { uri ->
                                         try {
-                                            compressImageToJpeg(context, uri)
+                                            val gps = readExifGpsFromUri(context, uri)
+                                            val file = compressImageToJpeg(context, uri)
+                                            file to gps
                                         } catch (_: Exception) {
                                             null
                                         }
                                     }
                                 }
-                                if (files.isNotEmpty()) {
-                                    val newIds = vm.uploadTripPlanPhotosSuspend(files)
+                                if (prepared.isNotEmpty()) {
+                                    val newIds = vm.uploadTripPlanPhotosSuspend(
+                                        files = prepared.map { it.first },
+                                        gpsList = prepared.map { it.second },
+                                    )
                                     selectedPhotos =
                                         (selectedPhotos + newIds).distinct()
                                             .take(AppViewModel.MAX_SPOT_PHOTO_NUM)

@@ -16,6 +16,43 @@ Agent 改完并准备 commit / 发版时必须更新本文件。
 
 ---
 
+## 2026-11-29 — APK 1.0.14：AI 地点/地址/车站回填 + 首页缓存与缺页修复
+
+- 版本：Android **1.0.14** (`versionCode` 15)
+- 范围：Android
+- 内容：
+  1. 地点 AI：相册上传前保留 GPS；识别时用 searchGeoCodes + 视觉模型写入地点名・住所・最寄り駅・小记（不再只写小记）
+  2. 新着：禁止空列表 loadMore 误拉第 2 页；缓存按排序键保存；网络失败不冲掉缓存；不展示 NPE 原文
+  3. 详情缓存优先后台刷新；ルート折叠；创建文案修正等前序修复一并纳入
+- 发布：Play alpha `1.0.14` (VC15) completed；S3 `tripqot.apk` + `version.json`；git 见本提交
+
+## 2026-11-29 — APK 1.0.12：启动缓存优先 + 闪退加固（模拟器验证后上架）
+
+- 版本：Android **1.0.12** (`versionCode` 13)
+- 范围：Android
+- 内容：
+  1. 首页按排序键分别缓存；冷启动/切「新着」等先读缓存，后台静默刷新，有缓存时不显示「読み込み中」
+  2. 旅程详情：缓存先显示，后台更新；SafeGson 加固 Int 反序列化，降低缓存还原闪退
+  3. 保留前序：创建文案修正、ルート折叠、节点「地図で開く」、翻译/accessCode
+  4. 本地 emulator `tripqot` 冒烟：冷启动缓存列表、开详情、ルート、地図ボタン、新着/いいね顺快速切换无 FATAL
+- 发布：Play alpha `1.0.12` (VC13) completed；S3 `s3://tripqot.com/apk/tripqot.apk` + `version.json`
+
+## 2026-11-29 — 创建文案修正 + ルート折叠 + 前序 bug 修复
+
+- 版本：Android（已并入 1.0.12）
+- 范围：Android
+- 内容：
+  1. 照片创建旅程：去掉「离开页面后台继续」的错误说明，改为需留在本页等待完成
+  2. 旅程「ルート」改为 Web 风格可折叠地点列表 +「Googleマップで開く」传递行程
+  3. 顺带：新着切换闪退加固、节点常显地图按钮、翻译错误信息与 accessCode 修正
+- 发布：见 1.0.12
+
+## 2026-11-29 — Play listing 截图换成 phto 目录图片
+
+- 范围：Play 商店素材
+- 内容：删除旧 phoneScreenshots，上传 `play-store-assets/phto` 内 4 张图；icon / featureGraphic 保持原文件
+- 发布：Play Console listing images committed
+
 ## 2026-11-29 — APK 1.0.11：缓存 / 路线概要 / 相册与浏览修复
 
 - 版本：Android **1.0.11** (`versionCode` 12)

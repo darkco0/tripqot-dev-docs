@@ -169,8 +169,9 @@ private fun ManualTripCreateForm(vm: AppViewModel) {
 
 /**
  * スマホのギャラリーから写真をまとめて選び、AI(撮影日時・GPS・画像内容)とネット検索の照合で
- * 旅程を自動生成し、完了後に**非公開で自動保存**する。生成はバックグラウンドで進み、
- * 画面を移動しても続く。不要な地点は作成後の旅程編集画面から削除できる。
+ * 旅程を自動生成し、完了後に**非公開で自動保存**する。
+ * 作成中はこの画面に留まって完了を待つ(画面を離れると処理は中断される)。
+ * 不要な地点は作成後の旅程編集画面から削除できる。
  */
 @Composable
 private fun QuickCreateFromPhotos(vm: AppViewModel) {
@@ -245,7 +246,8 @@ private fun QuickCreateFromPhotos(vm: AppViewModel) {
         text = "ギャラリーから写真をまとめて選ぶと、撮影日時と位置情報、写真の内容から場所を判定し、" +
             "ネット検索で照合したうえで、非公開の旅程を自動で作成します。" +
             "対応する旅程は最大${AppViewModel.MAX_DAY_NUM}泊（${AppViewModel.MAX_DAY_NUM + 1}日間）までです。" +
-            "作成には少し時間がかかりますが、他の画面に移動しても処理は続きます。",
+            "作成には少し時間がかかります。完了するまでこの画面でお待ちください" +
+            "（他の画面へ移動すると作成は中断されます）。",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -280,9 +282,9 @@ private fun QuickCreateFromPhotos(vm: AppViewModel) {
             modifier = Modifier.fillMaxWidth(),
         )
         Text(
-            text = "処理はバックグラウンドで続きます。この画面を離れても構いません。",
+            text = "作成が終わるまでこの画面を離れないでください。移動すると処理が中断されます。",
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.colorScheme.error,
         )
     }
 

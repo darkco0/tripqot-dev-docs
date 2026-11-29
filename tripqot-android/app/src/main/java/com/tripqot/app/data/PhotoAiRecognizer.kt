@@ -62,20 +62,20 @@ object PhotoAiRecognizer {
     private const val USER_PROMPT =
         "これらの写真に写っている観光地・施設・場所を特定し、旅行小記を作成してください。" +
             "旅程全体は最大14泊(15日間)想定で、地点名・小記は1スポット分として書いてください。" +
+            "最重要: placeName / address / nearestStation を空にしないこと。" +
+            "看板・標識・建物・風景・料理の店名などから推測し、施設名が不明でも市区町村や地域名を placeName に入れてください。" +
+            "最寄り駅が分からなくても、地域の代表駅や写真から推測できる駅名を nearestStation に入れてください。\n" +
             "出力は次のJSON形式のみで、前後に説明文やコードブロックを付けないでください。\n" +
-            "{\"placeName\":\"場所名(日本語。特定できなければ空文字)\",\"address\":\"住所(日本語。不明なら空文字)\"," +
+            "{\"placeName\":\"場所名(日本語。必須)\",\"address\":\"住所(日本語。分かる範囲で必須)\"," +
             "\"country\":\"国名(日本語。不明なら空文字)\",\"category\":\"観光|食事|宿泊|自然|買い物|その他\"," +
             "\"latitude\":緯度(数値。不明ならnull),\"longitude\":経度(数値。不明ならnull)," +
-            "\"nearestStation\":\"最寄り駅名(日本語。路線名があれば併記可。不明なら空文字)\"," +
+            "\"nearestStation\":\"最寄り駅名(日本語。路線名があれば併記可)\"," +
             "\"businessHourOpen\":\"営業開始(HH:mm。不明なら空文字)\"," +
             "\"businessHourClose\":\"営業終了(HH:mm。不明なら空文字)\"," +
             "\"note\":\"写真の内容をもとにした1〜2文の旅行小記(日本語・日記調)\",\"confidence\":0.0〜1.0の数値}\n" +
-            "placeName は分かる範囲で最も具体的な名称を入れてください。施設名まで特定できなくても、" +
-            "写っている街・地域・都道府県・国名(例:「京都市」「北海道」「フランス」)を必ず入れてください。" +
-            "人物の写真や料理の接写など、場所の手がかりが全く無い写真のみ placeName を空文字にしてください。\n" +
-            "住所が分かる場合は address に、最寄り駅が分かる場合は nearestStation に入れてください。" +
-            "施設の一般的な営業時間が分かる場合のみ businessHourOpen/Close を HH:mm で入れてください" +
-            "(推測が弱い場合は空文字)。\n" +
+            "placeName は施設名 > 観光地名 > 市区町村 > 都道府県 の優先で最も具体的な名称を入れてください。" +
+            "人物や料理の接写でも、店名・背景の標識から推測できる名称を書いてください。\n" +
+            "address は都道府県から始まる日本語住所を優先。nearestStation は駅名のみでも可。\n" +
             "note は場所が特定できたかどうかに関わらず必ず記入してください。写っている風景・料理・人物・" +
             "その場の様子を、旅の思い出として一人称の日記のように1〜2文で綴ってください。"
 
@@ -227,7 +227,18 @@ object PhotoAiRecognizer {
             val message = choices[0].asJsonObject.getAsJsonObject("message") ?: return null
             val content = message.get("content")
             if (content == null || content.isJsonNull) return null
-            return content.asString
+            // 一部モデルは content を配列で返す
+            return when {
+                content.isJsonPrimitive -> content.asString
+                content.isJsonArray -> content.asJsonArray.joinToString("") { el ->
+                    when {
+                        el.isJsonPrimitive -> el.asString
+                        el.isJsonObject -> el.asJsonObject.get("text")?.asString.orEmpty()
+                        else -> ""
+                    }
+                }.ifBlank { return null }
+                else -> null
+            }
         } finally {
             conn.disconnect()
         }
@@ -241,8 +252,19 @@ object PhotoAiRecognizer {
         fun str(key: String): String? {
             val el = obj.get(key) ?: return null
             if (el.isJsonNull) return null
-            val v = el.asString.trim()
-            return if (v.isEmpty() || v == "null") null else v
+            val v = when {
+                el.isJsonPrimitive -> {
+                    val p = el.asJsonPrimitive
+                    when {
+                        p.isString -> p.asString
+                        p.isNumber -> p.asString
+                        p.isBoolean -> p.asBoolean.toString()
+                        else -> p.toString()
+                    }
+                }
+                else -> null
+            }?.trim()
+            return if (v.isNullOrEmpty() || v == "null" || v == "不明" || v == "なし") null else v
         }
 
         fun dbl(key: String): Double? {
@@ -251,7 +273,8 @@ object PhotoAiRecognizer {
             return runCatching { el.asDouble }.getOrNull()
         }
 
-        val name = str("placeName")
+        // モデルによって placeName / name のキーが揺れるため両方受ける
+        val name = str("placeName") ?: str("name")
         val category = str("category")
         val spotType = when {
             category == null -> ""
@@ -261,9 +284,12 @@ object PhotoAiRecognizer {
         val note = str("note")
         val address = str("address")
         val country = str("country")
+        val station = str("nearestStation") ?: str("station")
         if (name == null && note == null && address == null) return null
+        // 名称が空でも住所の先頭から仮の地点名を補う(編集画面で名称が空のまま残るのを防ぐ)
+        val resolvedName = name ?: address?.substringBefore(',')?.trim()?.takeIf { it.isNotBlank() }
         return RecognizedPlace(
-            name = name,
+            name = resolvedName,
             address = address,
             country = country,
             spotType = spotType,
@@ -271,7 +297,7 @@ object PhotoAiRecognizer {
             longitude = dbl("longitude"),
             note = note,
             confidence = dbl("confidence") ?: 0.0,
-            nearestStation = str("nearestStation"),
+            nearestStation = station,
             businessHourOpen = normalizeHour(str("businessHourOpen")),
             businessHourClose = normalizeHour(str("businessHourClose")),
         )
