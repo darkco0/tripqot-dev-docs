@@ -26,7 +26,7 @@ Agent 改完并准备 commit / 发版时必须更新本文件。
   3. 路线概要：相册 GPS 生成；制作中/失败不显示；生成一次后磁盘缓存，滚动不重建
   4. 旅程详情优先读本地缓存，下拉刷新才重新拉网；缓存保留 2 周并自动清理
   5. 首页切到「新着」滚动 index 崩溃修复
-- 发布：Play alpha **1.0.11** VC12 completed；S3 APK + version.json；根仓库待写 commit
+- 发布：Play alpha **1.0.11** VC12 completed；S3 APK + version.json；根仓库 `6d6a95e`
 
 ## 2026-11-29 — APK 1.0.10：旅程说明 / R8 / 更新提示 / 全屏滑图 / 总览路线图
 
