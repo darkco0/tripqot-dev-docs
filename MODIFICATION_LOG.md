@@ -26,7 +26,7 @@ Agent 改完并准备 commit / 发版时必须更新本文件。
   3. 启动检测新版本并提示跳转 Play 商店（Play API + S3 version.json）
   4. 旅程照片全屏铺满查看，左右滑动切换下一张
   5. 旅程详情最前方显示 Timeline 风格总览路线图（编号点 + 折线，可跳转 Google 地图）
-- 发布：Play alpha **1.0.10** VC11 completed；S3 `https://tripqot.com/apk/tripqot.apk` + `version.json`；根仓库待写 commit
+- 发布：Play alpha **1.0.10** VC11 completed；S3 `https://tripqot.com/apk/tripqot.apk` + `version.json`；根仓库 `198ae48`
 
 ## 2026-11-29 — APK 1.0.9：相册按天 / 节点直加图 / AI 可选 / 保存密码 / Language
 
