@@ -24,7 +24,7 @@ Agent 改完并准备 commit / 发版时必须更新本文件。
   1. 地点 AI：相册上传前保留 GPS；识别时用 searchGeoCodes + 视觉模型写入地点名・住所・最寄り駅・小记（不再只写小记）
   2. 新着：禁止空列表 loadMore 误拉第 2 页；缓存按排序键保存；网络失败不冲掉缓存；不展示 NPE 原文
   3. 详情缓存优先后台刷新；ルート折叠；创建文案修正等前序修复一并纳入
-- 发布：Play alpha `1.0.14` (VC15) completed；S3 `tripqot.apk` + `version.json`；git 见本提交
+- 发布：Play alpha `1.0.14` (VC15) completed；S3 `tripqot.apk` + `version.json`；git `43d3c96`
 
 ## 2026-11-29 — APK 1.0.12：启动缓存优先 + 闪退加固（模拟器验证后上架）
 
