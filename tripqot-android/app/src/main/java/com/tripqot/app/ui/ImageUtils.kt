@@ -125,8 +125,10 @@ fun queryGalleryImages(context: Context, limit: Int = 1000): List<GalleryImage> 
 /**
  * Web版 post-trip-plan-photo.tsx の browser-image-compression と同じ条件
  * (maxSizeMB 0.3 / maxWidthOrHeight 2500 / fileType image/jpeg) で圧縮したJPEGを返す。
+ * 圧縮後も元写真の GPS・撮影日時を EXIF として書き戻す。
  */
 fun compressImageToJpeg(context: Context, uri: Uri): File {
+    val meta = readExifMeta(context, uri)
     val bitmap = loadScaledBitmap(context, uri)
     val outFile = File.createTempFile("tripqot_photo_", ".jpg", context.cacheDir)
     var quality = 90
@@ -136,7 +138,61 @@ fun compressImageToJpeg(context: Context, uri: Uri): File {
         quality -= 10
     }
     bitmap.recycle()
+    writeExifMeta(outFile, meta)
     return outFile
+}
+
+/** 圧縮前に控えておく EXIF(位置・撮影時刻) */
+private data class ExifMeta(
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val dateTimeOriginal: String? = null,
+    val dateTime: String? = null,
+)
+
+private fun readExifMeta(context: Context, uri: Uri): ExifMeta {
+    return try {
+        context.contentResolver.openInputStream(resolveOriginalUri(uri))?.use { stream ->
+            val exif = ExifInterface(stream)
+            val latLong = exif.latLong
+            ExifMeta(
+                latitude = latLong?.getOrNull(0),
+                longitude = latLong?.getOrNull(1),
+                dateTimeOriginal = exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL),
+                dateTime = exif.getAttribute(ExifInterface.TAG_DATETIME),
+            )
+        } ?: ExifMeta()
+    } catch (e: Exception) {
+        Log.w("ImageUtils", "EXIF meta read failed: $uri", e)
+        ExifMeta()
+    }
+}
+
+/** 圧縮 JPEG へ GPS・撮影日時を書き戻す */
+private fun writeExifMeta(file: File, meta: ExifMeta) {
+    if (meta.latitude == null && meta.longitude == null &&
+        meta.dateTimeOriginal.isNullOrBlank() && meta.dateTime.isNullOrBlank()
+    ) {
+        return
+    }
+    try {
+        val exif = ExifInterface(file.absolutePath)
+        val lat = meta.latitude
+        val lng = meta.longitude
+        if (lat != null && lng != null && lat in -90.0..90.0 && lng in -180.0..180.0) {
+            exif.setLatLong(lat, lng)
+        }
+        meta.dateTimeOriginal?.takeIf { it.isNotBlank() }?.let {
+            exif.setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, it)
+            exif.setAttribute(ExifInterface.TAG_DATETIME_DIGITIZED, it)
+        }
+        val dt = meta.dateTime?.takeIf { it.isNotBlank() }
+            ?: meta.dateTimeOriginal?.takeIf { it.isNotBlank() }
+        dt?.let { exif.setAttribute(ExifInterface.TAG_DATETIME, it) }
+        exif.saveAttributes()
+    } catch (e: Exception) {
+        Log.w("ImageUtils", "EXIF meta write failed: ${file.name}", e)
+    }
 }
 
 /**

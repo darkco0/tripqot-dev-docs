@@ -16,6 +16,15 @@ Agent 改完并准备 commit / 发版时必须更新本文件。
 
 ---
 
+## 2026-11-29 — APK 1.0.15：启动自动重试 + 压缩保留 EXIF
+
+- 版本：Android **1.0.15** (`versionCode` 16)
+- 范围：Android
+- 内容：
+  1. 启动：先等认证就绪，再拉旅程；失败自动重试多次，避免一打开就红字错误、需手动下拉
+  2. 相册压缩：JPEG 压缩后写回 GPS 与拍摄时间 EXIF（压缩不再丢位置/时间）
+- 发布：Play alpha `1.0.15` (VC16) completed；S3 `tripqot.apk` + `version.json`；git 见本提交
+
 ## 2026-11-29 — APK 1.0.14：AI 地点/地址/车站回填 + 首页缓存与缺页修复
 
 - 版本：Android **1.0.14** (`versionCode` 15)

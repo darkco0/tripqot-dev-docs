@@ -47,12 +47,14 @@ import com.tripqot.app.data.model.TranslatedNtfFromMng
 import com.tripqot.app.data.model.UserComment
 import com.tripqot.app.data.model.UserProfile
 import com.tripqot.app.data.model.UserStatistics
+import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -383,13 +385,17 @@ class AppViewModel : ViewModel() {
         private set
 
     init {
-        // 起動直後は端末キャッシュを同期で先に載せ、一覧が空にならないようにする。
-        // その後ネットワークで静かに差し替える(キャッシュがある時は「読み込み中」を出さない)。
+        // 起動直後は端末キャッシュを先に表示。Amplify 認証が落ち着いてからネット更新する。
+        // (起動直後の IAM/認証未準備で NPE・失敗し、手動プル更新が必要になるのを防ぐ)
         if (restorePlansCache()) {
             allowLoadMore = true
         }
-        refreshAuth()
-        loadPlans()
+        viewModelScope.launch {
+            refreshAuthInternal()
+            // Amplify API プラグインが使えるまで短く待つ
+            delay(400)
+            loadPlans(autoRetry = true)
+        }
     }
 
     /**
@@ -453,15 +459,17 @@ class AppViewModel : ViewModel() {
     // ---------------------------------------------------------------- 認証
 
     fun refreshAuth() {
-        viewModelScope.launch {
-            try {
-                val session = fetchSession()
-                username = if (session.isSignedIn) fetchCurrentUsername() else null
-            } catch (e: Exception) {
-                username = null
-            }
-            if (username != null) loadProfile() else clearProfile()
+        viewModelScope.launch { refreshAuthInternal() }
+    }
+
+    private suspend fun refreshAuthInternal() {
+        try {
+            val session = fetchSession()
+            username = if (session.isSignedIn) fetchCurrentUsername() else null
+        } catch (_: Exception) {
+            username = null
         }
+        if (username != null) loadProfile() else clearProfile()
     }
 
     fun signIn(user: String, password: String) {
@@ -1105,8 +1113,9 @@ class AppViewModel : ViewModel() {
     /**
      * 先頭ページから最新の公開旅程を取得する。
      * 既に一覧(キャッシュ含む)がある場合は画面を空にせず、バックグラウンドで差し替える。
+     * [autoRetry] が true のときは起動直後の一時失敗を数回自動で再試行する。
      */
-    fun loadPlans() {
+    fun loadPlans(autoRetry: Boolean = false) {
         plansError = null
         // 先頭ページ取得中は追記を止め、空一覧へ page=2 だけ載る事故を防ぐ
         allowLoadMore = false
@@ -1115,58 +1124,77 @@ class AppViewModel : ViewModel() {
         if (showBlockingBusy) plansBusy = true
         plansLoadJob?.cancel()
         plansLoadJob = viewModelScope.launch {
-            try {
-                val orderBy = plansOrderBy
-                // Compose State をコルーチン内で何度も読まない(NPE 回避)
-                val admin = username == ADMIN_USERNAME
-                val result = withGuestRetry {
-                    repo.listPublishedTripPlansPage(
-                        page = 1,
-                        orderBy = orderBy,
-                        asAdmin = admin,
-                    )
-                }
-                // 取得中に並び順が変わっていたら結果を捨てる
-                if (orderBy != plansOrderBy) return@launch
-                val items = result?.tripPlanOverviews.orEmpty()
-                    .distinctBy {
-                        it.tripPlanID?.takeIf { id -> id.isNotBlank() }
-                            ?: "${it.username}:${it.tripPlanName}:${it.hashCode()}"
+            val maxAttempts = if (autoRetry) 4 else 1
+            var lastError: Exception? = null
+            for (attempt in 0 until maxAttempts) {
+                try {
+                    val orderBy = plansOrderBy
+                    // Compose State をコルーチン内で何度も読まない(NPE 回避)
+                    val admin = username == ADMIN_USERNAME
+                    val result = withGuestRetry {
+                        repo.listPublishedTripPlansPage(
+                            page = 1,
+                            orderBy = orderBy,
+                            asAdmin = admin,
+                        )
                     }
-                // ネットが空/失敗相当でも、既に出しているキャッシュを消さない
-                if (items.isEmpty()) {
-                    if (plans.isEmpty()) {
-                        plansError = "公開中の旅程を取得できませんでした"
+                    // 取得中に並び順が変わっていたら結果を捨てる
+                    if (orderBy != plansOrderBy) return@launch
+                    val items = result?.tripPlanOverviews.orEmpty()
+                        .distinctBy {
+                            it.tripPlanID?.takeIf { id -> id.isNotBlank() }
+                                ?: "${it.username}:${it.tripPlanName}:${it.hashCode()}"
+                        }
+                    // ネットが空/失敗相当でも、既に出しているキャッシュを消さない
+                    if (items.isEmpty()) {
+                        if (attempt < maxAttempts - 1) {
+                            delay(700L * (attempt + 1))
+                            continue
+                        }
+                        if (plans.isEmpty()) {
+                            if (!restorePlansCache()) {
+                                plansError = "公開中の旅程を取得できませんでした"
+                            }
+                        }
+                        allowLoadMore = plans.isNotEmpty()
+                        return@launch
                     }
-                    allowLoadMore = plans.isNotEmpty()
+                    // 成功時は必ず page1 で置き換え(最新8件を先頭に戻す)
+                    plans = items
+                    plansPage = 1
+                    plansTotal = result?.count ?: items.size
+                    plansHasMore = plans.size < plansTotal
+                    allowLoadMore = true
+                    plansError = null
+                    persistPlansCache()
                     return@launch
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    lastError = e
+                    Log.w("tripqot.home", "loadPlans attempt ${attempt + 1}/$maxAttempts failed: ${e.message}")
+                    if (attempt < maxAttempts - 1) {
+                        delay(700L * (attempt + 1))
+                    }
                 }
-                // 成功時は必ず page1 で置き換え(最新8件を先頭に戻す)
-                plans = items
-                plansPage = 1
-                plansTotal = result?.count ?: items.size
-                plansHasMore = plans.size < plansTotal
+            }
+            // 全再試行失敗: キャッシュを残し、空の時だけエラーを出す
+            if (plans.isEmpty()) {
+                if (restorePlansCache()) {
+                    allowLoadMore = true
+                    plansError = null
+                } else {
+                    plansError = friendlyPlansError(
+                        lastError ?: IllegalStateException("読み込みに失敗しました"),
+                    )
+                    allowLoadMore = false
+                }
+            } else {
                 allowLoadMore = true
                 plansError = null
-                persistPlansCache()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // ネット失敗時はキャッシュを再適用して画面を空にしない
-                if (plans.isEmpty()) {
-                    if (restorePlansCache()) {
-                        allowLoadMore = true
-                        plansError = null
-                    } else {
-                        plansError = friendlyPlansError(e)
-                        allowLoadMore = false
-                    }
-                } else {
-                    allowLoadMore = true
-                }
-            } finally {
-                plansBusy = false
             }
+        }.also { job ->
+            job.invokeOnCompletion { plansBusy = false }
         }
     }
 
