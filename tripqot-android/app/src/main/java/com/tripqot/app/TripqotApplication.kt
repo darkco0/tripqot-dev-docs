@@ -10,6 +10,7 @@ import com.amplifyframework.core.AmplifyConfiguration
 import com.amplifyframework.api.aws.OkHttpConfigurator
 import com.amplifyframework.storage.s3.AWSS3StoragePlugin
 import com.tripqot.app.data.ApiClient
+import com.tripqot.app.data.TripLocalCache
 import java.util.concurrent.TimeUnit
 
 class TripqotApplication : Application() {
@@ -17,6 +18,8 @@ class TripqotApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        // 2週間超の旅程詳細・ルート概要キャッシュを掃除
+        runCatching { TripLocalCache.prune(this) }
         try {
             Amplify.addPlugin(AWSCognitoAuthPlugin())
             // GraphQL(AppSync)呼び出しの OkHttp 待ち時間を延長する。既定の read timeout(10秒)では、

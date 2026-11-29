@@ -412,8 +412,9 @@ private fun PlanPhotosCard(vm: AppViewModel, plan: TripPlan) {
 
                 if (selected.size == 1) {
                     val photoId = selected.first()
-                    val currentNote = plan.tripPlanPhotoList
-                        ?.firstOrNull { it.photoID == photoId }?.note ?: ""
+                    val currentNote = photoNoteForDisplay(
+                        plan.tripPlanPhotoList?.firstOrNull { it.photoID == photoId }?.note,
+                    )
                     var noteText by remember(photoId, currentNote) { mutableStateOf(currentNote) }
                     OutlinedTextField(
                         value = noteText,

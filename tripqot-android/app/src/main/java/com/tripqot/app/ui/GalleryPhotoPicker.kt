@@ -23,7 +23,6 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -117,35 +116,11 @@ fun GalleryPhotoPicker(
 
         val loaded = images
         if (loaded != null && loaded.isNotEmpty()) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                OutlinedButton(
-                    onClick = {
-                        selectedOrder = loaded.take(maxPhotos).map { it.id }
-                        hitLimit = loaded.size > maxPhotos
-                    },
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text("すべて選択")
-                }
-                OutlinedButton(
-                    onClick = {
-                        selectedOrder = emptyList()
-                        hitLimit = false
-                    },
-                    enabled = selectedOrder.isNotEmpty(),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text("すべて解除")
-                }
-            }
             Text(
                 text = if (hitLimit) {
-                    "一度に選べるのは最大${maxPhotos}枚です（新しい順に${maxPhotos}枚を選択しました）"
+                    "一度に選べるのは最大${maxPhotos}枚です"
                 } else {
-                    "撮影日ごとに表示。タップで選択（最大${maxPhotos}枚）。"
+                    "撮影日ごとに表示。各日の「この日を選択/解除」か、写真をタップ（最大${maxPhotos}枚）。"
                 },
                 style = MaterialTheme.typography.labelSmall,
                 color = if (hitLimit) {
@@ -185,15 +160,48 @@ fun GalleryPhotoPicker(
                         key = "day-${section.label}",
                         span = { GridItemSpan(maxLineSpan) },
                     ) {
-                        Text(
-                            text = section.label,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
+                        val dayIds = section.images.map { it.id }
+                        val daySelectedCount = dayIds.count { it in selected }
+                        val dayFullySelected =
+                            dayIds.isNotEmpty() && daySelectedCount == dayIds.size
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .background(MaterialTheme.colorScheme.surface)
-                                .padding(horizontal = 4.dp, vertical = 10.dp),
-                        )
+                                .padding(horizontal = 4.dp, vertical = 4.dp),
+                        ) {
+                            Text(
+                                text = section.label,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(
+                                onClick = {
+                                    if (dayFullySelected) {
+                                        selectedOrder = selectedOrder.filterNot { it in dayIds }
+                                        hitLimit = false
+                                    } else {
+                                        val remain = (maxPhotos - selectedOrder.size)
+                                            .coerceAtLeast(0)
+                                        if (remain <= 0) {
+                                            hitLimit = true
+                                            return@TextButton
+                                        }
+                                        val notSelected = dayIds.filterNot { it in selected }
+                                        val toAdd = notSelected.take(remain)
+                                        selectedOrder = selectedOrder + toAdd
+                                        hitLimit = toAdd.size < notSelected.size
+                                    }
+                                },
+                            ) {
+                                Text(
+                                    if (dayFullySelected) "この日を解除"
+                                    else "この日を選択",
+                                )
+                            }
+                        }
                     }
                     items(section.images, key = { it.id }) { image ->
                         val isSelected = image.id in selected

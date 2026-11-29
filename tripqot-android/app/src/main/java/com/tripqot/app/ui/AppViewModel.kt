@@ -27,6 +27,7 @@ import com.tripqot.app.data.JapanRegions
 import com.tripqot.app.data.PhotoAiRecognizer
 import com.tripqot.app.data.PlaceVerifier
 import com.tripqot.app.data.PlansCache
+import com.tripqot.app.data.TripLocalCache
 import com.tripqot.app.data.RakutenHotels
 import com.tripqot.app.data.RecognizedPlace
 import com.tripqot.app.data.model.AppNotification
@@ -358,6 +359,10 @@ class AppViewModel : ViewModel() {
         homeScrollIndex = index
         homeScrollOffset = offset
     }
+
+    /** ホーム並びタブを切り替えるたびに +1。LazyColumn を先頭へ戻す合図 */
+    var homeOrderEpoch by mutableStateOf(0)
+        private set
 
     // ---- 検索 ----
     var searchResults by mutableStateOf<List<TripPlanOverview>>(emptyList())
@@ -1159,25 +1164,33 @@ class AppViewModel : ViewModel() {
     // ------------------------------------------------------------ 旅程詳細
 
     fun openPlanDetail(owner: String, planId: String, accessCode: String? = null) {
-        detailPlan = null
         detailError = null
         detailMessage = null
         detailAccessCode = accessCode
-        detailBusy = true
         clearTranslation()
         closeSpotComments()
+
+        // 端末キャッシュを優先表示。プル更新するまでネット再取得しない。
+        val cached = runCatching {
+            TripLocalCache.loadDetail(TripqotApplication.instance, owner, planId)
+        }.getOrNull()
+        if (cached != null) {
+            detailPlan = cached
+            detailBusy = false
+            loadSpotCommentCounts(owner, planId)
+            return
+        }
+
+        detailPlan = null
+        detailBusy = true
         viewModelScope.launch {
             try {
-                detailPlan = when {
-                    owner == username -> repo.getTripPlan(owner, planId)
-                    // 管理者は USER_POOLS で getPublishedTripPlan を呼び、非公開・全地点を取得
-                    isAdmin() -> repo.getPublishedTripPlan(owner, planId, accessCode, asAdmin = true)
-                    else -> repo.getPublishedTripPlan(owner, planId, accessCode, asAdmin = false)
-                }
-                if (detailPlan != null) {
+                val loaded = fetchDetailPlan(owner, planId, accessCode)
+                detailPlan = loaded
+                if (loaded != null) {
+                    persistDetailCache(loaded)
                     loadSpotCommentCounts(owner, planId)
                     // 閲覧数のインクリメント(Web版 [tripPlanID].tsx と同じく本人以外の閲覧時のみ)。
-                    // 失敗しても表示には影響させない。
                     if (owner != username) {
                         runCatching { repo.addTripPlanViews(owner, planId) }
                     }
@@ -1191,8 +1204,8 @@ class AppViewModel : ViewModel() {
     }
 
     /**
-     * 表示中の旅程詳細をそのまま再読み込みする(プル・トゥ・リフレッシュ用)。
-     * [openPlanDetail] と違い内容を一旦消さないので、引っ張った時に画面が空にならない。
+     * 表示中の旅程詳細をネットから再読み込みする(プル・トゥ・リフレッシュ用)。
+     * 成功時は詳細・ルート概要キャッシュを更新する。
      */
     fun refreshDetail() {
         val plan = detailPlan ?: return
@@ -1202,18 +1215,50 @@ class AppViewModel : ViewModel() {
         detailError = null
         viewModelScope.launch {
             try {
-                detailPlan = when {
-                    owner == username -> repo.getTripPlan(owner, planId)
-                    isAdmin() -> repo.getPublishedTripPlan(owner, planId, detailAccessCode, asAdmin = true)
-                    else -> repo.getPublishedTripPlan(owner, planId, detailAccessCode, asAdmin = false)
+                val loaded = fetchDetailPlan(owner, planId, detailAccessCode)
+                detailPlan = loaded
+                if (loaded != null) {
+                    persistDetailCache(loaded)
+                    // 旅程が変わったのでルート概要は作り直す
+                    runCatching {
+                        TripLocalCache.invalidateMap(TripqotApplication.instance, planId)
+                    }
+                    loadSpotCommentCounts(owner, planId)
                 }
-                if (detailPlan != null) loadSpotCommentCounts(owner, planId)
             } catch (e: Exception) {
                 detailError = e.message ?: "旅程の読み込みに失敗しました"
             } finally {
                 detailBusy = false
             }
         }
+    }
+
+    private suspend fun fetchDetailPlan(
+        owner: String,
+        planId: String,
+        accessCode: String?,
+    ): TripPlan? = when {
+        owner == username -> repo.getTripPlan(owner, planId)
+        isAdmin() -> repo.getPublishedTripPlan(owner, planId, accessCode, asAdmin = true)
+        else -> repo.getPublishedTripPlan(owner, planId, accessCode, asAdmin = false)
+    }
+
+    /** 旅程を端末キャッシュへ保存。ルート変更時は概要マップも無効化する */
+    private fun persistDetailCache(plan: TripPlan, invalidateMap: Boolean = false) {
+        runCatching {
+            TripLocalCache.saveDetail(TripqotApplication.instance, plan)
+        }
+        if (invalidateMap) {
+            plan.tripPlanID?.let { id ->
+                runCatching { TripLocalCache.invalidateMap(TripqotApplication.instance, id) }
+            }
+        }
+    }
+
+    private fun applyUpdatedPlan(plan: TripPlan, asEdit: Boolean = true) {
+        if (asEdit) editPlan = plan
+        if (detailPlan?.tripPlanID == plan.tripPlanID) detailPlan = plan
+        persistDetailCache(plan, invalidateMap = true)
     }
 
     fun isMyPlan(plan: TripPlan?): Boolean =
@@ -1249,7 +1294,10 @@ class AppViewModel : ViewModel() {
                     type = if (has) UPTYPE_CTGR_DEL else UPTYPE_CTGR_ADD,
                     categoryName = RECOMMEND_CATEGORY,
                 )
-                if (updated != null) detailPlan = updated
+                if (updated != null) {
+                    detailPlan = updated
+                    persistDetailCache(updated)
+                }
                 detailMessage = if (has) "おすすめから外しました" else "おすすめに追加しました"
             } catch (e: Exception) {
                 detailMessage = e.message ?: "おすすめの更新に失敗しました"
@@ -1901,11 +1949,17 @@ class AppViewModel : ViewModel() {
                     "editingUser" to (me.displayName?.takeIf { it.isNotBlank() } ?: user),
                     "tripPlanThumbnailID" to sorted.firstOrNull()?.id,
                     "tripPlanPhotoList" to sorted.map { p ->
-                        mapOf("photoID" to p.id, "lastModifiedOn" to p.input.lastModifiedSec)
+                        mapOf(
+                            "photoID" to p.id,
+                            "lastModifiedOn" to p.input.lastModifiedSec,
+                            // ギャラリー EXIF GPS を写真メモに埋め込み(ルート概要用)
+                            "note" to photoGeoNote(p.lat, p.lng),
+                        )
                     },
                 )
                 val created = repo.createTripPlan(input)
                     ?: throw IllegalStateException("旅程の作成に失敗しました")
+                persistDetailCache(created)
                 quickCreateProgress = 1f
                 quickCreateMessage = null
                 quickCreatedPlanId = created.tripPlanID ?: planId
@@ -2484,7 +2538,9 @@ class AppViewModel : ViewModel() {
                     accessCode = plan.accessCode,
                     type = UPTYPE_START,
                 )
-                if (updated != null) editPlan = updated
+                if (updated != null) {
+                    applyUpdatedPlan(updated)
+                }
             } catch (e: Exception) {
                 if (!quiet) editError = e.message ?: "編集の開始に失敗しました"
             }
@@ -2506,7 +2562,9 @@ class AppViewModel : ViewModel() {
             try {
                 val input = mapOf("username" to owner, "tripPlanID" to planId) + attributes
                 val updated = repo.updateTripPlan(input)
-                if (updated != null) editPlan = updated
+                if (updated != null) {
+                    applyUpdatedPlan(updated)
+                }
                 editMessage = "保存しました"
             } catch (e: Exception) {
                 editError = e.message ?: "更新に失敗しました"
@@ -2630,7 +2688,7 @@ class AppViewModel : ViewModel() {
                             spot = mapOf("spotIndex" to newIndex, "spotId" to spotId, "name" to defaultName),
                         ) ?: updated
                     }
-                    editPlan = updated
+                    applyUpdatedPlan(updated)
                 }
             } catch (e: Exception) {
                 editError = e.message ?: "更新に失敗しました"
@@ -2701,7 +2759,9 @@ class AppViewModel : ViewModel() {
                     route = route,
                     spot = spot,
                 )
-                if (updated != null) editPlan = updated
+                if (updated != null) {
+                    applyUpdatedPlan(updated)
+                }
             } catch (e: Exception) {
                 editError = e.message ?: "更新に失敗しました"
             } finally {
@@ -2764,7 +2824,9 @@ class AppViewModel : ViewModel() {
             type = UPTYPE_ATTR_UPD,
             attributes = mapOf("tripPlanPhotoList" to merged.map { photoToMap(it) }),
         )
-        if (updated != null) editPlan = updated
+        if (updated != null) {
+                    applyUpdatedPlan(updated)
+                }
         return added.mapNotNull { it.photoID }
     }
 
@@ -2785,7 +2847,9 @@ class AppViewModel : ViewModel() {
                         "tripPlanThumbnailID" to photoID,
                     ),
                 )
-                if (updated != null) editPlan = updated
+                if (updated != null) {
+                    applyUpdatedPlan(updated)
+                }
                 editMessage = "サムネイルを設定しました"
             } catch (e: Exception) {
                 editError = e.message ?: "サムネイルの設定に失敗しました"
@@ -2806,7 +2870,12 @@ class AppViewModel : ViewModel() {
         viewModelScope.launch {
             try {
                 val updatedList = plan.tripPlanPhotoList?.map { p ->
-                    if (p.photoID == photoID) p.copy(note = note) else p
+                    if (p.photoID == photoID) {
+                        // 既存のギャラリー GPS マーカーは消さない
+                        p.copy(note = mergePhotoNoteWithGeo(note, p.note))
+                    } else {
+                        p
+                    }
                 } ?: return@launch
                 val updated = repo.updateUserTripPlan(
                     username = owner,
@@ -2815,7 +2884,9 @@ class AppViewModel : ViewModel() {
                     type = UPTYPE_ATTR_UPD,
                     attributes = mapOf("tripPlanPhotoList" to updatedList.map { photoToMap(it) }),
                 )
-                if (updated != null) editPlan = updated
+                if (updated != null) {
+                    applyUpdatedPlan(updated)
+                }
                 editMessage = "写真のメモを保存しました"
             } catch (e: Exception) {
                 editError = e.message ?: "写真のメモの保存に失敗しました"
@@ -2878,7 +2949,9 @@ class AppViewModel : ViewModel() {
                 newRoutes?.let { input["routes"] = it.map { routeToMap(it) } }
 
                 val updated = repo.updateTripPlan(input)
-                if (updated != null) editPlan = updated
+                if (updated != null) {
+                    applyUpdatedPlan(updated)
+                }
                 editMessage = "写真を削除しました"
             } catch (e: Exception) {
                 editError = e.message ?: "写真の削除に失敗しました"
@@ -2971,7 +3044,7 @@ class AppViewModel : ViewModel() {
                         // 初回公開日の設定失敗は致命的ではない
                     }
                 }
-                if (editPlan != null) editPlan = updated
+                applyUpdatedPlan(updated, asEdit = editPlan != null)
                 detailPlan = updated
                 editMessage = "公開設定を保存しました"
                 loadProfile()
@@ -3415,6 +3488,10 @@ class AppViewModel : ViewModel() {
     fun setPlansOrder(orderBy: String) {
         if (plansOrderBy == orderBy) return
         plansOrderBy = orderBy
+        // タブ切替時に前タブの深いスクロール位置を残すと LazyColumn がクラッシュする
+        homeScrollIndex = 0
+        homeScrollOffset = 0
+        homeOrderEpoch++
         // "recommend" / "my" は別APIを使うためここでは再読み込みしない
         if (orderBy != "recommend" && orderBy != "my") {
             // 同じ並びのキャッシュがあれば先に表示し、裏で最新を取得する

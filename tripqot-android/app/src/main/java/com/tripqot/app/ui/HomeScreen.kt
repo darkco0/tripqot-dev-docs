@@ -11,8 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -45,11 +45,13 @@ private val PREFECTURES = com.tripqot.app.data.JapanRegions.SEARCH_PREFECTURES
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(vm: AppViewModel) {
-    // 旅程詳細から戻った時にスクロール位置を復元する(AppViewModel に保存している)
-    val listState = rememberLazyListState(
-        initialFirstVisibleItemIndex = vm.homeScrollIndex,
-        initialFirstVisibleItemScrollOffset = vm.homeScrollOffset,
-    )
+    // 旅程詳細から戻った時は homeScroll* を復元。タブ切替(homeOrderEpoch)では先頭から作り直す
+    val listState = remember(vm.homeOrderEpoch) {
+        LazyListState(
+            firstVisibleItemIndex = vm.homeScrollIndex,
+            firstVisibleItemScrollOffset = vm.homeScrollOffset,
+        )
+    }
 
     var queryInput by remember { mutableStateOf(vm.searchQuery) }
     var searchType by remember { mutableStateOf(vm.searchType) }
@@ -287,7 +289,13 @@ fun HomeScreen(vm: AppViewModel) {
             }
         }
 
-        items(visiblePlans) { plan ->
+        items(
+            items = visiblePlans,
+            key = { plan ->
+                plan.tripPlanID?.takeIf { it.isNotBlank() }
+                    ?: "${plan.username}-${plan.tripPlanName}-${plan.hashCode()}"
+            },
+        ) { plan ->
             PlanOverviewCard(vm, plan)
         }
 

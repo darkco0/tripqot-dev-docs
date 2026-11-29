@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,8 +16,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -481,8 +484,8 @@ fun SpotThumbnail(
 }
 
 /**
- * 写真の全画面表示。左右スワイプで次/前の写真へ移動し、画像は画面いっぱいに表示する。
- * ピンチでズーム中はページ送りを止め、パンで移動できる。
+ * 写真の拡大表示。画像は画面高の約 60%、左右スワイプと「前へ/次へ」で切替。
+ * ダブルタップでズーム、ズーム中のみパン/ピンチ（通常時はスワイプを妨げない）。
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -501,8 +504,8 @@ fun EnlargePhotoDialog(
         initialPage = startIndex,
         pageCount = { photoIDs.size },
     )
-                // ズーム中は HorizontalPager のスワイプを無効化
     var pageZoomed by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(pagerState.currentPage) { pageZoomed = false }
 
     Dialog(
@@ -534,42 +537,61 @@ fun EnlargePhotoDialog(
                     }
 
                     Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .pointerInput(photoId) {
-                                detectTransformGestures { _, pan, zoom, _ ->
-                                    scale = (scale * zoom).coerceIn(1f, 5f)
-                                    if (scale <= 1f) {
-                                        offsetX = 0f
-                                        offsetY = 0f
-                                    } else {
-                                        offsetX += pan.x
-                                        offsetY += pan.y
-                                    }
-                                }
-                            },
+                        modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center,
                     ) {
+                        val imageModifier = Modifier
+                            .fillMaxWidth()
+                            .fillMaxHeight(0.6f)
+                            .graphicsLayer(
+                                scaleX = scale,
+                                scaleY = scale,
+                                translationX = offsetX,
+                                translationY = offsetY,
+                            )
+                            .pointerInput(photoId) {
+                                detectTapGestures(
+                                    onDoubleTap = {
+                                        if (scale > 1.01f) {
+                                            scale = 1f
+                                            offsetX = 0f
+                                            offsetY = 0f
+                                        } else {
+                                            scale = 2.5f
+                                        }
+                                    },
+                                )
+                            }
+                            .then(
+                                if (scale > 1.01f) {
+                                    Modifier.pointerInput(photoId, scale) {
+                                        detectTransformGestures { _, pan, zoom, _ ->
+                                            scale = (scale * zoom).coerceIn(1f, 5f)
+                                            if (scale <= 1f) {
+                                                offsetX = 0f
+                                                offsetY = 0f
+                                            } else {
+                                                offsetX += pan.x
+                                                offsetY += pan.y
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    Modifier
+                                },
+                            )
                         S3Image(
                             vm = vm,
                             key = if (!planId.isNullOrBlank()) "$planId/$photoId" else null,
                             identityID = identityID,
                             contentDescription = title,
-                            contentScale = ContentScale.Crop,
+                            contentScale = ContentScale.Fit,
                             background = Color.Black,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer(
-                                    scaleX = scale,
-                                    scaleY = scale,
-                                    translationX = offsetX,
-                                    translationY = offsetY,
-                                ),
+                            modifier = imageModifier,
                         )
                     }
                 }
 
-                // 上部: 閉じる + 枚数
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -598,6 +620,39 @@ fun EnlargePhotoDialog(
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f),
                     )
+                }
+
+                if (photoIDs.size > 1) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.BottomCenter)
+                            .navigationBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 20.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        TextButton(
+                            onClick = {
+                                scope.launch {
+                                    val prev =
+                                        (pagerState.currentPage - 1 + photoIDs.size) % photoIDs.size
+                                    pagerState.animateScrollToPage(prev)
+                                }
+                            },
+                        ) {
+                            Text("前へ", color = Color.White)
+                        }
+                        TextButton(
+                            onClick = {
+                                scope.launch {
+                                    val next = (pagerState.currentPage + 1) % photoIDs.size
+                                    pagerState.animateScrollToPage(next)
+                                }
+                            },
+                        ) {
+                            Text("次へ", color = Color.White)
+                        }
+                    }
                 }
             }
         }
