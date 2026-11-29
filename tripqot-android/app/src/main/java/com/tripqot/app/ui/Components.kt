@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -18,8 +19,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.text.ClickableText
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.ZoomIn
@@ -30,8 +35,10 @@ import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -66,10 +73,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 
@@ -135,13 +145,14 @@ fun S3Image(
     identityID: String?,
     contentDescription: String?,
     modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Crop,
+    background: Color = MaterialTheme.colorScheme.surfaceVariant,
 ) {
     val url by produceState<String?>(initialValue = null, key, identityID) {
         value = if (!key.isNullOrBlank()) vm.imageUrl(key, identityID) else null
     }
     Box(
-        modifier = modifier
-            .background(MaterialTheme.colorScheme.surfaceVariant),
+        modifier = modifier.background(background),
         contentAlignment = Alignment.Center,
     ) {
         when {
@@ -149,7 +160,7 @@ fun S3Image(
             url != null -> AsyncImage(
                 model = url,
                 contentDescription = contentDescription,
-                contentScale = ContentScale.Crop,
+                contentScale = contentScale,
                 modifier = Modifier.fillMaxSize(),
             )
             else -> CircularProgressIndicator(modifier = Modifier.size(24.dp))
@@ -470,9 +481,10 @@ fun SpotThumbnail(
 }
 
 /**
- * 写真の拡大表示(Web版 enlargePhotoModal 相当)。
- * photoIDs の一覧を1枚ずつ大きく表示し、複数枚の場合は前後移動できる。
+ * 写真の全画面表示。左右スワイプで次/前の写真へ移動し、画像は画面いっぱいに表示する。
+ * ピンチでズーム中はページ送りを止め、パンで移動できる。
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun EnlargePhotoDialog(
     vm: AppViewModel,
@@ -480,84 +492,116 @@ fun EnlargePhotoDialog(
     identityID: String?,
     photoIDs: List<String>,
     title: String?,
+    initialIndex: Int = 0,
     onDismiss: () -> Unit,
 ) {
     if (photoIDs.isEmpty()) return
-    var index by remember(photoIDs) { mutableStateOf(0) }
-    val current = photoIDs.getOrNull(index)
+    val startIndex = initialIndex.coerceIn(0, photoIDs.lastIndex)
+    val pagerState = rememberPagerState(
+        initialPage = startIndex,
+        pageCount = { photoIDs.size },
+    )
+                // ズーム中は HorizontalPager のスワイプを無効化
+    var pageZoomed by remember { mutableStateOf(false) }
+    LaunchedEffect(pagerState.currentPage) { pageZoomed = false }
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        confirmButton = { TextButton(onClick = onDismiss) { Text("閉じる") } },
-        title = {
-            val label = buildString {
-                if (!title.isNullOrBlank()) append(title)
-                if (photoIDs.size > 1) {
-                    if (isNotEmpty()) append(" ")
-                    append("(${index + 1}/${photoIDs.size})")
-                }
-            }
-            if (label.isNotBlank()) Text(label) else null
-        },
-        text = {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                // ピンチ/ドラッグで拡大・移動できるようにする(要件: 拡大後のズーム)
-                var scale by remember(current) { mutableFloatStateOf(1f) }
-                var offsetX by remember(current) { mutableFloatStateOf(0f) }
-                var offsetY by remember(current) { mutableFloatStateOf(0f) }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(4f / 3f)
-                        .pointerInput(current) {
-                            detectTransformGestures { _, pan, zoom, _ ->
-                                scale = (scale * zoom).coerceIn(1f, 5f)
-                                if (scale <= 1f) {
-                                    offsetX = 0f
-                                    offsetY = 0f
-                                } else {
-                                    offsetX += pan.x
-                                    offsetY += pan.y
-                                }
-                            }
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    S3Image(
-                        vm = vm,
-                        key = if (!planId.isNullOrBlank() && !current.isNullOrBlank()) "$planId/$current" else null,
-                        identityID = identityID,
-                        contentDescription = title,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = Color.Black,
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier.fillMaxSize(),
+                    userScrollEnabled = !pageZoomed && photoIDs.size > 1,
+                ) { page ->
+                    val photoId = photoIDs[page]
+                    var scale by remember(photoId) { mutableFloatStateOf(1f) }
+                    var offsetX by remember(photoId) { mutableFloatStateOf(0f) }
+                    var offsetY by remember(photoId) { mutableFloatStateOf(0f) }
+
+                    LaunchedEffect(scale) {
+                        if (page == pagerState.currentPage) {
+                            pageZoomed = scale > 1.01f
+                        }
+                    }
+
+                    Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .graphicsLayer(
-                                scaleX = scale,
-                                scaleY = scale,
-                                translationX = offsetX,
-                                translationY = offsetY,
-                            ),
-                    )
-                }
-                if (photoIDs.size > 1) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                            .pointerInput(photoId) {
+                                detectTransformGestures { _, pan, zoom, _ ->
+                                    scale = (scale * zoom).coerceIn(1f, 5f)
+                                    if (scale <= 1f) {
+                                        offsetX = 0f
+                                        offsetY = 0f
+                                    } else {
+                                        offsetX += pan.x
+                                        offsetY += pan.y
+                                    }
+                                }
+                            },
+                        contentAlignment = Alignment.Center,
                     ) {
-                        TextButton(
-                            onClick = { index = (index - 1 + photoIDs.size) % photoIDs.size },
-                        ) { Text("前へ") }
-                        TextButton(
-                            onClick = { index = (index + 1) % photoIDs.size },
-                        ) { Text("次へ") }
+                        S3Image(
+                            vm = vm,
+                            key = if (!planId.isNullOrBlank()) "$planId/$photoId" else null,
+                            identityID = identityID,
+                            contentDescription = title,
+                            contentScale = ContentScale.Crop,
+                            background = Color.Black,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer(
+                                    scaleX = scale,
+                                    scaleY = scale,
+                                    translationX = offsetX,
+                                    translationY = offsetY,
+                                ),
+                        )
                     }
                 }
+
+                // 上部: 閉じる + 枚数
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 4.dp, vertical = 4.dp)
+                        .align(Alignment.TopCenter),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "閉じる",
+                            tint = Color.White,
+                        )
+                    }
+                    Text(
+                        text = buildString {
+                            if (!title.isNullOrBlank()) append(title)
+                            if (photoIDs.size > 1) {
+                                if (isNotEmpty()) append("  ")
+                                append("${pagerState.currentPage + 1} / ${photoIDs.size}")
+                            }
+                        },
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
-        },
-    )
+        }
+    }
 }
 
 /**

@@ -23,8 +23,8 @@ android {
         applicationId = "com.tripqot.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 10
-        versionName = "1.0.9"
+        versionCode = 11
+        versionName = "1.0.10"
 
         // 写真からの地点認識(OpenAI 視覚モデル)。キーは keystore.properties(Git 管理外)から
         // 読み込み、APK に埋め込む。未設定の場合は空文字となり、アプリ側で認識機能を無効化する。
@@ -56,7 +56,9 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
         release {
-            isMinifyEnabled = false
+            // Play Console「難読化 0%」警告対策: R8 で最適化・難読化を有効化
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -129,6 +131,9 @@ dependencies {
     // ログイン成功後の「パスワードを保存しますか」(Google / Samsung パスワードマネージャ等)
     implementation("androidx.credentials:credentials:1.3.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
+
+    // Play ストア更新検出(In-App Updates) → ダイアログからストアへ誘導
+    implementation("com.google.android.play:app-update-ktx:2.1.0")
 
     // ---- AWS Amplify (Cognito / AppSync / S3 Storage) ----
     implementation("com.amplifyframework:core:2.32.0")

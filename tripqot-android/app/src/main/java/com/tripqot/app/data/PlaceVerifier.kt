@@ -186,6 +186,25 @@ object PlaceVerifier {
         return verifyByReverse(place)
     }
 
+    /**
+     * 地名/住所から緯度経度を取得(Nominatim search)。
+     * 旅程全体マップ用。失敗時は null。
+     */
+    suspend fun geocodeQuery(query: String): Pair<Double, Double>? = withContext(Dispatchers.IO) {
+        val q = query.trim()
+        if (q.isBlank()) return@withContext null
+        val encoded = URLEncoder.encode(q, Charsets.UTF_8.name())
+        val url = "$NOMINATIM_SEARCH?q=$encoded&format=jsonv2&limit=1&accept-language=ja"
+        val body = get(url) ?: return@withContext null
+        val arr = runCatching { JsonParser.parseString(body).asJsonArray }.getOrNull()
+            ?: return@withContext null
+        if (arr.size() == 0) return@withContext null
+        val obj = arr[0].asJsonObject
+        val lat = runCatching { obj.get("lat").asString.toDouble() }.getOrNull()
+        val lon = runCatching { obj.get("lon").asString.toDouble() }.getOrNull()
+        if (lat == null || lon == null) null else lat to lon
+    }
+
     private fun verifyByReverse(place: RecognizedPlace): VerifiedPlace? {
         val lat = place.latitude ?: return null
         val lon = place.longitude ?: return null

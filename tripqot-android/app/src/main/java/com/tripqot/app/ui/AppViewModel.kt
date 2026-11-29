@@ -23,6 +23,7 @@ import com.tripqot.app.data.AiChatRepository
 import com.tripqot.app.data.ApiClient
 import com.tripqot.app.data.GraphQLDocuments
 import com.tripqot.app.data.HotelsInfo
+import com.tripqot.app.data.JapanRegions
 import com.tripqot.app.data.PhotoAiRecognizer
 import com.tripqot.app.data.PlaceVerifier
 import com.tripqot.app.data.PlansCache
@@ -1866,14 +1867,17 @@ class AppViewModel : ViewModel() {
                     },
                 )
 
-                // 3) 非公開の旅程として自動保存する
+                // 3) 説明文・都道府県タグを補って非公開の旅程として自動保存する
+                quickCreateMessage = "旅程の説明とタグを作成しています…"
+                quickCreateProgress = 0.96f
+                val meta = makeQuickTripMeta(days = days, startAt = startAt, routes = rc.routes, country = rc.country)
                 quickCreateMessage = "旅程を保存しています…"
                 quickCreateProgress = 0.98f
                 val input = mapOf<String, Any?>(
                     "username" to user,
                     "tripPlanID" to planId,
                     "tripPlanName" to makeQuickTripPlanName(days, month0),
-                    "tripPlanTags" to makeQuickTags(days, rc.country),
+                    "tripPlanTags" to meta.tags,
                     "accessLevel" to "private",
                     "publicSettings" to mapOf(
                         "endSpotID" to "",
@@ -1890,7 +1894,7 @@ class AppViewModel : ViewModel() {
                     "displayName" to me.displayName,
                     "hasProfileImage" to me.hasProfileImage,
                     "routes" to rc.routes,
-                    "description" to "",
+                    "description" to meta.description,
                     "tripVideos" to "",
                     "tripExpenses" to 0,
                     "tripExpensesUnit" to "円",
@@ -2349,6 +2353,76 @@ class AppViewModel : ViewModel() {
             }
         }
         return tags
+    }
+
+    private data class QuickTripMeta(val description: String, val tags: List<String>)
+
+    /**
+     * 写真生成旅程の説明文(目的・日程・特徴)とタグ(日程・国・都道府県)を作る。
+     * AI が使える場合は要約を依頼し、失敗時は地点一覧からテンプレート文を生成する。
+     */
+    private suspend fun makeQuickTripMeta(
+        days: Int,
+        startAt: String,
+        routes: List<Map<String, Any?>>,
+        country: String?,
+    ): QuickTripMeta {
+        val spotLines = mutableListOf<String>()
+        val textForPref = mutableListOf<String>()
+        routes.forEachIndexed { dayIndex, route ->
+            @Suppress("UNCHECKED_CAST")
+            val spots = route["spots"] as? List<Map<String, Any?>> ?: emptyList()
+            spots.forEach { spot ->
+                val name = (spot["name"] as? String)?.trim().orEmpty()
+                val address = (spot["address"] as? String)?.trim().orEmpty()
+                val note = (spot["note"] as? String)?.trim().orEmpty()
+                val spotType = (spot["spotType"] as? String).orEmpty()
+                if (spotType == "home" || name.isBlank()) return@forEach
+                val line = buildString {
+                    append("${dayIndex + 1}日目: $name")
+                    if (address.isNotBlank()) append("（$address）")
+                    if (note.isNotBlank()) append(" / $note")
+                }
+                spotLines.add(line)
+                textForPref.add(name)
+                textForPref.add(address)
+            }
+        }
+        val prefectures = JapanRegions.extractPrefectures(*textForPref.toTypedArray())
+        val tags = (makeQuickTags(days, country) + prefectures).distinct()
+        val daysLabel = daysTag(days)
+        val aiDesc = runCatching {
+            PhotoAiRecognizer.summarizeTrip(
+                daysLabel = daysLabel,
+                startAt = startAt,
+                spotLines = spotLines,
+                prefectures = prefectures,
+            )
+        }.getOrNull()
+        val description = aiDesc?.takeIf { it.isNotBlank() }
+            ?: buildFallbackQuickDescription(daysLabel, startAt, spotLines, prefectures)
+        return QuickTripMeta(description = description, tags = tags)
+    }
+
+    private fun buildFallbackQuickDescription(
+        daysLabel: String,
+        startAt: String,
+        spotLines: List<String>,
+        prefectures: List<String>,
+    ): String {
+        val places = spotLines.mapNotNull { line ->
+            line.substringAfter(": ", "").substringBefore("（").trim().takeIf { it.isNotBlank() }
+        }.distinct().take(6)
+        val placePart = if (places.isNotEmpty()) places.joinToString("、") else "写真の撮影地"
+        val prefPart = if (prefectures.isNotEmpty()) {
+            "主なエリアは${prefectures.joinToString("、")}。"
+        } else {
+            ""
+        }
+        return "${daysLabel}の旅（出発日 $startAt）。" +
+            "写真から自動作成した旅程で、$placePart などを巡ります。" +
+            prefPart +
+            "各地の様子は写真と小記に残しています。"
     }
 
     private fun getPhotoIds(psp: List<QuickPhoto>): List<String> =

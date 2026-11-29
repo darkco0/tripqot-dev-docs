@@ -77,7 +77,11 @@ import com.tripqot.app.data.model.TranslatedSpot
 import com.tripqot.app.data.model.TripPlan
 
 /** 拡大表示する写真(title と photoID の一覧) */
-private data class EnlargeTarget(val title: String?, val photoIDs: List<String>)
+private data class EnlargeTarget(
+    val title: String?,
+    val photoIDs: List<String>,
+    val initialIndex: Int = 0,
+)
 
 @Composable
 fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
@@ -161,6 +165,9 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
         shownDesc?.takeIf { it.isNotBlank() }?.let {
             item { LinkifiedText(text = it, style = MaterialTheme.typography.bodyMedium) }
         }
+
+        // 旅程全体のルート概要図(Timeline 風)。地点があれば最前方に表示する。
+        item { TripRouteOverviewMap(plan = plan) }
 
         // ---- 翻訳(Web版 getTranslatedTripPlan 相当) ----
         item {
@@ -430,6 +437,7 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
             identityID = plan?.identityID,
             photoIDs = target.photoIDs,
             title = target.title,
+            initialIndex = target.initialIndex,
             onDismiss = { enlarge = null },
         )
     }
@@ -742,7 +750,8 @@ private fun PlanPhotoGallery(
             fontWeight = FontWeight.Bold,
         )
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(photoIDs) { photoId ->
+            items(photoIDs.size) { index ->
+                val photoId = photoIDs[index]
                 S3Image(
                     vm = vm,
                     key = "${plan.tripPlanID}/$photoId",
@@ -752,7 +761,13 @@ private fun PlanPhotoGallery(
                         .size(104.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .clickable {
-                            onEnlarge(EnlargeTarget(plan.tripPlanName, photoIDs))
+                            onEnlarge(
+                                EnlargeTarget(
+                                    title = plan.tripPlanName,
+                                    photoIDs = photoIDs,
+                                    initialIndex = index,
+                                ),
+                            )
                         },
                 )
             }

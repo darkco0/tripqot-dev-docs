@@ -49,6 +49,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tripqot.app.ui.AppRoute
+import com.tripqot.app.ui.AppUpdatePrompt
 import com.tripqot.app.ui.AppViewModel
 import com.tripqot.app.ui.AiChatScreen
 import com.tripqot.app.ui.AuthScreen
@@ -75,7 +76,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             TripqotTheme {
-                TripqotApp()
+                Box(modifier = Modifier.fillMaxSize()) {
+                    TripqotApp()
+                    AppUpdatePrompt()
+                }
             }
         }
     }

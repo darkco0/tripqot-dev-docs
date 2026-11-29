@@ -89,6 +89,54 @@ object PhotoAiRecognizer {
         }
 
     /**
+     * 写真から組み立てた地点一覧をもとに、旅程の短い説明文を生成する。
+     * 目的・日程・特徴を含め、日本語 2〜4 文。失敗時は null。
+     */
+    suspend fun summarizeTrip(
+        daysLabel: String,
+        startAt: String,
+        spotLines: List<String>,
+        prefectures: List<String>,
+    ): String? = withContext(Dispatchers.IO) {
+        if (!isConfigured || spotLines.isEmpty()) return@withContext null
+        val spotsText = spotLines.take(40).joinToString("\n") { "- $it" }
+        val prefText = prefectures.joinToString("、").ifBlank { "不明" }
+        val prompt =
+            "次の旅程情報から、旅行プランの短い説明文を日本語で作成してください。" +
+                "目的・日程の概要・旅の特徴を含め、2〜4文で書いてください。" +
+                "誇張や事実にない情報は避け、地点名から自然に要約してください。\n" +
+                "日程:$daysLabel / 出発日:$startAt / 都道府県:$prefText\n" +
+                "地点一覧:\n$spotsText\n" +
+                "出力は次のJSONのみ:\n" +
+                "{\"description\":\"説明文\"}"
+        try {
+            val body = buildTextRequestBody(prompt)
+            for (attempt in 1..MAX_ATTEMPTS) {
+                val content = requestCompletion(body) ?: continue
+                val json = extractJsonObject(content) ?: continue
+                val obj = runCatching { JsonParser.parseString(json).asJsonObject }.getOrNull()
+                val desc = obj?.get("description")?.asString?.trim().orEmpty()
+                if (desc.isNotBlank()) return@withContext desc.take(800)
+                if (attempt < MAX_ATTEMPTS) Thread.sleep(400L * attempt)
+            }
+            null
+        } catch (e: Exception) {
+            Log.w(TAG, "summarizeTrip failed: ${e.message}")
+            null
+        }
+    }
+
+    private fun buildTextRequestBody(userText: String): String {
+        val model = BuildConfig.OPENAI_SEARCH_MODEL
+            .takeIf { it.isNotBlank() }
+            ?: BuildConfig.OPENAI_VISION_MODEL
+        return "{\"model\":\"${escape(model)}\",\"messages\":[" +
+            "{\"role\":\"system\",\"content\":\"${escape("あなたは旅行プランの説明文を書く編集者です。指定JSONのみ返します。")}\"}," +
+            "{\"role\":\"user\",\"content\":\"${escape(userText)}\"}" +
+            "]}"
+    }
+
+    /**
      * 圧縮済み JPEG(同じ地点の複数枚)から地点と旅行小記を推定する。
      * 失敗・未設定時は null を返す(呼び出し側は EXIF 由来の情報をそのまま使う)。
      * [latitude] / [longitude] は EXIF の GPS(あれば AI の手がかりとして使う)。
