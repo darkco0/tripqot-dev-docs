@@ -3,6 +3,15 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-05 — APK 1.0.17：路线图改用节点名称打开 Google 地图
+
+- 版本：Android **1.0.17** (`versionCode` 18)
+- 范围：Android
+- 内容：
+  - 旅程「ルート」全体地点：打开 Google 地图时不再使用照片识别得到的住所，改为直接使用地点（节点）名称作为 origin/waypoints/destination
+  - 名称包含【自宅】【仮地点】【ホテル】【宿泊施設】等无法明确的地点从路线中排除（由完全匹配改为包含匹配）
+- 发布：**未发布 Play**（账户移行中，仅走网站直链）；release APK（4,907,490 bytes，签名 `CN=tripqot, OU=Mobile, O=tripqot Inc.`）已上传 `s3://tripqot.com/apk/tripqot.apk`、`s3://www.tripqot.com/apk/tripqot.apk`；`version.json` 更新为 `{"versionCode":18,"versionName":"1.0.17"}`；CloudFront 失效 `I1WTQXFAQ41FHND69KPHGBKPBS`（E187YS7HKSIUXA）、`I5UKMCZAGC6N3QHV7BSPPR43E7`（E1CQ23WZIRA52S）
+
 ## 2026-12-05 — 修复 Web 地点编辑保存失败
 - 版本：Web（Amplify job 156 已完成）
 - 范围：Web

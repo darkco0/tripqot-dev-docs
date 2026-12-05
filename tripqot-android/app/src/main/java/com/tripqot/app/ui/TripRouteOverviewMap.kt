@@ -103,7 +103,7 @@ private data class RouteStop(
     val dayLabel: String,
 )
 
-/** Web 版ルート一覧と同じく、自宅・仮地点を除いた訪問順の地点 */
+/** 訪問順の地点。写真由来の住所ではなく、地点(ノード)の名称をそのまま使う */
 private fun collectRouteStops(plan: TripPlan): List<RouteStop> {
     val out = mutableListOf<RouteStop>()
     plan.routes?.forEachIndexed { dayIndex, route ->
@@ -113,33 +113,24 @@ private fun collectRouteStops(plan: TripPlan): List<RouteStop> {
             val type = spot.spotType.orEmpty()
             if (name.isBlank()) return@forEach
             if (type == "home") return@forEach
-            // 自宅・仮地点・宿泊プレースホルダはルート概要から除外
-            if (
-                name == "自宅" ||
-                name.startsWith("仮地点") ||
-                name == "ホテル" ||
-                name == "宿泊施設"
-            ) {
+            // 自宅・仮地点・ホテル・宿泊施設など、場所を特定できない地点はルート概要から除外
+            if (EXCLUDED_NAME_KEYWORDS.any { name.contains(it) }) {
                 return@forEach
             }
-            val address = spot.address
-                ?.replace(Regex("""\s*\(https?://[^)]+\)\s*$"""), "")
-                ?.trim()
-                .orEmpty()
-            val query = when {
-                address.isNotBlank() -> address
-                else -> name
-            }
-            out.add(RouteStop(label = name, query = query, dayLabel = dayLabel))
+            // Google マップには地点(ノード)の名称をそのまま渡す
+            out.add(RouteStop(label = name, query = name, dayLabel = dayLabel))
             if (out.size >= MAX_ROUTE_STOPS) return out
         }
     }
     return out
 }
 
+/** ルート概要から除外する、場所を特定できない地点名のキーワード */
+private val EXCLUDED_NAME_KEYWORDS = listOf("自宅", "仮地点", "ホテル", "宿泊施設")
+
 /**
  * Google マップの複数経由ルートを開く(Timeline 風の行程表示)。
- * 地点名/住所を origin・waypoints・destination に渡す。
+ * 地点(ノード)の名称を origin・waypoints・destination に渡す。
  */
 private fun openGoogleMapsTimeline(context: android.content.Context, stops: List<RouteStop>) {
     if (stops.isEmpty()) return
