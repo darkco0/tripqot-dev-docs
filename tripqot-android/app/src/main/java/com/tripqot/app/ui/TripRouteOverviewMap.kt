@@ -141,10 +141,8 @@ private fun openGoogleMapsTimeline(context: android.content.Context, stops: List
     }
     val origin = URLEncoder.encode(stops.first().query, "UTF-8")
     val dest = URLEncoder.encode(stops.last().query, "UTF-8")
-    val waypoints = stops
-        .drop(1)
-        .dropLast(1)
-        .take(8)
+    // 起点・終点は必ず含め、中間地点から最大6件を均等に選んで経由地にする
+    val waypoints = selectWaypoints(stops.drop(1).dropLast(1), MAX_ROUTE_WAYPOINTS)
         .joinToString("|") { it.query }
     val uri = buildString {
         append("https://www.google.com/maps/dir/?api=1")
@@ -158,4 +156,14 @@ private fun openGoogleMapsTimeline(context: android.content.Context, stops: List
     openUrl(context, uri)
 }
 
+/** 中間地点から最大 [max] 件を均等に間引いて選ぶ（件数が少なければそのまま全件） */
+private fun selectWaypoints(stops: List<RouteStop>, max: Int): List<RouteStop> {
+    if (stops.size <= max) return stops
+    return (0 until max)
+        .map { i -> ((i + 1).toLong() * stops.size / (max + 1)).toInt() }
+        .distinct()
+        .map { idx -> stops[idx.coerceIn(0, stops.size - 1)] }
+}
+
 private const val MAX_ROUTE_STOPS = 20
+private const val MAX_ROUTE_WAYPOINTS = 6

@@ -3,6 +3,15 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-05 — APK 1.0.18：路线 Google 地图保证含起点终点 + 最多 6 个经由地
+
+- 版本：Android **1.0.18** (`versionCode` 19)
+- 范围：Android
+- 内容：
+  - 打开 Google 地图路线时，起点（第一个地点）与终点（最后一个地点）必定包含
+  - 中途地点去掉首尾后最多选取 6 个作为经由地；超过 6 个时按均等间隔抽样（不再只取开头，避免只看得到前几个点）
+- 发布：**未发布 Play**（账户移行中，仅走网站直链）；release APK（4,907,610 bytes，签名 `CN=tripqot, OU=Mobile, O=tripqot Inc.`）已上传 `s3://tripqot.com/apk/tripqot.apk`、`s3://www.tripqot.com/apk/tripqot.apk`；`version.json` 更新为 `{"versionCode":19,"versionName":"1.0.18"}`；CloudFront 失效 `IBPCQKW2UXN4TO4JMVUUW7H82O`（E187YS7HKSIUXA）、`I8VAGKPX33DUKF4S4ETB9OOZ4X`（E1CQ23WZIRA52S）
+
 ## 2026-12-05 — APK 1.0.17：路线图改用节点名称打开 Google 地图
 
 - 版本：Android **1.0.17** (`versionCode` 18)
