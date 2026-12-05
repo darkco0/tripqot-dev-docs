@@ -4,12 +4,12 @@
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
 ## 2026-12-05 — 修复 Web 地点编辑保存失败
-- 版本：Web（Amplify job 155 失败；修复后由 job 156 重新构建）
+- 版本：Web（Amplify job 156 已完成）
 - 范围：Web
 - 内容：
   - 地点编辑保存时剔除 GraphQL 响应元数据 `__typename`，避免将其作为 `UserSpotInput` 未定义字段提交而导致 mutation 被拒绝。
   - 修复全角日元符号未加引号导致的 TypeScript 编译错误。
-- 发布：Web 已推送至 CodeCommit `main`（`a3afbca`、`904f47d`）；Amplify job 155 构建失败，job 156 运行中
+- 发布：Web 已推送至 CodeCommit `main`（`a3afbca`、`904f47d`）；Amplify job 156 的 BUILD、DEPLOY、VERIFY 均于 2026-12-05 13:32 JST 成功
 
 格式：
 
