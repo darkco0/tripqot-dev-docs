@@ -457,7 +457,6 @@ private fun RouteEditCard(
     route: RouteModel,
 ) {
     var editingSpot by remember { mutableStateOf<Int?>(null) }
-    var showHotelSearch by remember { mutableStateOf(false) }
     val spots = route.spots ?: emptyList()
 
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -556,33 +555,6 @@ private fun RouteEditCard(
                     }
                     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 }
-            }
-
-            OutlinedButton(
-                onClick = {
-                    vm.clearHotelSearch()
-                    showHotelSearch = true
-                },
-                enabled = !vm.editBusy && spots.isNotEmpty(),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("宿を探す（楽天トラベル）")
-            }
-
-            if (showHotelSearch) {
-                HotelSearchDialog(
-                    vm = vm,
-                    routeIndex = routeIndex,
-                    route = route,
-                    onDismiss = {
-                        showHotelSearch = false
-                        vm.clearHotelSearch()
-                    },
-                    onSaved = {
-                        showHotelSearch = false
-                        vm.clearHotelSearch()
-                    },
-                )
             }
 
             editingSpot?.let { idx ->
@@ -1096,154 +1068,6 @@ private fun SpotEditDialog(
     )
 }
 
-/**
- * 楽天トラベルで周辺ホテルを検索し、選択した宿をその日の最終地点に反映する
- * (Web版 affiliate/hotel-search.tsx と同じ。地名または「緯度,経度」を入力する)。
- */
-@Composable
-private fun HotelSearchDialog(
-    vm: AppViewModel,
-    routeIndex: Int,
-    route: RouteModel,
-    onDismiss: () -> Unit,
-    onSaved: () -> Unit,
-) {
-    val spots = route.spots ?: emptyList()
-    val lastIndex = spots.size - 1
-    val defaultLocation = spots.asReversed().firstOrNull {
-        val n = it.name ?: ""
-        n.isNotBlank() && n != "自宅" && n != "ホテル" && n != "観光スポット"
-    }?.name ?: ""
-
-    var location by remember { mutableStateOf(defaultLocation) }
-    var radius by remember { mutableStateOf("1.0") }
-    var selected by remember { mutableStateOf(-1) }
-
-    val result = vm.hotelSearchResult
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    val hotel = result?.hotels?.getOrNull(selected) ?: return@TextButton
-                    val spot = spots.getOrNull(lastIndex) ?: return@TextButton
-                    vm.saveSpot(
-                        routeIndex,
-                        lastIndex,
-                        mapOf(
-                            "spotId" to spot.spotId,
-                            "name" to hotel.name.take(30),
-                            "arrivalTime" to (spot.arrivalTime ?: ""),
-                            "departureTime" to (spot.departureTime ?: ""),
-                            "note" to "",
-                            "transportation" to (spot.transportation ?: ""),
-                            "transportationNote" to (spot.transportationNote ?: ""),
-                            "address" to ((hotel.address ?: "") + "(" + hotel.link + ")"),
-                            "nearestStation" to (hotel.nearestStation ?: ""),
-                            "budget" to spot.budget,
-                            "budgetUnit" to (spot.budgetUnit ?: ""),
-                            "businessHourOpen" to (spot.businessHourOpen ?: ""),
-                            "businessHourClose" to (spot.businessHourClose ?: ""),
-                            "spotType" to "",
-                            "photoIDs" to (spot.photoIDs ?: emptyList<String>()),
-                            "thumbnailID" to (spot.thumbnailID ?: ""),
-                        ),
-                    )
-                    onSaved()
-                },
-                enabled = selected >= 0,
-            ) { Text("この宿を保存") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("キャンセル") } },
-        title = { Text("宿を探す（${routeIndex + 1}日目）") },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedTextField(
-                    value = location,
-                    onValueChange = { location = it },
-                    label = { Text("場所（地名または 緯度,経度）") },
-                    singleLine = true,
-                    enabled = !vm.hotelSearchBusy,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Text("検索半径", style = MaterialTheme.typography.labelMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf(
-                        "0.3" to "300m",
-                        "0.5" to "500m",
-                        "1.0" to "1km",
-                        "2.0" to "2km",
-                        "3.0" to "3km",
-                    ).forEach { (value, label) ->
-                        FilterChip(
-                            selected = radius == value,
-                            onClick = { radius = value },
-                            label = { Text(label) },
-                        )
-                    }
-                }
-                Button(
-                    onClick = { vm.searchHotels(location, radius) },
-                    enabled = !vm.hotelSearchBusy && location.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(if (vm.hotelSearchBusy) "検索中…" else "検索")
-                }
-                vm.hotelSearchError?.let {
-                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                }
-                result?.let { info ->
-                    if (info.hotels.isEmpty()) {
-                        Text("ホテルが見つかりませんでした。", style = MaterialTheme.typography.bodySmall)
-                    } else {
-                        Text(
-                            "${info.recordCount}件中 ${info.hotels.size}件",
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                        info.hotels.forEachIndexed { idx, hotel ->
-                            Card(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { selected = idx },
-                            ) {
-                                Column(modifier = Modifier.padding(8.dp)) {
-                                    Text(
-                                        text = (if (selected == idx) "✓ " else "") + hotel.name,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    hotel.address?.let {
-                                        Text(it, style = MaterialTheme.typography.labelSmall)
-                                    }
-                                    val sub = listOfNotNull(
-                                        hotel.minCharge,
-                                        hotel.score?.let { "★" + "%.2f".format(it) },
-                                        hotel.nearestStation,
-                                    ).joinToString(" / ")
-                                    if (sub.isNotBlank()) {
-                                        Text(sub, style = MaterialTheme.typography.labelSmall)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                Text(
-                    text = "選択した宿をその日の最終地点に反映します。",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        },
-    )
-}
-
 private data class FlatSpot(val spotId: String, val name: String)
 
 private fun flattenSpots(plan: TripPlan): List<FlatSpot> =
@@ -1273,6 +1097,23 @@ private fun PublishCard(vm: AppViewModel, plan: TripPlan) {
     val startName = flatSpots.firstOrNull { it.spotId == startSpotID }?.name ?: ""
     val endName = flatSpots.firstOrNull { it.spotId == endSpotID }?.name ?: ""
 
+    // 保存ボタンは廃止し、いずれかの項目を変更した時点で自動保存する
+    fun autoSave(
+        level: String = accessLevel,
+        startId: String = startSpotID,
+        endId: String = endSpotID,
+        hideTime: Boolean = isHideTime,
+    ) {
+        vm.publishPlan(
+            accessLevel = level,
+            startSpotID = startId,
+            startSpotName = flatSpots.firstOrNull { it.spotId == startId }?.name ?: "",
+            endSpotID = endId,
+            endSpotName = flatSpots.firstOrNull { it.spotId == endId }?.name ?: "",
+            isHideTime = hideTime,
+        )
+    }
+
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("公開設定", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
@@ -1281,7 +1122,10 @@ private fun PublishCard(vm: AppViewModel, plan: TripPlan) {
                 listOf("private" to "非公開", "limited" to "限定公開", "public" to "公開").forEach { (value, label) ->
                     FilterChip(
                         selected = accessLevel == value,
-                        onClick = { accessLevel = value },
+                        onClick = {
+                            accessLevel = value
+                            autoSave(level = value)
+                        },
                         label = { Text(label) },
                     )
                 }
@@ -1307,24 +1151,13 @@ private fun PublishCard(vm: AppViewModel, plan: TripPlan) {
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text("時間を非表示", style = MaterialTheme.typography.bodyMedium)
-                Switch(checked = isHideTime, onCheckedChange = { isHideTime = it })
-            }
-
-            Button(
-                onClick = {
-                    vm.publishPlan(
-                        accessLevel = accessLevel,
-                        startSpotID = startSpotID,
-                        startSpotName = startName,
-                        endSpotID = endSpotID,
-                        endSpotName = endName,
-                        isHideTime = isHideTime,
-                    )
-                },
-                enabled = !vm.editBusy,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("公開設定を保存")
+                Switch(
+                    checked = isHideTime,
+                    onCheckedChange = {
+                        isHideTime = it
+                        autoSave(hideTime = it)
+                    },
+                )
             }
         }
     }
@@ -1347,8 +1180,13 @@ private fun PublishCard(vm: AppViewModel, plan: TripPlan) {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
-                                    if (target == SpotPickTarget.Start) startSpotID = s.spotId
-                                    else endSpotID = s.spotId
+                                    if (target == SpotPickTarget.Start) {
+                                        startSpotID = s.spotId
+                                        autoSave(startId = s.spotId)
+                                    } else {
+                                        endSpotID = s.spotId
+                                        autoSave(endId = s.spotId)
+                                    }
                                     picking = null
                                 }
                                 .padding(vertical = 10.dp),

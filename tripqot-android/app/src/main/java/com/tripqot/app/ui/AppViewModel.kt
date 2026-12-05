@@ -22,7 +22,6 @@ import com.tripqot.app.TripqotApplication
 import com.tripqot.app.data.AiChatRepository
 import com.tripqot.app.data.ApiClient
 import com.tripqot.app.data.GraphQLDocuments
-import com.tripqot.app.data.HotelsInfo
 import com.tripqot.app.data.JapanRegions
 import com.tripqot.app.data.PhotoAiRecognizer
 import com.tripqot.app.data.PlaceVerifier
@@ -347,14 +346,6 @@ class AppViewModel : ViewModel() {
     var translateBusy by mutableStateOf(false)
         private set
     var translateError by mutableStateOf<String?>(null)
-        private set
-
-    // ---- ホテル連盟検索(楽天トラベル) ----
-    var hotelSearchBusy by mutableStateOf(false)
-        private set
-    var hotelSearchError by mutableStateOf<String?>(null)
-        private set
-    var hotelSearchResult by mutableStateOf<HotelsInfo?>(null)
         private set
 
     // ---- ホームのスクロール位置(旅程詳細から戻った時に復元する) ----
@@ -1767,46 +1758,7 @@ class AppViewModel : ViewModel() {
         translateError = null
     }
 
-    // ------------------------------------------------------------ ホテル連盟検索
-
-    /** 場所名から緯度経度を求め、楽天トラベルで周辺ホテルを検索する(Web版 hotel-search.tsx)。 */
-    fun searchHotels(location: String, radius: String) {
-        if (location.isBlank()) {
-            hotelSearchError = "場所を入力してください"
-            return
-        }
-        hotelSearchBusy = true
-        hotelSearchError = null
-        hotelSearchResult = null
-        viewModelScope.launch {
-            try {
-                val geo = parseLatLng(location) ?: repo.searchLocation(location.trim(), "ja")
-                if (geo?.latitude == null || geo.longitude == null) {
-                    throw IllegalStateException("場所が見つかりませんでした")
-                }
-                hotelSearchResult = RakutenHotels.search(geo.latitude, geo.longitude, radius)
-            } catch (e: Exception) {
-                hotelSearchError = e.message ?: "ホテル検索に失敗しました"
-            } finally {
-                hotelSearchBusy = false
-            }
-        }
-    }
-
-    fun clearHotelSearch() {
-        hotelSearchBusy = false
-        hotelSearchError = null
-        hotelSearchResult = null
-    }
-
-    /** "lat,lng" 形式の入力はそのまま座標として扱う(Web版 findLocationGeo と同じ) */
-    private fun parseLatLng(value: String): GeoLocation? {
-        val parts = value.split(",")
-        if (parts.size != 2) return null
-        val lat = parts[0].trim().toDoubleOrNull() ?: return null
-        val lng = parts[1].trim().toDoubleOrNull() ?: return null
-        return GeoLocation(lat, lng)
-    }
+    // ------------------------------------------------------------ 公開旅程の引用
 
     /**
      * 公開旅程を引用して自分の旅程を作成する(Web版 execute-quote-button.tsx と同じ)。
