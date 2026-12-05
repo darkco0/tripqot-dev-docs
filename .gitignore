@@ -11,6 +11,7 @@ _tmp/
 *.jks
 *.keystore
 tripqot-android/keystore.properties
+tripqot-android/keystore/
 tripqot-android/keystore/*.json
 tripqot-android/local.properties
 tripqot-android/.gradle/
