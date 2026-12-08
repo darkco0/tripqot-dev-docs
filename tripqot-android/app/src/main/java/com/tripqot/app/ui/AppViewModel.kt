@@ -2820,11 +2820,18 @@ class AppViewModel : ViewModel() {
 
     fun addRoute(routeIndex: Int) {
         val plan = editPlan ?: return
-        if ((plan.routes?.size ?: 0) > MAX_DAY_NUM) {
+        val n = plan.routes?.size ?: 0
+        if (n > MAX_DAY_NUM) {
             editMessage = "日程は最大${MAX_DAY_NUM + 1}日まで追加できます"
             return
         }
-        applyEdit(plan, type = UPTYPE_ROUTE_ADD, route = mapOf("routeIndex" to routeIndex, "routeID" to repo.newId()))
+        // Lambda は routeIndex の直後へ挿入。有効範囲は -1 .. n-1（n は越界でデータ不正）。
+        val insertAfter = routeIndex.coerceIn(-1, (n - 1).coerceAtLeast(-1))
+        applyEdit(
+            plan,
+            type = UPTYPE_ROUTE_ADD,
+            route = mapOf("routeIndex" to insertAfter, "routeID" to repo.newId()),
+        )
     }
 
     fun deleteRoute(routeIndex: Int) {

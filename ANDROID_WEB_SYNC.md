@@ -75,7 +75,7 @@ APK 独有页面：
 | 公开设置（非公开/限定/公开） | `public-settings.tsx` | `TripEditScreen.kt`(PublishCard) | 已实现 |
 | 旅程删除 | `delete-trip-plan.tsx` | `TripDetailScreen.kt`(削除按钮+确认) + `AppViewModel.deletePlan()` | 已实现 |
 | 属性/标签编辑弹窗 | `edit-attribute`/`edit-tags` | 并入 `TripEditScreen` | 已实现 |
-| 酒店检索（联盟） | `components/affiliate/` | `data/HotelSearch.kt`（楽天トラベル SimpleHotelSearch） | 已实现（第 7 版：快速创建中按 GPS 检索最近酒店补全名称/地址/链接） |
+| 酒店检索（联盟） | `components/affiliate/` | `data/HotelSearch.kt`（楽天トラベル SimpleHotelSearch） | 部分实现（1.1.0 起删除旅程编辑的「宿を探す」检索对话框；仅保留照片快速创建时按 GPS 检索最近酒店补全名称/地址/链接） |
 
 ### 2.2 认证 / 用户
 

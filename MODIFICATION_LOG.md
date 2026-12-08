@@ -3,6 +3,15 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-08 — APK 1.1.1：修复编辑行程「日程を追加」失败
+
+- 版本：Android **1.1.1** (`versionCode` 21)
+- 范围：Android
+- 内容：
+  - 原因：编辑页「日程を追加」传了 `routes.size`，后端 `routeAdd` 要求索引 `< routes.length`（在该日之后插入），越界抛「データ不正」
+  - 修复：改为 `routes.lastIndex`（与 Web AddRouteButton 末尾追加一致）；`addRoute` 内再 clamp 到 `[-1, n-1]`
+- 发布：**未发布 Play**（账户移行中，仅走网站直链）；release APK（4,903,662 bytes）已上传 `s3://tripqot.com/apk/tripqot.apk`、`s3://www.tripqot.com/apk/tripqot.apk`；`version.json` 更新为 `{"versionCode":21,"versionName":"1.1.1"}`；CloudFront 失效 `I4OL20KKQK0DQMWHII2SM3Y26S`（E187YS7HKSIUXA）、`IDE80Z6I3TY4VXKF3N3TAC9GDU`（E1CQ23WZIRA52S）
+
 ## 2026-12-05 — APK 1.1.0：公開設定の自動保存化 + 宿検索（楽天トラベル）機能の削除
 
 - 版本：Android **1.1.0** (`versionCode` 20)

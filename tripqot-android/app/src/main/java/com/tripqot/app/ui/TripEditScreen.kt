@@ -136,7 +136,9 @@ fun TripEditScreen(vm: AppViewModel, route: AppRoute.TripEdit) {
 
         item {
             OutlinedButton(
-                onClick = { vm.addRoute(routes.size) },
+                // バックエンドは routeIndex の直後へ挿入する。末尾追加は lastIndex
+                // （Web の AddRouteButton と同じ）。routes.size だと越界で「データ不正」。
+                onClick = { vm.addRoute(routes.lastIndex) },
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text("日程を追加")
