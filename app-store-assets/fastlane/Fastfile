@@ -40,12 +40,12 @@ platform :ios do
 
     # ---- App Store 用プロビジョニングプロファイルを生成/取得 ----
     # 名前は Fastfile の export_options と一致させる必要がある
+    # 注: sigh は keychain_path / keychain_password を受け付けない。
+    # 既定の keychain は create_keychain(default_keychain: true) で切替済み。
     sigh(
       api_key: api_key,
       app_identifier: "com.tripqot.app",
-      provisioning_name: "tripqot AppStore Profile",
-      keychain_path: keychain_path,
-      keychain_password: keychain_password
+      provisioning_name: "tripqot AppStore Profile"
     )
 
     # ---- CI のビルド番号を CFBundleVersion に反映 ----

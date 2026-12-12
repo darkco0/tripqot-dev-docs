@@ -3,6 +3,17 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-12 — 修复 iOS TestFlight 首次云端发布失败：sigh 传入非法参数 keychain_path
+
+- 版本：无版本变更（CI / 发布配置）
+- 范围：**Apple/iOS**（`app-store-assets/fastlane/Fastfile`）
+- 内容：
+  1. **现象**：首次 `workflow_dispatch` 触发 `tripqot iOS Cloud Release`，`build` 任务在 `macos-15` **成功**（xcodegen + `xcodebuild CODE_SIGNING_ALLOWED=NO` 全通过），但 `deploy_testflight` 任务**失败**于 fastlane `sigh` 步骤。
+  2. **根因**：`sigh` 不支持 `keychain_path` / `keychain_password` 参数（仅 `cert` 支持），传参报错 `Could not find option 'keychain_path' in the list of available options`。此前 `cert` 步骤已成功（自动生成并导入 Apple Distribution 证书 `P3SZJB4HG8`），证明 API Key / Issuer / Team ID 链路本身可用。
+  3. **修复**：从 `sigh` 调用中移除这两个参数；默认 keychain 已由 `create_keychain(default_keychain: true)` 切换，无需再传。
+- 验证：GitHub Actions run `48988621971` 暴露上述错误；本地静态校验 Fastfile 语法；修复后需重新 `workflow_dispatch` 复跑验证。
+- 发布：**首次发布失败并已修复**，待重新触发 TestFlight 上传。
+
 ## 2026-12-12 — iOS TestFlight 发布链路：改用 Fastlane cert / sigh 在云端自动生成证书与描述文件
 
 - 版本：无版本变更（CI / 发布配置）
