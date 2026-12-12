@@ -40,6 +40,23 @@
 
 ## 3. 开发改完后：Android → Play + 网站 APK
 
+> **关键事实（勿混淆）**
+> - 开发者账号 `tripqot.com` 为 **組織アカウント（组织账号）**，ID `7762524091259429906` → **不存在「封闭测试 ≥12 人 opt-in × 14 天」门槛**（该门槛仅适用于**個人**账号）。
+> - **当前上架包：`com.tripqot.apk`**（app id `4972766542848139214`）。
+> - 日志/笔记中「封闭测试 12 人×14 天、opt-in 6 人、产品版『非アクティブ』」的记录，调查对象是**旧包 `com.tripqot.app`**（app id `4974426917257153968`，已下架退役），**与新包 `com.tripqot.apk` 无关**。
+> - 新包上 **产品版(production)** 的前置条件 = 在 Console「**価格と配信 → 国と地域**」选择国家/地区（产品版轨道当前国家数 = 0；alpha 为 177 国）。**无人数 / 时间门槛**。
+
+> **⚠️ 发布流程（强制，勿跳过）**
+> **禁止**把新版本**直接**发布到产品版（production）。
+> 每次要上架的版本必须按此顺序：
+> 1. **先上传到封闭测试轨道**（Closed testing / `alpha`）→ `status=completed`
+> 2. **邀请 tester 实测并确认无问题**（tester 通过 opt-in 链接安装、验收）
+> 3. 确认 OK 后，**再把同一 `versionCode` 提升到 `production`**
+>
+> 即：`构建 AAB → alpha(closed test) 上传 → tester 验收 → production`。
+> 只有用户明确指示「直接上产品版」时才可跳过封闭测试。
+> （历史 1.1.2 / VC22 已于 2026-12-12 直接进入 production，属例外；此后一律走封闭测试。）
+
 ### 3.1 版本
 
 每次要上架的构建：**先升** `versionCode`（+1）和 `versionName`（如 `1.0.4` → `1.0.5`）。  
@@ -61,12 +78,16 @@ cd "…\tripqot_dev\tripqot-android"
 
 ### 3.3 上传 Play（Closed testing / alpha）
 
+> **顺序强制**：先上封闭测试轨道（alpha），tester 验收通过后**才**提升到产品版。**禁止直接上 production**（见 §3 顶部流程）。
+
 优先用服务账号 API（示例脚本）：
 
 - `play-store-assets\upload_alpha_104.py`（按版本复制改名，改 `VERSION_CODE` / `VERSION_NAME` / AAB 路径）
 - SA JSON：`tripqot-android\keystore\argon-computer-334102-*.json`（账户移行后；旧 `pure-lantern-…` 已停用）
 - SA 邮箱：`tripqot-app@argon-computer-334102.iam.gserviceaccount.com`（须在 Play Console → API アクセス 邀请并授权）
-- 包名：`com.tripqot.app`；轨道默认 **alpha**（Closed testing）
+- 包名：**`com.tripqot.apk`**（旧包 `com.tripqot.app` 已非公開/退役，禁止再上传）
+- 轨道默认 **alpha**（Closed testing）；示例脚本：`play-store-assets\upload_alpha_112.py`
+- 指向 `com.tripqot.app` 的旧脚本已加 `REFUSED` 硬拦截
 - 事業者ステータス（产品版前）：见 `play-store-assets\TRADER_STATUS_CHECKLIST.md`
 
 也可用 Gradle Play Publisher（`keystore.properties` 的 `playServiceAccountJson` + `playTrack`）。
@@ -87,6 +108,25 @@ aws s3 cp app-release.apk s3://www.tripqot.com/apk/tripqot.apk --content-type "�
 ```
 
 直链：`https://tripqot.com/apk/tripqot.apk`
+
+### 3.5 提升到产品版（仅封闭测试通过后）
+
+前置（全部满足才可执行）：
+
+1. 同一 `versionCode` 已在 **alpha（closed testing）** 上 `completed`，且 tester 已实测验收无问题
+2. Console「価格と配信 → 国と地域」已选国家/地区（否则报 `Release in track targeting no countries`）
+3. 商店 listing / 内容分级 / 数据安全等「アプリのコンテンツ」无红字
+
+执行：用 SA 脚本把该 `versionCode` 推至 `production`（示例：`play-store-assets\publish_production_112.py`，改版本号后复用）：
+
+```python
+# body: {"track": "production",
+#        "releases": [{"name": VERSION_NAME, "versionCodes": [VERSION_CODE],
+#                      "status": "completed", "releaseNotes": [...]}]}
+# service.edits().tracks().update(...) → service.edits().commit(...)
+```
+
+> 注意：首版 release 必须 `completed`；`completed` release **不能**带 `countryTargeting`（国家在 Console 设），否则报 `Country targeting is only supported for staged releases`。
 
 ---
 

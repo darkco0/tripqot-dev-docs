@@ -20,11 +20,12 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.tripqot.app"
+        // 新包名：组织账号下重建产品版（旧 com.tripqot.app 封闭测试门槛无法直接开通产品版）
+        applicationId = "com.tripqot.apk"
         minSdk = 24
         targetSdk = 36
-        versionCode = 21
-        versionName = "1.1.1"
+        versionCode = 22
+        versionName = "1.1.2"
 
         // 写真からの地点認識(OpenAI 視覚モデル)。キーは keystore.properties(Git 管理外)から
         // 読み込み、APK に埋め込む。未設定の場合は空文字となり、アプリ側で認識機能を無効化する。

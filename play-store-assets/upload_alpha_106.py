@@ -8,6 +8,9 @@ ROOT = Path(__file__).resolve().parents[1]
 SA = ROOT / r"tripqot-android\keystore\pure-lantern-471800-b9-f5637c7a496c.json"
 AAB = ROOT / r"tripqot-android\app\build\outputs\bundle\release\app-release.aab"
 PACKAGE = "com.tripqot.app"
+import sys
+if PACKAGE == "com.tripqot.app":
+    sys.exit("REFUSED: com.tripqot.app is retired. Use com.tripqot.apk (see upload_alpha_112.py).")
 SCOPES = ["https://www.googleapis.com/auth/androidpublisher"]
 VERSION_CODE = "7"
 VERSION_NAME = "1.0.6"
