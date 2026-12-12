@@ -29,13 +29,18 @@ platform :ios do
     )
     keychain_path = FastlaneCore::Helper.keychain_path(keychain_name)
 
-    # ---- Apple Distribution 証明書（+ 秘密鍵）を生成/取得 ----
-    # force: false ＝ 既存の有効な証明書があれば再生成しない（証明書上限を浪費しない）
-    cert(
-      api_key: api_key,
-      keychain_path: keychain_path,
-      keychain_password: keychain_password,
-      force: false
+    # ---- 事前に発行済みの Apple Distribution 証明書（+秘密鍵）をインポート ----
+    # 証明書は App Store Connect API 経由で一度だけ発行し、.p12 を base64 で
+    # GitHub Secrets（APPSTORE_P12_BASE64 / APPSTORE_P12_PASSWORD）に保存している。
+    # ここではそれを復号して keychain に取り込むだけで、証明書の新規発行はしない
+    # （＝ Apple の配布証明書上限を消費しない）。
+    p12_path = File.join(Dir.pwd, "ci_dist.p12")
+    File.binwrite(p12_path, ENV["APPSTORE_P12_BASE64"].unpack1("m*"))
+    import_certificate(
+      certificate_path: p12_path,
+      certificate_password: ENV["APPSTORE_P12_PASSWORD"],
+      keychain_name: keychain_name,
+      keychain_password: keychain_password
     )
 
     # ---- App Store 用プロビジョニングプロファイルを生成/取得 ----

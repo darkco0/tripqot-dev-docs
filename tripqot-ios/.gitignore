@@ -17,6 +17,8 @@ configs/Secrets.xcconfig
 *.p12
 *.cer
 *.mobileprovision
+# 資格情報ディレクトリ（.p8 / .p12 / CSR / 秘密鍵 / base64 等を一括除外）
+_credentials/
 
 # Amplify 実体設定（テンプレートのみ管理）
 Resources/amplifyconfiguration.json

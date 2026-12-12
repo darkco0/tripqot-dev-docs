@@ -76,6 +76,8 @@ jobs:
           APPSTORE_ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
           APPSTORE_P8_BASE64: ${{ secrets.APPSTORE_P8_BASE64 }}
           APPSTORE_TEAM_ID: ${{ secrets.APPSTORE_TEAM_ID }}
+          APPSTORE_P12_BASE64: ${{ secrets.APPSTORE_P12_BASE64 }}
+          APPSTORE_P12_PASSWORD: ${{ secrets.APPSTORE_P12_PASSWORD }}
           GITHUB_RUN_NUMBER: ${{ github.run_number }}
         run: |
           bundle exec fastlane deploy_testflight

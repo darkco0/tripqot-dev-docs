@@ -3,6 +3,19 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-12 — 修复 iOS TestFlight 三次失败：Distribution 证书已达上限（改为预置证书 .p12 固化进 CI）
+
+- 版本：无版本变更（CI / 发布配置）
+- 范围：**Apple/iOS**（`app-store-assets/fastlane/Fastfile`、`.github/workflows/ios-release.yml`、`tripqot-ios/.gitignore`）
+- 内容：
+  1. **现象**：`deploy_testflight` 的 fastlane `cert` 步骤失败，报 `Could not create another Distribution certificate, reached the maximum number of available Distribution certificates.`
+  2. **根因**：每次 CI 运行都在**临时 keychain** 内用 `cert` 新生成一张 Apple Distribution 证书（私钥随 runner 销毁），账号的 Distribution 证书配额（实测为 2 张）被迅速占满；且 Apple 不会回传已发证书的私钥，无法复用旧证书。
+  3. **修复思路**：改成**一次性预置证书**——从 Windows 侧经 App Store Connect API（.p8 签 ES256 JWT）**只生成一张** Distribution 证书（id `9K7547KDRK`，CN `Apple Distribution: tripqot Inc.`），本地用 Git 自带 openssl 生成 CSR → 上传 → 取回证书 → 打包为 `.p12`（含私钥）。先删除 2 张由旧 CI 生成的、私钥已丢失的无效证书腾出配额。
+  4. **固化进 CI**：`.p12`（base64）与其口令写入 GitHub Secrets `APPSTORE_P12_BASE64` / `APPSTORE_P12_PASSWORD`；`Fastfile` 的 lane 改为 `create_keychain` → `import_certificate`（导入预置 .p12）→ `sigh`（仅生成/复用描述文件）→ `build_app` → `upload_to_testflight`，**不再调用 `cert`**（不再消耗证书配额）。`ios-release.yml` 补上这两个 Secrets 的 env 映射。
+  5. **安全**：`tripqot-ios/.gitignore` 追加忽略 `_credentials/`（连同 `*.p8`/`*.p12`/`*.cer`/`*.mobileprovision`，私钥与证书绝不入库）。
+- 验证：`GET /v1/certificates` 确认删除后仅剩 1 张有效 Distribution 证书；`POST /v1/certificates` 返回 201，证书/F12 落地于 `_credentials/dist.p12`；6 个 Secrets 经 GitHub API 写入成功（204/201）。
+- 发布：**签名链路已整备**；TestFlight 上传仍**受阻于 App Store Connect 应用记录须人工创建**（见下条），创建后 `workflow_dispatch` 复跑。
+
 ## 2026-12-12 — 修复 iOS TestFlight 二次失败：App ID 未注册（用 App Store Connect API 注册）
 
 - 版本：无版本变更（CI / 发布配置）
