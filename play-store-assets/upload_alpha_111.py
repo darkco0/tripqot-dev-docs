@@ -1,16 +1,16 @@
-"""Upload 1.0.11 AAB to Play Console alpha track as a completed release."""
+"""Upload 1.1.1 AAB to Play Console alpha track as a completed release."""
 from pathlib import Path
 from google.oauth2 import service_account
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
 
 ROOT = Path(__file__).resolve().parents[1]
-SA = ROOT / r"tripqot-android\keystore\pure-lantern-471800-b9-f5637c7a496c.json"
+SA = ROOT / r"tripqot-android\keystore\argon-computer-334102-386517030dcb.json"
 AAB = ROOT / r"tripqot-android\app\build\outputs\bundle\release\app-release.aab"
 PACKAGE = "com.tripqot.app"
 SCOPES = ["https://www.googleapis.com/auth/androidpublisher"]
-VERSION_CODE = "12"
-VERSION_NAME = "1.0.11"
+VERSION_CODE = "21"
+VERSION_NAME = "1.1.1"
 
 creds = service_account.Credentials.from_service_account_file(str(SA), scopes=SCOPES)
 service = build("androidpublisher", "v3", credentials=creds)

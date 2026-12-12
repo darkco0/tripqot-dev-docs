@@ -64,8 +64,10 @@ cd "…\tripqot_dev\tripqot-android"
 优先用服务账号 API（示例脚本）：
 
 - `play-store-assets\upload_alpha_104.py`（按版本复制改名，改 `VERSION_CODE` / `VERSION_NAME` / AAB 路径）
-- SA JSON：`tripqot-android\keystore\pure-lantern-471800-b9-*.json`
+- SA JSON：`tripqot-android\keystore\argon-computer-334102-*.json`（账户移行后；旧 `pure-lantern-…` 已停用）
+- SA 邮箱：`tripqot-app@argon-computer-334102.iam.gserviceaccount.com`（须在 Play Console → API アクセス 邀请并授权）
 - 包名：`com.tripqot.app`；轨道默认 **alpha**（Closed testing）
+- 事業者ステータス（产品版前）：见 `play-store-assets\TRADER_STATUS_CHECKLIST.md`
 
 也可用 Gradle Play Publisher（`keystore.properties` 的 `playServiceAccountJson` + `playTrack`）。
 

@@ -3,6 +3,16 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-12 — Play 新 SA 配置 + 事業者ステータス清单；1.1.1 上传待 SA 授权
+
+- 版本：Android **1.1.1** (`versionCode` 21)（AAB 已本地编好）
+- 范围：文档 / Play 上传脚本 / 本地 keystore.properties（未提交）
+- 内容：
+  1. `keystore.properties` 的 `playServiceAccountJson` 改为 `argon-computer-334102-386517030dcb.json`；新增 `upload_alpha_111.py`
+  2. 用新 SA 上传 Play 报 **403 The caller does not have permission** → 需在 Console「API アクセス」邀请 `tripqot-app@argon-computer-334102.iam.gserviceaccount.com`
+  3. 新增 `play-store-assets/TRADER_STATUS_CHECKLIST.md`：个人→事業者（及可选组织账号）产品版前设定；ToS=`https://tripqot.com/terms`，Privacy=`https://tripqot.com/privacy`
+- 发布：Play alpha **待 SA 授权后重跑上传脚本**
+
 ## 2026-12-08 — APK 1.1.1：修复编辑行程「日程を追加」失败
 
 - 版本：Android **1.1.1** (`versionCode` 21)
