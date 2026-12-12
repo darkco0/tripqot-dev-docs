@@ -3,6 +3,19 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-12 — 修复 iOS TestFlight 二次失败：App ID 未注册（用 App Store Connect API 注册）
+
+- 版本：无版本变更（CI / 发布配置）
+- 范围：**Apple/iOS**（Apple 开发者账号资源 + `app-store-assets/fastlane/Fastfile` 无改动）
+- 内容：
+  1. **现象**：`sigh` 步骤失败，报 `Could not find App ID with bundle identifier 'com.tripqot.app'` → `[!] Could not find App with App Identifier 'com.tripqot.app'`。
+  2. **根因**：`com.tripqot.app` 尚未在 Apple 开发者门户（Certificates, Identifiers & Profiles）注册，故 `sigh` 无法创建描述文件、后续也无法上传 TestFlight。
+  3. **试过但不可行**：fastlane `produce` 不支持 `api_key` 认证参数（需交互式 Apple ID + 2FA），且 Apple 公开 REST API（`POST /v1/apps`）**不支持创建 App Store Connect 应用记录**——该记录只能在 App Store Connect 网页端手动创建（Apple 平台限制）。
+  4. **实际修复**：改用 App Store Connect API（`.p8` 签 ES256 JWT）调用 `POST /v1/bundleIds`，成功注册 Bundle ID `com.tripqot.app`（资源 id `XUVLRVUVAZ`，seedId `B822656AZG`）。
+  5. **仍需人工**：在 App Store Connect →「我的 App」→「+」新建 App（选 Bundle ID `com.tripqot.app`），App 记录无法用 API 自动创建。
+- 验证：`POST /v1/bundleIds` 返回 201 Created；`GET /v1/bundleIds?filter[identifier]=com.tripqot.app` 可查到。等待人工建 App 后复跑 CI。
+- 发布：**受阻于 App Store Connect 应用记录须人工创建**，创建后重新 `workflow_dispatch` 触发 TestFlight 上传。
+
 ## 2026-12-12 — 修复 iOS TestFlight 首次云端发布失败：sigh 传入非法参数 keychain_path
 
 - 版本：无版本变更（CI / 发布配置）
