@@ -38,7 +38,8 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             build
 
-  # 2) TestFlight アップロード（Developer アカウント / 証明書 / App Store Connect API Key が必要）
+  # 2) TestFlight アップロード（Developer アカウント / App Store Connect API Key が必要）
+  #    証明書・プロファイルは cert / sigh がランナー上で自動生成（ローカル Mac 不要）
   #    手動トリガー workflow_dispatch のときのみ実行 —— 「テスト段階はアカウント準備後に実行」
   deploy_testflight:
     name: Deploy to TestFlight
@@ -65,37 +66,16 @@ jobs:
       - name: Generate Xcode Project
         run: xcodegen generate
 
-      - name: Install Apple Certificate and Provisioning Profile
-        env:
-          BUILD_CERTIFICATE_BASE64: ${{ secrets.BUILD_CERTIFICATE_BASE64 }}
-          P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
-          PROVISIONING_PROFILE_BASE64: ${{ secrets.PROVISIONING_PROFILE_BASE64 }}
-          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD || 'temp_ci_pass123' }}
-        run: |
-          CERTIFICATE_PATH=$RUNNER_TEMP/build_certificate.p12
-          PP_PATH=$RUNNER_TEMP/build_profile.mobileprovision
-          KEYCHAIN_PATH=$RUNNER_TEMP/app-signing.keychain-db
-
-          echo -n "$BUILD_CERTIFICATE_BASE64" | base64 --decode -o $CERTIFICATE_PATH
-          echo -n "$PROVISIONING_PROFILE_BASE64" | base64 --decode -o $PP_PATH
-
-          security create-keychain -p "$KEYCHAIN_PASSWORD" $KEYCHAIN_PATH
-          security set-keychain-settings -lut 21600 $KEYCHAIN_PATH
-          security unlock-keychain -p "$KEYCHAIN_PASSWORD" $KEYCHAIN_PATH
-
-          security import $CERTIFICATE_PATH -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k $KEYCHAIN_PATH
-          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" $KEYCHAIN_PATH
-          security list-keychain -d user -s $KEYCHAIN_PATH
-
-          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
-          cp $PP_PATH ~/Library/MobileDevice/Provisioning\ Profiles/
-
+      # 証明書（Apple Distribution）と App Store 用プロファイルは
+      # Fastlane の cert / sigh が API Key を使ってランナー上で自動生成する。
+      # そのため事前に .p12 / .mobileprovision を用意する必要はない。
       - name: Run Fastlane TestFlight Deployment
         working-directory: app-store-assets
         env:
           APPSTORE_KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
           APPSTORE_ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
           APPSTORE_P8_BASE64: ${{ secrets.APPSTORE_P8_BASE64 }}
+          APPSTORE_TEAM_ID: ${{ secrets.APPSTORE_TEAM_ID }}
           GITHUB_RUN_NUMBER: ${{ github.run_number }}
         run: |
           bundle exec fastlane deploy_testflight
@@ -103,4 +83,4 @@ jobs:
       - name: Clean up Keychain
         if: always()
         run: |
-          security delete-keychain $RUNNER_TEMP/app-signing.keychain-db || true
+          security delete-keychain ~/Library/Keychains/tripqot_ci.keychain-db || true

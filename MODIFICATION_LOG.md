@@ -3,6 +3,18 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-12 — iOS TestFlight 发布链路：改用 Fastlane cert / sigh 在云端自动生成证书与描述文件
+
+- 版本：无版本变更（CI / 发布配置）
+- 范围：**Apple/iOS**（`app-store-assets/fastlane/Fastfile`、`.github/workflows/ios-release.yml`）
+- 内容：
+  1. **背景**：用户仅有 Windows 设备、无本地 Mac，无法从「钥匙串访问」导出 `.p12` 分发证书，原方案（预置 `.p12` / `.mobileprovision`）无法落地。
+  2. **改造**：`Fastfile` 的 `deploy_testflight` lane 改为**全程在 CI 内完成签名准备**——用 App Store Connect API Key 依次调用 `create_keychain`（临时 keychain）→ `cert`（自动生成/取得 Apple Distribution 证书 + 私钥）→ `sigh`（自动生成/取得名为 `tripqot AppStore Profile` 的 App Store 描述文件），再 `build_app` + `upload_to_testflight`。
+  3. **流水线精简**：`ios-release.yml` 删除「Install Apple Certificate and Provisioning Profile」步骤（不再需要 `BUILD_CERTIFICATE_BASE64` / `P12_PASSWORD` / `PROVISIONING_PROFILE_BASE64` 三个 Secrets）；fastlane 步骤补上缺失的 `APPSTORE_TEAM_ID`；keychain 清理路径改为 `~/Library/Keychains/tripqot_ci.keychain-db`。
+  4. **Secrets 收敛为 4 个**：`APPSTORE_KEY_ID` / `APPSTORE_ISSUER_ID` / `APPSTORE_P8_BASE64` / `APPSTORE_TEAM_ID`（已用 Node + libsodium sealed-box 加密写入 `darkco0/tripqot-dev-docs`）。
+- 验证：4 个 Secrets 经 GitHub API 确认写入成功（`total_count=4`）；本地静态校验 Fastfile / ios-release.yml 语法；**实际签名与上传须在云端 `macos-15` 执行**。
+- 发布：**未执行**打包上传，待提交推送后手动 `workflow_dispatch` 触发。
+
 ## 2026-12-12 — 修复 iOS 云端构建：macOS Runner 标签 macos-14 → macos-15
 
 - 版本：无版本变更（CI / 构建配置）

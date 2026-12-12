@@ -1,7 +1,9 @@
 default_platform(:ios)
 
 platform :ios do
-  desc "App Store Connect API Key で TestFlight へビルドをアップロード"
+  desc "App Store Connect API Key で証明書/プロファイルを自動生成し、TestFlight へアップロード"
+  # ローカル Mac が無くても CI（macos-15 ランナー）内で
+  # 配布証明書（Apple Distribution + 秘密鍵）と App Store 用プロファイルを自動生成する。
   lane :deploy_testflight do
     # Base64 化した .p8 を復号
     key_content = ENV["APPSTORE_P8_BASE64"].unpack1("m*")
@@ -14,13 +16,46 @@ platform :ios do
       in_house: false
     )
 
-    # CI のビルド番号を CFBundleVersion に反映
+    # ---- 署名用の一時 keychain を用意（CI ランナー上で完結） ----
+    keychain_name = "tripqot_ci.keychain-db"
+    keychain_password = ENV["KEYCHAIN_PASSWORD"] || "temp_ci_pass123"
+    create_keychain(
+      name: keychain_name,
+      password: keychain_password,
+      default_keychain: true,
+      unlock: true,
+      timeout: 3600,
+      lock_when_sleeps: true
+    )
+    keychain_path = FastlaneCore::Helper.keychain_path(keychain_name)
+
+    # ---- Apple Distribution 証明書（+ 秘密鍵）を生成/取得 ----
+    # force: false ＝ 既存の有効な証明書があれば再生成しない（証明書上限を浪費しない）
+    cert(
+      api_key: api_key,
+      keychain_path: keychain_path,
+      keychain_password: keychain_password,
+      force: false
+    )
+
+    # ---- App Store 用プロビジョニングプロファイルを生成/取得 ----
+    # 名前は Fastfile の export_options と一致させる必要がある
+    sigh(
+      api_key: api_key,
+      app_identifier: "com.tripqot.app",
+      provisioning_name: "tripqot AppStore Profile",
+      keychain_path: keychain_path,
+      keychain_password: keychain_password
+    )
+
+    # ---- CI のビルド番号を CFBundleVersion に反映 ----
     build_number = ENV["GITHUB_RUN_NUMBER"] || "1"
     increment_build_number(
       build_number: build_number,
       xcodeproj: "../tripqot-ios/tripqot.xcodeproj"
     )
 
+    # ---- ビルド & 署名（手動署名） ----
     build_app(
       project: "../tripqot-ios/tripqot.xcodeproj",
       scheme: "tripqot",
@@ -37,6 +72,7 @@ platform :ios do
       }
     )
 
+    # ---- TestFlight アップロード ----
     upload_to_testflight(
       api_key: api_key,
       skip_waiting_for_build_processing: true,
