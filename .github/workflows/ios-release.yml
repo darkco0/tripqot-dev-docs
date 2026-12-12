@@ -13,7 +13,7 @@ jobs:
   # 1) コンパイル検証（Developer アカウント / 証明書は不要。Swift コードが通るかだけを確認）
   build:
     name: Build (unsigned compile check)
-    runs-on: macos-14
+    runs-on: macos-15
     defaults:
       run:
         working-directory: tripqot-ios
@@ -44,7 +44,7 @@ jobs:
     name: Deploy to TestFlight
     needs: build
     if: github.event_name == 'workflow_dispatch'
-    runs-on: macos-14
+    runs-on: macos-15
     defaults:
       run:
         working-directory: tripqot-ios
