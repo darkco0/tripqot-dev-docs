@@ -3,6 +3,28 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-12 — APK 3 项改进：通知未读徽标刷新 / 每日地点上限 10→50 / 地点のメモ与移動のメモ分离
+
+- 版本：Android（`versionCode` 22 → 23，`versionName` 1.1.2 → 1.1.3）
+- 范围：Android（`tripqot-android/app/src/main/java/com/tripqot/app/`）
+- 内容：
+  1. **通知未读徽标（小圆点）刷新时机**：`AppViewModel.refreshNotificationBadge()` 原本只在 `loadProfile()` 末尾调用；若 `loadProfile()` 中途抛错就永远不会计算徽标，导致通知 icon 不显示未读点。现改为 **`selectTab()`（切换底部标签时）** 与 **`MainActivity` 的 `ON_RESUME`（从后台恢复时）** 都调用 `refreshNotificationBadge()`，与 Web 版 `header.tsx`（每次显示都判定未读）一致。判定逻辑不变：`checkedLastNoticeOn < 最新 notifiedOn` 且 `isDisplayUnreadMark != false` 时显示圆点。
+  2. **每日地点上限 10 → 50**：`AppViewModel.MAX_SPOT_NUM` 由 `10` 改为 `50`，对齐 Web 版 `Constant.ts` 的 `MAX_SPOT_NUM=50`（电车换乘/上下车等需要 10 个以上地点的场景）。
+  3. **地点のメモ与移動のメモ分离**：`TripEditScreen.SpotEditDialog` 原本没有「移動のメモ」输入框，且保存时写死旧的 `spot.transportationNote`，导致移动备注无法编辑。现新增 `transportationNote` 输入状态与「移動のメモ」字段；原「メモ」标签改为「地点のメモ」。保存时分别写入 `note`（地点のメモ）与 `transportationNote`（移動のメモ），与 Web 版 `edit-spot` 的两个独立输入一致。
+- 验证：`.\gradlew.bat :app:compileDebugKotlin --no-daemon` **BUILD SUCCESSFUL**（仅有既有 deprecated WARNING）
+- 发布：待按 §3 流程执行（构建 AAB → alpha 封闭测试 → 验收 → production）
+
+## 2026-12-12 — tripqot.com 主页改为 Google Play 下载；澄清商店「(ベータ版)」显示
+
+- 版本：无代码变更（网站 LP / Play 调研）
+- 范围：网站（S3/CloudFront）、Play Console、文档
+- 内容：
+  1. **tripqot.com 主页**：把 Android 下载区由 APK 直链（`/apk/tripqot.apk`）改为 **Google Play 商店链接** `https://play.google.com/store/apps/details?id=com.tripqot.apk`，标题「Google Play で入手」，删除「提供元不明のアプリ」等 APK 提示；已 `s3 cp` 到 `s3://tripqot.com/index.html` 与 `s3://www.tripqot.com/index.html` 并做了 CloudFront 失效（E187YS7HKSIUXA / E1CQ23WZIRA52S）。
+  2. **全站排查**：网站（index/privacy/terms/child-safety/css/js）**无「ベータ版」字样**（仅 CSS 类名 `.beta`，不影响显示）。
+  3. **Play 名称澄清**：`listings` 各语言 title 均为纯 `tripqot`；用户看到的 **「tripqot (ベータ版)」是 Google 对封闭测试参与者自动追加的后缀**，非标题。已尝试用 API 结束封闭测试（清空 alpha releases → 500/空操作；halt → 500），**API 无法结束**，只能 Console「Deactivate track」或测试者自行退出计划。详见 `AGENT_PROJECT_RULES.md §3.6`。
+  4. 过程中误建的 alpha `draft` release 已清除，alpha 恢复为单一 `completed 1.1.2(VC22)`；production 保持 `completed 1.1.2(VC22)`。
+- 发布：LP 已部署并失效；Play 侧无实质变更（保持现状）
+
 ## 2026-12-12 — 发布流程规约：版本先走封闭测试(alpha)，验收通过后再上产品版
 
 - 版本：无代码变更（流程 / 文档）

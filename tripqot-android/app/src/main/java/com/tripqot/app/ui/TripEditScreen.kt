@@ -595,6 +595,7 @@ private fun SpotEditDialog(
     var departure by remember { mutableStateOf(spot.departureTime ?: "") }
     var note by remember { mutableStateOf(spot.note ?: "") }
     var transportation by remember { mutableStateOf(spot.transportation ?: "") }
+    var transportationNote by remember { mutableStateOf(spot.transportationNote ?: "") }
     var address by remember { mutableStateOf(spot.address ?: "") }
     var nearestStation by remember { mutableStateOf(spot.nearestStation ?: "") }
     var budget by remember { mutableStateOf(spot.budget?.toString() ?: "") }
@@ -755,7 +756,7 @@ private fun SpotEditDialog(
                             "departureTime" to departure.trim(),
                             "note" to note,
                             "transportation" to transportation,
-                            "transportationNote" to (spot.transportationNote ?: ""),
+                            "transportationNote" to transportationNote,
                             "address" to address,
                             "nearestStation" to nearestStation,
                             "budget" to budget.toIntOrNull(),
@@ -817,6 +818,15 @@ private fun SpotEditDialog(
                         }
                     }
                 }
+                // 移動のメモ(Web版 edit-spot/input-transportation-note.tsx の「移動メモ」相当)。
+                // 地点のメモ(note)とは別項目として保存する。
+                OutlinedTextField(
+                    value = transportationNote,
+                    onValueChange = { transportationNote = it },
+                    label = { Text("移動のメモ") },
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 OutlinedTextField(
                     value = address,
                     onValueChange = { address = it },
@@ -865,7 +875,7 @@ private fun SpotEditDialog(
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it },
-                    label = { Text("メモ") },
+                    label = { Text("地点のメモ") },
                     minLines = 2,
                     modifier = Modifier.fillMaxWidth(),
                 )

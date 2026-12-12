@@ -103,8 +103,11 @@ private fun TripqotApp(vm: AppViewModel = viewModel()) {
             if (event == Lifecycle.Event.ON_RESUME) {
                 if (!skippedFirstResume) {
                     skippedFirstResume = true
-                } else if (vm.route is AppRoute.Home) {
-                    vm.refreshHome()
+                } else {
+                    if (vm.route is AppRoute.Home) vm.refreshHome()
+                    // バックグラウンドから復帰した時に未読通知の有無を最新化する
+                    // (Web版 header.tsx は表示ごとに判定する。通知アイコンの未読ドットを更新)
+                    vm.refreshNotificationBadge()
                 }
             }
         }

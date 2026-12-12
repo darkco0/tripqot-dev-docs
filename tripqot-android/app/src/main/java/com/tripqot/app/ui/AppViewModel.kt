@@ -134,6 +134,8 @@ class AppViewModel : ViewModel() {
         routeStack = listOf(r)
         // ホームを開いた時は常に最新の旅程を読み込み直す(タブを切り替えて戻った時も最新化する)
         if (r == AppRoute.Home) refreshHome()
+        // 未読通知の有無も最新化する(Web版 header.tsx がページ表示ごとに判定するのと同じ)
+        refreshNotificationBadge()
     }
 
     /**
@@ -4192,7 +4194,9 @@ class AppViewModel : ViewModel() {
 
     companion object {
         const val MAX_DAY_NUM = 14
-        const val MAX_SPOT_NUM = 10
+
+        /** 1日に追加できる地点の上限。Web版 Constant.ts の MAX_SPOT_NUM と同じ値 */
+        const val MAX_SPOT_NUM = 50
         const val MAX_SPOT_PHOTO_NUM = 10
         const val NOTIFICATIONS_LIMIT = 20
         /** 公開旅程一覧の1ページ件数(Web / Lambda と同じ) */

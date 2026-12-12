@@ -128,6 +128,15 @@ aws s3 cp app-release.apk s3://www.tripqot.com/apk/tripqot.apk --content-type "�
 
 > 注意：首版 release 必须 `completed`；`completed` release **不能**带 `countryTargeting`（国家在 Console 设），否则报 `Country targeting is only supported for staged releases`。
 
+### 3.6 商店显示名「(ベータ版)」与结束封闭测试
+
+- **商店标题**始终是纯 `tripqot`（`listings` 各语言 `title` 均为 `tripqot`，已 API 核对）；网站上也无「ベータ版」字样。
+- 用户在 Play 看到 **「tripqot (ベータ版)」**，是 Google 对**封闭测试参与者**自动追加的后缀，**不是**标题内容，普通用户看不到。
+- **API 无法结束封闭测试**：`tracks().update(releases=[])` 会 500 或空操作；`halt` 对轨道上仅有的一个 `completed` release 不被支持（Google 限制）。只能用 Console：
+  1. **Testing → Closed testing → 点进轨道名 → ⋮ / Manage track → Deactivate track（トラックを無効化）**。production 独立，不受影响。
+  2. 或测试者本人在设备上打开 opt-in 链接 `https://play.google.com/apps/testing/com.tripqot.apk` → **「テスターをやめる / 退出计划」**，再卸载、从 Play 重装正式版。
+- ⚠️ 只要封闭测试轨道**处于启用且已有 tester**，测试者就会持续看到 `(ベータ版)`——这是预期行为，并非标题错误。
+
 ---
 
 ## 4. Git 推送规则

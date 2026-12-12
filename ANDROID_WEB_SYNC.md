@@ -1,6 +1,6 @@
 # 网页版 ↔ Android APK 功能对照（同步文档）
 
-更新日期: 2026-11-23（第 12 版：地点节点支持视频（YouTube/TikTok 外链 或 上传自己的视频，旅程中作为可播放状态显示；APK + Web + 后端 schema/`videos` 字段同步）、编辑地点时选中照片后自动调用 AI 生成该节点的旅行小记（写回 `note`）、AI 照片生成旅程时相邻照片地理位置超过 1km 自动新建下一个节点；第 11 版：全页面下拉刷新、进入主页即加载最新旅程、修复翻译功能、编辑页追加「保存してプレビュー」按钮、AI 按节点照片生成旅行小记、安装时申请相册权限且改用文件选择器读取原图、自己的个人页显示含非公开的全部旅程、主页/旅程详情显示浏览次数（APK + Web 同步）；第 10 版：修复 AI 照片生成时 OkHttp 超时中断/延长 GraphQL 超时并加重试、新建旅程默认改为「写真から作成」、强化照片地点识别（EXIF 无 GPS 也尽量给出具体地名，不再总是「思い出の場所」）、修复 `web_search_options` 400 导致 OpenAI 核对失败；第 9 版：AI 检索时并行网络核对地点信息 → 后台生成 → 自动保存为非公开、可后续编辑删除；第 8 版：照片一次性导入 → AI 地点识别 → 保存前可编辑预览；第 7 版：移除 PR 横幅/移除预设检索标签/外部地图 App/酒店联盟检索/照片快速创建/AI 翻译/链接可点击/图片捏合缩放）
+更新日期: 2026-12-12（第 13 版：修正通知 icon 未读小圆点不显示的刷新时机（`selectTab`/`ON_RESUME` 重新判定）、每日地点上限 10→50 对齐 Web、编辑地点将「地点のメモ」与「移動のメモ」分列保存；第 12 版：地点节点支持视频（YouTube/TikTok 外链 或 上传自己的视频，旅程中作为可播放状态显示；APK + Web + 后端 schema/`videos` 字段同步）、编辑地点时选中照片后自动调用 AI 生成该节点的旅行小记（写回 `note`）、AI 照片生成旅程时相邻照片地理位置超过 1km 自动新建下一个节点；第 11 版：全页面下拉刷新、进入主页即加载最新旅程、修复翻译功能、编辑页追加「保存してプレビュー」按钮、AI 按节点照片生成旅行小记、安装时申请相册权限且改用文件选择器读取原图、自己的个人页显示含非公开的全部旅程、主页/旅程详情显示浏览次数（APK + Web 同步）；第 10 版：修复 AI 照片生成时 OkHttp 超时中断/延长 GraphQL 超时并加重试、新建旅程默认改为「写真から作成」、强化照片地点识别（EXIF 无 GPS 也尽量给出具体地名，不再总是「思い出の場所」）、修复 `web_search_options` 400 导致 OpenAI 核对失败；第 9 版：AI 检索时并行网络核对地点信息 → 后台生成 → 自动保存为非公开、可后续编辑删除；第 8 版：照片一次性导入 → AI 地点识别 → 保存前可编辑预览；第 7 版：移除 PR 横幅/移除预设检索标签/外部地图 App/酒店联盟检索/照片快速创建/AI 翻译/链接可点击/图片捏合缩放）
 对象:
 - 网页版: `app/src/`（Next.js / React / TypeScript）
 - APK: `tripqot-android/app/src/main/java/com/tripqot/app/`（Kotlin / Jetpack Compose）
@@ -71,7 +71,8 @@ APK 独有页面：
 | 地点关联视频（外链/上传） | `trip-plan/spot-video.tsx`（`SpotVideos`） | `TripEditScreen.kt`(SpotEditDialog 视频区块) + `ui/ImageUtils.kt`(`parseSpotVideos`/`joinSpotVideos`/`parseSpotVideoRef`) + `AppViewModel.uploadSpotVideo()` | 已实现（第 12 版：节点可粘贴 YouTube/TikTok 链接，或从端末上传自己的视频（S3 保存 `tripPlanID/videoID`）；`Spot.videos` 为改行区切り文字列；后端 schema `Spot`/`UserSpotInput` 追加 `videos: String`、`updateUserTripPlan` Lambda 白名单加 `videos`） |
 | 地点视频播放显示 | `trip-plan/spot-video.tsx`（`SpotVideoSection`/`SpotVideoPlayer`） | `TripDetailScreen.kt`(SpotRow 视频按钮 + `VideoPlayerDialog`) | 已实现（第 12 版：YouTube/TikTok 用 WebView 载入 iframe；上传视频用签名 URL 载入 `<video controls>` 播放。Web 侧 YouTube/TikTok 用 `<iframe>`、上传视频用 `<video>`） |
 | 照片备注（note） | `trip-plan-photo-note.tsx` | `TripEditScreen.kt`(PlanPhotosCard 备注编辑) + `AppViewModel.setTripPlanPhotoNote()` | 已实现 |
-| 地点旅行小记（spot note） | `spot.tsx` | `TripDetailScreen.kt`(SpotRow の `note` 表示) + `TripEditScreen.kt`(SpotEditDialog 自动生成) + `AppViewModel.generateSpotNote()` | 已实现（第 11 版：照片生成旅程时，AI 按该地点节点的照片内容生成一段旅行小记并写入 spot 的 `note`，不再只是「未识别照片地点」之类的占位文字。第 12 版：编辑地点时**选中照片后自动**调用 AI 按图片内容生成旅行小记并写入 `note`（`PhotoAiRecognizer`，生成中显示提示，用户仍可手动修改）） |
+| 地点旅行小记（spot note） | `spot.tsx` | `TripDetailScreen.kt`(SpotRow の `note` 表示) + `TripEditScreen.kt`(SpotEditDialog 自动生成) + `AppViewModel.generateSpotNote()` | 已实现（第 11 版：照片生成旅程时，AI 按该地点节点的照片内容生成一段旅行小记并写入 spot 的 `note`，不再只是「未识别照片地点」之类的占位文字。第 12 版：编辑地点时**选中照片后自动**调用 AI 按图片内容生成旅行小记并写入 `note`（`PhotoAiRecognizer`，生成中显示提示，用户仍可手动修改）。第 13 版：编辑地点的标签改为「地点のメモ」，与「移動のメモ」`transportationNote` 分列保存） |
+| 移动备注（transportationNote） | `edit-spot/input-transportation-note.tsx`（移動メモ） | `TripEditScreen.kt`(SpotEditDialog の「移動のメモ」入力欄) + `TripDetailScreen.kt`(SpotRow の `transportationNote` 表示) | 已实现（第 13 版：编辑地点新增「移動のメモ」输入框，与「地点のメモ」`note` 分开保存；此前该字段无输入框、保存时写死旧值） |
 | 公开设置（非公开/限定/公开） | `public-settings.tsx` | `TripEditScreen.kt`(PublishCard) | 已实现 |
 | 旅程删除 | `delete-trip-plan.tsx` | `TripDetailScreen.kt`(削除按钮+确认) + `AppViewModel.deletePlan()` | 已实现 |
 | 属性/标签编辑弹窗 | `edit-attribute`/`edit-tags` | 并入 `TripEditScreen` | 已实现 |
@@ -126,7 +127,7 @@ APK 独有页面：
 | 应用内通知列表 | `user-notification.tsx` | `NotificationsScreen.kt` | 已实现 |
 | 按类型生成标题+正文（点赞/引用/评论/掲示板） | 有 | `NotificationsScreen.kt`（`notificationTitle`/`notificationBody`/`notificationDetail`） | 已实现（正文由客户端按 `type` 拼接；`NotificationFromAppForList` 无 body 字段。第 7 版：通知内の旅程リンクを実際に開けるようにした） |
 | 通知时间显示 | 有 | `formatNotifiedOn()` | 已实现（`yyyy/MM/dd HH:mm`） |
-| 未读徽标 | 有 | `MainActivity.kt`(Badge) | 已实现 |
+| 未读徽标 | 有 | `MainActivity.kt`(Badge) + `AppViewModel.refreshNotificationBadge()` | 已实现（第 13 版：修正刷新时机——`selectTab()` 与 `ON_RESUME` 都重新判定未读，修复通知 icon 不显示未读小圆点的问题；判定同 Web `header.tsx`：`checkedLastNoticeOn < 最新 notifiedOn` 且 `isDisplayUnreadMark != false`） |
 | 显示时自动已读 | 有 | `markNotificationsRead` | 已实现 |
 | 未读标记设置 | `confirm-hidden-unread-mark.tsx` | `ui/SettingsScreens.kt`(SettingsScreen スイッチ) + `AppViewModel.setDisplayUnreadMark()` | 已实现 |
 | 运营通知（/contact） | `notification-list.tsx` | `ui/SettingsScreens.kt`(NoticesScreen) + `AppViewModel.loadNotices()` | 已实现 |
