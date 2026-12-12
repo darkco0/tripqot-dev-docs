@@ -1,0 +1,3 @@
+# App Store Connect / 署名の基本情報（秘密情報は環境変数で注入）
+app_identifier("com.tripqot.app")
+team_id(ENV["APPSTORE_TEAM_ID"] || "YOUR_TEAM_ID")

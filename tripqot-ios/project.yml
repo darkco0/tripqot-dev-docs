@@ -1,0 +1,54 @@
+# tripqot iOS — XcodeGen 宣言的工程定義
+# `xcodegen generate` で tripqot.xcodeproj を動的生成する（.xcodeproj は Git 管理外）。
+name: tripqot
+options:
+  bundleIdPrefix: com.tripqot
+  deploymentTarget:
+    iOS: "17.0"
+  xcodeVersion: "15.4"
+  generateEmptyDirectories: true
+
+# ローカル専用の Secrets.xcconfig（Git 管理外）を任意で読み込む
+configFiles:
+  Debug: configs/Debug.xcconfig
+  Release: configs/Release.xcconfig
+
+packages:
+  Amplify:
+    url: https://github.com/aws-amplify/amplify-swift
+    from: 2.30.0
+
+targets:
+  tripqot:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+      - path: Core
+      - path: Features
+      - path: Resources
+        excludes:
+          - "Info.plist"
+    dependencies:
+      - package: Amplify
+        product: Amplify
+      - package: Amplify
+        product: AWSCognitoAuthPlugin
+      - package: Amplify
+        product: AWSS3StoragePlugin
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.tripqot.app
+        INFOPLIST_FILE: Resources/Info.plist
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: 1
+        ENABLE_BITCODE: NO
+        SWIFT_VERSION: "5.10"
+        SWIFT_STRICT_CONCURRENCY: complete
+        CODE_SIGN_STYLE: Manual
+        DEVELOPMENT_TEAM: "YOUR_TEAM_ID"
+        CODE_SIGN_IDENTITY: "Apple Distribution"
+        PROVISIONING_PROFILE_SPECIFIER: "tripqot AppStore Profile"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        GENERATE_INFOPLIST_FILE: NO

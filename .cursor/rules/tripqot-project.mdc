@@ -7,10 +7,19 @@ alwaysApply: true
 
 完整细则见仓库根目录 [`AGENT_PROJECT_RULES.md`](AGENT_PROJECT_RULES.md)。改代码 / 提交 / 上架前必须对照执行。
 
+## 跨平台同步（功能改动必遵）
+
+- `tripqot` 同时维护 **Android（`tripqot-android`）** 与 **Apple／iOS（`tripqot-ios`）** 两端。
+- **凡是「功能修改」或「功能追加」，除用户明确说是「单个平台的单独 bug 修复」外，必须 Android 与 Apple 两端同步实现、同步验证、同步提交。**
+- **单独 bug 修复**可只改对应端；仍应评估另一侧是否有同类问题。
+
 ## 结构（勿弄混 Git）
 
 - **`app\`**：Web；独立 Git（CodeCommit；`dev`/`prod`）。生产推送触发 Amplify。
 - **`tripqot-android\`**：Android；提交到**根仓库** `github` → `tripqot-dev-docs`。
+- **`tripqot-ios\`**：iOS（Swift + SwiftUI + Amplify + XcodeGen）；提交到**根仓库**；`.xcodeproj` 不入库。
+- **`app-store-assets\`**：iOS Fastlane（`Gemfile`/`fastlane/`）与 `metadata/`；勿提交密钥。
+- **`.github\workflows\`**：CI/CD（`ios-release.yml`）。
 - **`scripts\`**：在 `tripqot_dev\` 跑；不要在 `app\` 里跑 deploy 脚本当 cwd。
 
 ## 密钥（永不提交 / 不回显）
@@ -25,6 +34,14 @@ alwaysApply: true
 3. 上传 AAB 到 Play **alpha**（SA JSON + `play-store-assets\upload_alpha_*.py` 或 GPP）
 4. 可选：同步 APK → `s3://tripqot.com/apk/tripqot.apk`
 5. Console「公開の概要」若**審査中**，商店不会立刻有新版本；API `completed` ≠ 可下载
+
+## iOS 构建 / 发布（云端）
+
+- 本机 Windows **无 swift / xcodegen / ruby**；构建与发布**一律走 GitHub Actions `macos-14`**（`.github/workflows/ios-release.yml`）。
+- push 到 `main` → 自动跑 `build`（`xcodegen generate` + `xcodebuild … CODE_SIGNING_ALLOWED=NO`，**免账号编译验证**）。
+- TestFlight 上传**仅手动 `workflow_dispatch`** 触发 `deploy_testflight`（需开发者账号 / 证书 / API Key）；**测试阶段等用户准备好账号再执行**。
+- 版本号在 `tripqot-ios\project.yml`（`MARKETING_VERSION` / `CURRENT_PROJECT_VERSION`）。
+- 密钥走 GitHub Secrets，`*.p8` / `*.p12` / `*.mobileprovision` / `Secrets.xcconfig` 勿提交。
 
 ## 修改日志
 

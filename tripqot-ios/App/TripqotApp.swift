@@ -1,0 +1,31 @@
+import SwiftUI
+import Amplify
+import AWSCognitoAuthPlugin
+import AWSS3StoragePlugin
+
+@main
+struct TripqotApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+
+    init() {
+        configureAmplify()
+    }
+
+    var body: some Scene {
+        WindowGroup {
+            RootView()
+        }
+    }
+
+    /// AWS Amplify（Cognito 認証 + S3 ストレージ）を初期化する。
+    /// 設定は Resources/amplifyconfiguration.json を読み込む。
+    private func configureAmplify() {
+        do {
+            try Amplify.add(plugin: AWSCognitoAuthPlugin())
+            try Amplify.add(plugin: AWSS3StoragePlugin())
+            try Amplify.configure()
+        } catch {
+            print("Amplify の初期化に失敗しました: \(error)")
+        }
+    }
+}

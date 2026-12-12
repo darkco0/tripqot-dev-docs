@@ -19,3 +19,19 @@ tripqot-android/.kotlin/
 tripqot-android/build/
 tripqot-android/app/build/
 dist/
+
+# --- iOS (tripqot-ios) ---
+tripqot-ios/*.xcodeproj/
+tripqot-ios/*.xcworkspace/
+tripqot-ios/DerivedData/
+tripqot-ios/build/
+tripqot-ios/*.ipa
+tripqot-ios/*.dSYM*
+tripqot-ios/configs/Secrets.xcconfig
+tripqot-ios/Resources/amplifyconfiguration.json
+app-store-assets/build/
+# 署名・認証の秘密鍵（絶対にコミットしない）
+*.p8
+*.p12
+*.cer
+*.mobileprovision

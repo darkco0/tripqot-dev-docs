@@ -1,7 +1,19 @@
 # tripqot 项目规则（Agent / 开发必遵）
 
-修改代码、提交 Git、发布 Play / AWS 前，必须按本文执行。  
+修改代码、提交 Git、发布 Play / AWS / App Store 前，必须按本文执行。  
 **禁止**在回复、commit、日志中输出密钥、密码、`.env` / JSON 私钥内容。
+
+---
+
+## 0. 跨平台功能同步（强制）
+
+- `tripqot` 同时维护 **Android（`tripqot-android`）** 与 **Apple／iOS（`tripqot-ios`）** 两端。
+- **凡是「功能修改」或「功能追加」，除用户明确说明是「单个平台的单独 bug 修复」外，一律必须 Android 与 Apple 两端同步实现、同步验证、同步提交。**
+- **单独 bug 修复**（仅影响单一平台、属缺陷纠正）可只改对应端；仍应评估另一侧是否存在同类问题。
+- 同步判定示例：
+  - 「通知未读徽标逻辑」「每日地点上限 10→50」「翻译语言追加西班牙语」等 → **两端同步**。
+  - 「Android 某机型崩溃修复」「iOS 某页面布局越界」等 → 可单独修复。
+- 每次交付须在 [`MODIFICATION_LOG.md`](MODIFICATION_LOG.md) 标注本次改动涉及平台（Android / Apple / 两端）。
 
 ---
 
@@ -9,9 +21,12 @@
 
 | 路径 | 角色 | Git |
 |------|------|-----|
-| `tripqot_dev\` | 工作区根：脚本、说明、本地密钥、Android、Play 资产 | 根仓库 → `github` → `darkco0/tripqot-dev-docs`（默认 `main`） |
+| `tripqot_dev\` | 工作区根：脚本、说明、本地密钥、Android、iOS、Play 资产 | 根仓库 → `github` → `darkco0/tripqot-dev-docs`（默认 `main`） |
 | `tripqot_dev\app\` | Web（Next.js）+ Amplify 源码 | **独立仓库** → CodeCommit；分支 `dev` / `prod`；`prod`→`main` 触发 Amplify |
 | `tripqot_dev\tripqot-android\` | Android 应用源码 | 纳入**根仓库**（非独立 remote） |
+| `tripqot_dev\tripqot-ios\` | iOS 应用源码（Swift + SwiftUI + Amplify + XcodeGen） | 纳入**根仓库**；`.xcodeproj` 不入库（由 `project.yml` 生成） |
+| `tripqot_dev\app-store-assets\` | iOS 上架材料：Fastlane（`Gemfile` / `fastlane/`）与 `metadata/` | 根仓库；勿提交密钥 |
+| `tripqot_dev\.github\workflows\` | CI/CD 流水线（`ios-release.yml` 等） | 根仓库 |
 | `tripqot_dev\play-store-assets\` | Play 上传脚本、listing 图、政策页草稿 | 可选提交；勿提交密钥 |
 | `tripqot_dev\scripts\` | 部署 / 配置生成（`deploy-*.ps1`、`gen-config.ps1` 等） | 根仓库 |
 | `tripqot_dev\dist\` | 本地产物（AAB/APK 拷贝等） | **勿提交** |
@@ -30,9 +45,13 @@
 | `tripqot_dev\tripqot-android\keystore\.env` | Play Console 登录账号（`user` / `password`） |
 | `tripqot_dev\tripqot-android\keystore\*.json` | Play Developer API 服务账号 JSON |
 | `tripqot_dev\tripqot-android\keystore\*.jks` | Release 签名密钥库 |
+| `tripqot_dev\tripqot-ios\configs\Secrets.xcconfig` | iOS 本地 `OPENROUTER_API_KEY`（`#include?` 可选，勿提交） |
+| `tripqot_dev\tripqot-ios\Resources\amplifyconfiguration.json` | iOS 的 Amplify 连接串（仅提交 `*.template.json`，真文件不入库） |
 | `app\.env.local` / `app\src\aws-exports.js` | `gen-config.ps1` 生成；**勿手改进 git** |
 
 `keystore.properties` 常用键（只记键名）：`storeFile`、`storePassword`、`keyAlias`、`keyPassword`、`OPENAI_*`、`playServiceAccountJson`、`playTrack`。
+
+**iOS 密钥一律走 GitHub Secrets（不入库）：** `APPSTORE_KEY_ID`、`APPSTORE_ISSUER_ID`、`APPSTORE_P8_BASE64`、`BUILD_CERTIFICATE_BASE64`、`P12_PASSWORD`、`PROVISIONING_PROFILE_BASE64`、`OPENROUTER_API_KEY`。私钥文件扩展名 `*.p8` / `*.p12` / `*.cer` / `*.mobileprovision` 已在 `.gitignore` 全局屏蔽。
 
 版本号在：`tripqot-android\app\build.gradle.kts` → `versionCode` / `versionName`。
 
@@ -188,13 +207,54 @@ git commit -m "…"
 
 ---
 
-## 6. Agent 检查清单（改完准备发布时）
+## 6. iOS（tripqot-ios）构建与发布流程
+
+> iOS 工程采用 **Swift + SwiftUI + AWS Amplify Swift + XcodeGen**；`.xcodeproj` **不入库**，由 `project.yml` 生成。
+> 本机为 Windows（**无 swift / xcodegen / ruby / xcodebuild**），**构建与发布一律走云端 GitHub Actions `macos-14`**。
+
+### 6.1 目录
+
+| 路径 | 角色 |
+|------|------|
+| `tripqot-ios/` | iOS 工程根：`project.yml`（XcodeGen 声明式）、`App/` `Core/` `Features/` `Resources/`、`configs/`（xcconfig）、`ci_scripts/`（Xcode Cloud 生命周期脚本） |
+| `app-store-assets/` | Apple 交付目录：`Gemfile`、`fastlane/Appfile`、`fastlane/Fastfile`（`deploy_testflight` lane）、`metadata/` |
+| `.github/workflows/ios-release.yml` | iOS 云端流水线 |
+
+### 6.2 构建与发布（云端）
+
+```powershell
+cd "…\tripqot_dev"
+git push github HEAD    # 触发 .github/workflows/ios-release.yml
+```
+
+- **① 编译验证（无需开发者账号）**：push 到 `main` 或手动触发时自动运行 `build` 任务 —— `xcodegen generate` 后 `xcodebuild … CODE_SIGNING_ALLOWED=NO`，仅确认 Swift 代码可编译，**不签名、不上传**。
+- **② TestFlight 上传（需开发者账号 / 证书 / App Store Connect API Key）**：**仅手动 `workflow_dispatch` 触发** `deploy_testflight` 任务 —— 导入证书/描述文件 → `bundle exec fastlane deploy_testflight` → 静默上传。
+  - **测试阶段暂缓**：等用户准备好 Apple 开发者账号并配好 GitHub Secrets 后再手动触发。
+- **本地生成工程**（需 Mac + `xcodegen`）：`cd tripqot-ios && xcodegen generate`。
+
+### 6.3 版本号
+
+- `CFBundleShortVersionString`（`MARKETING_VERSION`，语义版本，如 `1.0.0`）与 `CFBundleVersion`（`CURRENT_PROJECT_VERSION`，CI 用 `GITHUB_RUN_NUMBER`）。
+- 改 `tripqot-ios/project.yml` → `targets.tripqot.settings.base`。
+
+### 6.4 App Store 提审合规要点
+
+- `Info.plist` 权限文案齐备：`NSPhotoLibraryUsageDescription` / `NSLocationWhenInUseUsageDescription` / `NSCameraUsageDescription`（已配置，日文）。
+- 审核红线：登录必须支持**端内完整注销账号**（`Amplify.Auth.deleteUser()`）；UGC 必须具备**举报 / 拉黑 / 敏感词过滤**。
+- `Resources/amplifyconfiguration.json` 真文件由 CI 注入，仓库仅留 `*.template.json`。
+
+---
+
+## 7. Agent 检查清单（改完准备发布时）
 
 1. [ ] 改动符合现有代码风格；未泄露密钥  
-2. [ ] 已在仓库根目录 [`MODIFICATION_LOG.md`](MODIFICATION_LOG.md) **顶部**追加本次修改条目  
-3. [ ] Android：已 bump `versionCode` / `versionName`  
-4. [ ] 已 `bundleRelease` + `assembleRelease` 成功  
-5. [ ] 已上传 Play（目标 track）并确认 Console 审核状态  
-6. [ ] 需要时已更新 `tripqot.com/apk/tripqot.apk`  
-7. [ ] 根仓库 / `app` 仓库按对应 remote 提交并 push（用户要求时）  
-8. [ ] 向用户回报：版本号、Play 状态（審査中/已可下）、APK 链接、git commit  
+2. [ ] **跨端同步**：本次是否为「功能修改 / 追加」？若是，Android 与 Apple 两端已同步（单独 bug 除外）  
+3. [ ] 已在仓库根目录 [`MODIFICATION_LOG.md`](MODIFICATION_LOG.md) **顶部**追加本次修改条目（标注涉及平台）  
+4. [ ] Android：已 bump `versionCode` / `versionName`  
+5. [ ] Android：已 `bundleRelease` + `assembleRelease` 成功  
+6. [ ] Android：已上传 Play（目标 track）并确认 Console 审核状态  
+7. [ ] iOS：`project.yml` 版本号已核对；云端 `build`（编译验证）任务通过  
+8. [ ] iOS：如需 TestFlight，已确认开发者账号 / Secrets 就绪后手动 trigger `deploy_testflight`  
+9. [ ] 需要时已更新 `tripqot.com/apk/tripqot.apk`  
+10. [ ] 根仓库 / `app` 仓库按对应 remote 提交并 push（用户要求时）  
+11. [ ] 向用户回报：版本号、Play 状态（審査中/已可下）、APK 链接、iOS 构建状态、git commit  

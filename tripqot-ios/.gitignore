@@ -1,0 +1,25 @@
+# XcodeGen が生成する工程ファイル（宣言的定義 project.yml のみを管理する）
+*.xcodeproj
+*.xcworkspace
+
+# ビルド産物
+DerivedData/
+build/
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# ローカル専用の秘匿設定（OPENROUTER_API_KEY 等）
+configs/Secrets.xcconfig
+
+# 署名・配布の秘匿資産（絶対にコミットしない）
+*.p8
+*.p12
+*.cer
+*.mobileprovision
+
+# Amplify 実体設定（テンプレートのみ管理）
+Resources/amplifyconfiguration.json
+
+.apple
+.DS_Store

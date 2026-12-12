@@ -1,0 +1,6 @@
+// Debug 構成のビルド設定。
+// ローカル専用の Secrets.xcconfig（Git 管理外）があれば任意で読み込む（無くてもビルド可能）。
+#include? "Secrets.xcconfig"
+
+// OpenRouter API キーは Secrets.xcconfig で上書きする。未設定時は空文字。
+OPENROUTER_API_KEY = 

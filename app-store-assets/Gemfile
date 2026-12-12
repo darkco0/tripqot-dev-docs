@@ -1,0 +1,4 @@
+source "https://rubygems.org"
+
+# App Store Connect API Key による無双因素認証の自動アップロードに使用
+gem "fastlane"

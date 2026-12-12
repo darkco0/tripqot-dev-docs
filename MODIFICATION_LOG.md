@@ -3,6 +3,24 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-12 — 新增 iOS（tripqot-ios）开发环境与云端构建发布流水线；项目规则加入「跨端功能同步」
+
+- 版本：无 Android 版本变更（新增 **Apple/iOS** 工程骨架；Android 侧无改动）
+- 范围：**Apple/iOS**（新增 `tripqot-ios/`、`app-store-assets/`、`.github/workflows/`）+ 文档 / 项目规则
+- 内容：
+  1. **按 [`iOS_APP_BUILD_AND_RELEASE_PLAN.md`](iOS_APP_BUILD_AND_RELEASE_PLAN.md) 搭建 iOS 开发环境**：Swift + SwiftUI + AWS Amplify Swift（SPM）+ XcodeGen。
+     - `tripqot-ios/project.yml`：XcodeGen 声明式工程（iOS 17.0+，`com.tripqot.app`，`SWIFT_STRICT_CONCURRENCY=complete`；`.xcodeproj` 不入库）。
+     - `App/`（TripqotApp / AppDelegate / RootView）、`Core/`（`Network/OpenRouterNetworkService` actor、`Media/PhotoMetadataReader` EXIF+GPS、`Location/ReverseGeocoder` MKLocalSearch）、`Features/`（Auth / Moments / Community）。
+     - `Resources/`（`Info.plist` 日文权限文案、`Assets.xcassets`、`amplifyconfiguration.template.json`）；`configs/`（Debug/Release.xcconfig + `Secrets.example.xcconfig`，`#include?` 可选包含）。
+     - `ci_scripts/`（Xcode Cloud：`ci_post_clone.sh` 装 xcodegen 生成工程 / `ci_pre_xcodebuild.sh` 注入密钥 / `ci_post_xcodebuild.sh` 清理）。
+  2. **云端构建与发布流水线**：
+     - `app-store-assets/`：`Gemfile` + `fastlane/Appfile` + `fastlane/Fastfile`（`deploy_testflight` lane，走 App Store Connect API Key）。
+     - `.github/workflows/ios-release.yml`：`build` 任务（**免开发者账号编译验证**，`CODE_SIGNING_ALLOWED=NO`）push 时自动运行；`deploy_testflight` 任务**仅手动 `workflow_dispatch`** 触发（需账号/证书/API Key）。
+  3. **项目规则新增「跨端功能同步」**：[`AGENT_PROJECT_RULES.md`](AGENT_PROJECT_RULES.md) 新增 §0 与 §6（iOS 构建/发布流程），[`.cursor/rules/tripqot-project.mdc`](.cursor/rules/tripqot-project.mdc) 同步更新。今后**功能修改/追加除「单个平台单独 bug」外，Android 与 Apple 两端必须同步**。
+  4. 根 `.gitignore` 增补 iOS 产物与密钥（`*.p8` / `*.p12` / `*.cer` / `*.mobileprovision` / `Secrets.xcconfig` / `amplifyconfiguration.json` 等）。
+- 验证：本机为 Windows（**无 swift / xcodegen / ruby / xcodebuild**），已完成本地静态校验（`project.yml` / `ios-release.yml` YAML、`Info.plist`、各 `Contents.json` / `amplifyconfiguration.template.json` JSON 全部通过）；**Swift 实际编译须在云端 `macos-14` 执行**。
+- 发布：本次仅搭建环境与 CI，**未执行 iOS 打包上传**；TestFlight 实测待用户准备 Apple 开发者账号后再执行。
+
 ## 2026-12-12 — APK 2 项改进：照片导入可关闭 AI 注释自动生成 / 翻译追加西班牙语
 
 - 版本：Android（`versionCode` 23 → 24，`versionName` 1.1.3 → 1.1.4）
