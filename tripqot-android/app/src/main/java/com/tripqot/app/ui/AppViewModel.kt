@@ -1723,7 +1723,7 @@ class AppViewModel : ViewModel() {
 
     // ------------------------------------------------------------ 旅程の翻訳
 
-    /** 公開旅程を指定言語へ翻訳する(target: ja / en / zh-CN / zh-TW / ko) */
+    /** 公開旅程を指定言語へ翻訳する(target: ja / en / zh-CN / zh-TW / ko / es) */
     fun translatePlan(owner: String, planId: String, accessCode: String?, target: String) {
         translateBusy = true
         translateError = null
@@ -2037,8 +2037,11 @@ class AppViewModel : ViewModel() {
      * 3) GPS が無い地点は AI(OpenAI 視覚モデル)が写真内容から場所を推定、
      * 4) 推定地点をネット検索で照合(OpenAI 優先 → OpenStreetMap フォールバック)、
      * 5) 旅程を非公開で保存する。不要な地点は作成後の旅程編集画面から削除できる。
+     *
+     * @param generateNote 地点のメモ(旅行小記)を AI で自動生成するか。false の場合は
+     *   地点名・住所などの補完は行うが、メモは生成しない(ユーザーが自分で入力する)。
      */
-    fun startQuickCreateFromPhotos(inputs: List<PhotoInput>) {
+    fun startQuickCreateFromPhotos(inputs: List<PhotoInput>, generateNote: Boolean = true) {
         val user = username
         if (user == null) {
             quickCreateError = "旅程を作成するにはログインしてください"
@@ -2098,6 +2101,7 @@ class AppViewModel : ViewModel() {
                 val rc = makeQuickRoutesFromPhoto(
                     planId = planId,
                     photos = sorted,
+                    generateNote = generateNote,
                     onAiProgress = { done, total ->
                         quickCreateProgress = 0.20f + 0.35f * done / total.coerceAtLeast(1)
                     },
@@ -2172,6 +2176,7 @@ class AppViewModel : ViewModel() {
     private suspend fun makeQuickRoutesFromPhoto(
         planId: String,
         photos: List<QuickPhoto>,
+        generateNote: Boolean,
         onAiProgress: (Int, Int) -> Unit,
         onVerifyProgress: (Int, Int) -> Unit,
         onProgress: (Int, Int) -> Unit,
@@ -2201,7 +2206,7 @@ class AppViewModel : ViewModel() {
         proutes.forEachIndexed { i, prt ->
             val rt: MutableMap<String, Any?>
             if (prt.isNotEmpty()) {
-                val rtc = quickCreateRoute(planId, lastSpot, prt, spotCount, st, places, onProgress)
+                val rtc = quickCreateRoute(planId, lastSpot, prt, spotCount, st, places, generateNote, onProgress)
                 rt = rtc.route
                 if (country == null && rtc.country != null) country = rtc.country
                 st += prt.size
@@ -2369,6 +2374,7 @@ class AppViewModel : ViewModel() {
         spotCount: Int,
         st: Int,
         aiPlaces: Map<String, RecognizedPlace>,
+        generateNote: Boolean,
         onProgress: (Int, Int) -> Unit,
     ): QuickRouteResult {
         val lastSpot = lastAccommodation.toMutableMap()
@@ -2448,7 +2454,8 @@ class AppViewModel : ViewModel() {
                     spt["businessHourClose"] = ai.businessHourClose
                 }
                 // 地点の写真から生成した旅行小記を、この地点の注釈として設定する
-                if (!ai.note.isNullOrBlank()) {
+                // (作成画面で「地点のメモを自動生成」を外している場合は生成しない)
+                if (generateNote && !ai.note.isNullOrBlank()) {
                     spt["note"] = ai.note
                 }
                 if (country == null && !ai.country.isNullOrBlank()) country = ai.country

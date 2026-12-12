@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -179,6 +180,8 @@ private fun QuickCreateFromPhotos(vm: AppViewModel) {
     val scope = rememberCoroutineScope()
     var reading by remember { mutableStateOf(false) }
     var showGallery by remember { mutableStateOf(false) }
+    // 地点のメモ(旅行小記)を AI で自動生成するか。既定はオン(生成する)。
+    var autoNote by remember { mutableStateOf(true) }
 
     // 権限を要求してから自前のギャラリー(MediaStore)を開く。
     // 誤って拒否した場合は再申請ダイアログ、永久拒否時は設定画面へ誘導する。
@@ -206,7 +209,7 @@ private fun QuickCreateFromPhotos(vm: AppViewModel) {
                                     withContext(Dispatchers.IO) { readPhotoInputs(context, uris) }
                                 reading = false
                                 // 選択と同時に生成を開始する(スマホらしくタップ数を減らす)
-                                vm.startQuickCreateFromPhotos(result)
+                                vm.startQuickCreateFromPhotos(result, autoNote)
                             }
                         }
                     },
@@ -263,6 +266,28 @@ private fun QuickCreateFromPhotos(vm: AppViewModel) {
             "それ以上の写真は、作成後の旅程編集画面から追加できます。",
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.primary,
+    )
+
+    // AI による地点のメモ自動生成のオン/オフ(既定オン)。外すとメモは生成せず自分で書ける。
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Checkbox(
+            checked = autoNote,
+            onCheckedChange = { autoNote = it },
+            enabled = !vm.quickCreateBusy && !reading,
+        )
+        Text(
+            text = "地点のメモを AI で自動生成する",
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+    Text(
+        text = "外すと、地点名・住所・最寄り駅などは自動入力しますが、メモは生成しません" +
+            "（メモは自分で自由に書けます）。",
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 
     OutlinedButton(

@@ -419,7 +419,7 @@ class AiChatRepository {
 
     /**
      * 公開旅程を指定言語へ翻訳して取得(Web版 getTranslatedTripPlan / AWS_IAM)。
-     * target は "ja" / "en" / "zh-CN" / "zh-TW" / "ko" のいずれか。
+     * target は "ja" / "en" / "zh-CN" / "zh-TW" / "ko" / "es" のいずれか。
      */
     suspend fun getTranslatedTripPlan(
         username: String,

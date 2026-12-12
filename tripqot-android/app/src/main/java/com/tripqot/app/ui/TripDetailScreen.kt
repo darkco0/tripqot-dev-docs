@@ -501,6 +501,7 @@ private val TRANSLATE_LANGUAGES = listOf(
     "zh-CN" to "简体中文",
     "zh-TW" to "繁體中文",
     "ko" to "한국어",
+    "es" to "Español",
 )
 
 /** 地点(spot)のコメント & AI 質問ダイアログ(Web版 comment/list.tsx 相当) */

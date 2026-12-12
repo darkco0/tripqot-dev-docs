@@ -3,6 +3,16 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-12 — APK 2 项改进：照片导入可关闭 AI 注释自动生成 / 翻译追加西班牙语
+
+- 版本：Android（`versionCode` 23 → 24，`versionName` 1.1.3 → 1.1.4）
+- 范围：Android（`tripqot-android/app/src/main/java/com/tripqot/app/`）
+- 内容：
+  1. **照片导入画面可关闭 AI 注释自动生成**：`TripCreateScreen`「写真から作成」追加勾选项「地点のメモを AI で自動生成する」（**默认勾选**）。取消勾选后 `AppViewModel.startQuickCreateFromPhotos(generateNote=false)` → `makeQuickRoutesFromPhoto` → `quickCreateRoute`，**地点名・住所・最寄り駅・営業時間等仍自动填入**，但**不写 `spot.note`**（メモ由用户自行输入，保留个人风格）。
+  2. **翻译语言追加西班牙语**：`TripDetailScreen.TRANSLATE_LANGUAGES` 新增 `"es" to "Español"`（原有 ja/en/zh-CN/zh-TW/ko）。后端 `getTranslatedTripPlan` 的 `TARGET_LANG_NAMES` 已含 `es: Spanish`，无需改后端。
+- 验证：`.\gradlew.bat :app:compileDebugKotlin --no-daemon` **BUILD SUCCESSFUL**（仅有既有 deprecated WARNING）
+- 发布：按 §3 流程 → alpha 封闭测试（1.1.4 / VC24）
+
 ## 2026-12-12 — APK 3 项改进：通知未读徽标刷新 / 每日地点上限 10→50 / 地点のメモ与移動のメモ分离
 
 - 版本：Android（`versionCode` 22 → 23，`versionName` 1.1.2 → 1.1.3）
