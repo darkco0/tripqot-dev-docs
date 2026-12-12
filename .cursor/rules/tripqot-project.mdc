@@ -37,7 +37,7 @@ alwaysApply: true
 
 ## iOS 构建 / 发布（云端）
 
-- 本机 Windows **无 swift / xcodegen / ruby**；构建与发布**一律走 GitHub Actions `macos-14`**（`.github/workflows/ios-release.yml`）。
+- 本机 Windows **无 swift / xcodegen / ruby**；构建与发布**一律走 GitHub Actions `macos-15`**（`.github/workflows/ios-release.yml`）。
 - push 到 `main` → 自动跑 `build`（`xcodegen generate` + `xcodebuild … CODE_SIGNING_ALLOWED=NO`，**免账号编译验证**）。
 - TestFlight 上传**仅手动 `workflow_dispatch`** 触发 `deploy_testflight`（需开发者账号 / 证书 / API Key）；**测试阶段等用户准备好账号再执行**。
 - 版本号在 `tripqot-ios\project.yml`（`MARKETING_VERSION` / `CURRENT_PROJECT_VERSION`）。

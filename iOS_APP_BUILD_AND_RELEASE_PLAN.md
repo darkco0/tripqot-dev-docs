@@ -214,7 +214,7 @@ on:
 
 jobs:
   build-and-upload:
-    runs-on: macos-14
+    runs-on: macos-15
     defaults:
       run:
         working-directory: tripqot-ios
