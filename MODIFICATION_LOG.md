@@ -3,6 +3,17 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-13 — 文档整理：三端功能对照表 + Android↔iOS 版本对照表（纳入项目规则）+ 更新原则
+
+- 版本：无版本变更（仅文档）
+- 范围：文档（`ANDROID_WEB_SYNC.md`・`AGENT_PROJECT_RULES.md`・`MODIFICATION_LOG.md`）
+- 内容：
+  1. **`ANDROID_WEB_SYNC.md` 由 Web↔Android 升级为 Web / Android / iOS 三端功能对照表**：标题、对象列表、§1 页面/路由、§2.1 旅程、§2.2 认证/用户、§2.3 掲板、§2.4 通知、§2.5 其他 全部改为五列（`功能 | Web | Android（APK） | iOS（App） | 状态`），逐行补上 iOS 实现来源（画面 `tripqot-ios/Features/*`，逻辑 `Core/State/AppState(+Profile/BbsSettings/Detail/Edit/QuickCreate)`）；确认三端路由（18 个）完全一致。
+  2. **新增更新原则**：Web 原则上不再更新功能（仅修 bug）；新功能只在 Android 与 iOS 落地，两端功能/操作除系统差异外保持一致；更新任一端须确认其他环境是否需要一起更新。
+  3. **`AGENT_PROJECT_RULES.md`**：§0 扩展为「跨平台功能同步与更新原则（强制）」并明确三端（Web / Android / iOS）；新增 **§0.1 Android ↔ iOS 版本对照表**（Android `versionCode 24` / `versionName 1.1.4` ↔ iOS `MARKETING_VERSION 1.0.0` / `build 31`）及规则「今后版本更新须同步维护本表 + 确认其他环境是否需要一起更新」；§6 修正 runner `macos-15` → **`macos-26`**（Xcode 26 / iOS 26 SDK）；§6.3 与 §7 检查清单补充版本对照表维护项。
+- 验证：文档更新；三端路由与 iOS 实现来源经代码核对（`AppRoute.swift` ↔ `AppRoute.kt`）。
+- 关联：承接上一条（iOS 发布链路打通，TestFlight build 1.0.0/31）。
+
 ## 2026-12-13 — 测试者添加方式确定：网页内部测试（细化「手順 C」）
 
 - 版本：无版本变更（仅文档）

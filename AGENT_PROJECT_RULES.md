@@ -5,15 +5,42 @@
 
 ---
 
-## 0. 跨平台功能同步（强制）
+## 0. 跨平台功能同步与更新原则（强制）
 
-- `tripqot` 同时维护 **Android（`tripqot-android`）** 与 **Apple／iOS（`tripqot-ios`）** 两端。
-- **凡是「功能修改」或「功能追加」，除用户明确说明是「单个平台的单独 bug 修复」外，一律必须 Android 与 Apple 两端同步实现、同步验证、同步提交。**
-- **单独 bug 修复**（仅影响单一平台、属缺陷纠正）可只改对应端；仍应评估另一侧是否存在同类问题。
+`tripqot` 同时维护 **三端**：
+
+| 端 | 目录 | 技术 |
+|---|---|---|
+| **Web（网页版）** | `app/` | Next.js / React / TypeScript（+ Amplify 后端） |
+| **Android（APK）** | `tripqot-android/` | Kotlin / Jetpack Compose |
+| **iOS（App）** | `tripqot-ios/` | Swift / SwiftUI / Amplify |
+
+- **Web 原则上不再更新功能**：网页版**不做新功能开发**，**仅修复 bug**。新功能、体验改进基本只在 **Android 与 iOS** 落地。
+- **Android 与 iOS 是主开发端**：凡「功能修改 / 功能追加」，除用户明确说明是「单个平台的单独 bug 修复」外，一律必须 **Android 与 iOS 两端同步实现、同步验证、同步提交**；两端**功能与操作（UI / 交互流程）除系统差异**（如系统分享、相册选取、权限弹窗、地图跳转等）**外必须保持一致**。
+- **单独 bug 修复**（仅影响单一端、属缺陷纠正）可只改对应端；仍应评估其他端是否存在同类问题。
+- **更新任一端前后，须主动确认「其他环境是否需要一起更新」**：
+  - 改 **Android 或 iOS** → 除系统差异外，**另一端一并更新**；并确认 **Web / 后端**是否需要同步（后端 schema、GraphQL 文档、共用逻辑）。
+  - 改 **Web / 后端** → 若影响移动端功能（接口字段、行为），须确认 **Android 与 iOS 是否一并更新**。
 - 同步判定示例：
-  - 「通知未读徽标逻辑」「每日地点上限 10→50」「翻译语言追加西班牙语」等 → **两端同步**。
+  - 「通知未读徽标逻辑」「每日地点上限 10→50」「翻译语言追加西班牙语」等 → **Android + iOS 同步**（必要时含 Web / 后端）。
   - 「Android 某机型崩溃修复」「iOS 某页面布局越界」等 → 可单独修复。
-- 每次交付须在 [`MODIFICATION_LOG.md`](MODIFICATION_LOG.md) 标注本次改动涉及平台（Android / Apple / 两端）。
+- 每次交付须在 [`MODIFICATION_LOG.md`](MODIFICATION_LOG.md) 标注本次改动涉及平台（Web / Android / iOS / 后端）。
+- 三端功能对照表见 [`ANDROID_WEB_SYNC.md`](ANDROID_WEB_SYNC.md)（Web / Android / iOS 三端）。
+
+### 0.1 Android ↔ iOS 版本对照表（强制维护）
+
+> 每次发布（Android 上架 / iOS TestFlight·App Store）后，**必须**更新本表，并同时确认「其他环境是否需要一起更新」。
+
+| 端 | 版本号来源 | 当前版本 | 构建 / 轨道 | 更新日期 |
+|---|---|---|---|---|
+| **Android（APK）** | `tripqot-android\app\build.gradle.kts` → `versionCode` / `versionName` | `versionCode 24` / `versionName 1.1.4` | Play：alpha(closed testing) → production；网站 APK `tripqot.com/apk/tripqot.apk` | 2026-12-13 |
+| **iOS（App）** | `tripqot-ios\project.yml` → `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` | `MARKETING_VERSION 1.0.0` / `build 31` | App Store Connect / TestFlight（`com.tripqot.app`） | 2026-12-13 |
+
+**规则：**
+1. 任一端发版时，**先更新上表对应行**（版本号、构建号、日期），再确认另一端是否需要同步发版。
+2. 若同一功能跨两端，**目标版本应尽量对齐**；确无法对齐时须在本表备注原因。
+3. Android `versionCode` 每次上架 **+1 且不可复用**；iOS `CURRENT_PROJECT_VERSION` 由 CI `GITHUB_RUN_NUMBER` 自增，`MARKETING_VERSION` 手动升。
+4. 发布历史另记于 [`MODIFICATION_LOG.md`](MODIFICATION_LOG.md)。
 
 ---
 
@@ -210,7 +237,7 @@ git commit -m "…"
 ## 6. iOS（tripqot-ios）构建与发布流程
 
 > iOS 工程采用 **Swift + SwiftUI + AWS Amplify Swift + XcodeGen**；`.xcodeproj` **不入库**，由 `project.yml` 生成。
-> 本机为 Windows（**无 swift / xcodegen / ruby / xcodebuild**），**构建与发布一律走云端 GitHub Actions `macos-15`**。
+> 本机为 Windows（**无 swift / xcodegen / ruby / xcodebuild**），**构建与发布一律走云端 GitHub Actions `macos-26`**（Xcode 26 / iOS 26 SDK）。
 
 ### 6.1 目录
 
@@ -236,6 +263,7 @@ git push github HEAD    # 触发 .github/workflows/ios-release.yml
 
 - `CFBundleShortVersionString`（`MARKETING_VERSION`，语义版本，如 `1.0.0`）与 `CFBundleVersion`（`CURRENT_PROJECT_VERSION`，CI 用 `GITHUB_RUN_NUMBER`）。
 - 改 `tripqot-ios/project.yml` → `targets.tripqot.settings.base`。
+- 发版后**须同步更新 §0.1 版本对照表**，并确认 Android / Web / 后端是否需要一起更新。
 
 ### 6.4 App Store 提审合规要点
 
@@ -248,7 +276,7 @@ git push github HEAD    # 触发 .github/workflows/ios-release.yml
 ## 7. Agent 检查清单（改完准备发布时）
 
 1. [ ] 改动符合现有代码风格；未泄露密钥  
-2. [ ] **跨端同步**：本次是否为「功能修改 / 追加」？若是，Android 与 Apple 两端已同步（单独 bug 除外）  
+2. [ ] **跨端同步与更新范围**：本次是否为「功能修改 / 追加」？若是，Android 与 iOS 两端已同步（单独 bug 除外），且已确认 **Web / 后端**及其他端是否需要一起更新（Web 原则：仅修 bug，不做新功能）  
 3. [ ] 已在仓库根目录 [`MODIFICATION_LOG.md`](MODIFICATION_LOG.md) **顶部**追加本次修改条目（标注涉及平台）  
 4. [ ] Android：已 bump `versionCode` / `versionName`  
 5. [ ] Android：已 `bundleRelease` + `assembleRelease` 成功  
@@ -257,4 +285,5 @@ git push github HEAD    # 触发 .github/workflows/ios-release.yml
 8. [ ] iOS：如需 TestFlight，已确认开发者账号 / Secrets 就绪后手动 trigger `deploy_testflight`  
 9. [ ] 需要时已更新 `tripqot.com/apk/tripqot.apk`  
 10. [ ] 根仓库 / `app` 仓库按对应 remote 提交并 push（用户要求时）  
-11. [ ] 向用户回报：版本号、Play 状态（審査中/已可下）、APK 链接、iOS 构建状态、git commit  
+11. [ ] 发版时已更新 [`§0.1 Android ↔ iOS 版本对照表`](#01-android--ios-版本对照表强制维护)（版本号 / 构建号 / 日期）  
+12. [ ] 向用户回报：版本号、Play 状态（審査中/已可下）、APK 链接、iOS 构建状态、git commit  
