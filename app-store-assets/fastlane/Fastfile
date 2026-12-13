@@ -107,4 +107,34 @@ platform :ios do
       skip_submission: true
     )
   end
+
+  desc "App Store のメタデータ（アプリ名・説明文）を App Store Connect へ反映（バイナリ/スクショは上げない）"
+  # fastlane/metadata/<locale>/ 配下の name.txt / description.txt を各ローカリゼーションへ反映する。
+  # Android(Play Store) と同じ説明文を保つため、テキストは play 側の ja-JP/en-US/zh-CN/zh-TW/ko-KR/es-ES と揃えている。
+  lane :deliver_metadata do
+    key_content = ENV["APPSTORE_P8_BASE64"].unpack1("m*")
+
+    api_key = app_store_connect_api_key(
+      key_id: ENV["APPSTORE_KEY_ID"],
+      issuer_id: ENV["APPSTORE_ISSUER_ID"],
+      key_content: key_content,
+      is_key_content_base64: false,
+      in_house: false
+    )
+
+    # アプリレコードが無いと deliver は即失敗する（API では新規作成不可）ため事前確認する。
+    unless Spaceship::ConnectAPI::App.find("com.tripqot.app")
+      UI.user_error!("App Store Connect に 'com.tripqot.app' のアプリレコードがありません。")
+    end
+
+    deliver(
+      api_key: api_key,
+      app_identifier: "com.tripqot.app",
+      metadata_path: File.join(Dir.pwd, "fastlane", "metadata"),
+      skip_binary_upload: true,
+      skip_screenshots: true,
+      run_precheck_before_submit: false,
+      force: true
+    )
+  end
 end

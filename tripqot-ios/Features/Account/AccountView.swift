@@ -34,92 +34,98 @@ private struct AccountProfileContent: View {
     private var sns: [(label: String, url: String)] { snsLinks(app.profile) }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                ProfileHeader(app: app)
+        // ScrollView の縦コンテンツは横方向が画面幅を超えると中央寄せされ左右が切れる。
+        // コンテナ幅で明示的にクランプして横はみ出しを防ぐ。
+        GeometryReader { geo in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    ProfileHeader(app: app)
 
-                // 現在のポイント（Web版 point-info.tsx）
-                Text("保有ポイント: \(app.myPoints ?? 0)pt")
-                    .font(.subheadline.weight(.bold))
+                    // 現在のポイント（Web版 point-info.tsx）
+                    Text("保有ポイント: \(app.myPoints ?? 0)pt")
+                        .font(.subheadline.weight(.bold))
 
-                if let error = app.profileError, !error.isEmpty {
-                    ErrorText(message: error)
-                }
+                    if let error = app.profileError, !error.isEmpty {
+                        ErrorText(message: error)
+                    }
 
-                Text("基本情報")
-                    .font(.headline.weight(.bold))
-
-                StatisticsGrid(statistics: app.statistics, busy: app.profileBusy)
-
-                VStack(spacing: 4) {
-                    ProfileMenuRow(label: "プロフィール編集") { app.navigate(.profileEdit) }
-                    ProfileMenuRow(label: "いいねした旅程") { app.navigate(.likedPlans) }
-                    ProfileMenuRow(label: "コメントした旅程") { app.navigate(.commentedPlans) }
-                    ProfileMenuRow(label: "設定") { app.navigate(.settings) }
-                }
-
-                if !sns.isEmpty {
-                    Text("SNS")
+                    Text("基本情報")
                         .font(.headline.weight(.bold))
+
+                    StatisticsGrid(statistics: app.statistics, busy: app.profileBusy)
+
                     VStack(spacing: 4) {
-                        ForEach(Array(sns.enumerated()), id: \.offset) { _, item in
-                            Button {
-                                openURLString(item.url)
-                            } label: {
-                                Text("\(item.label): \(item.url)")
-                                    .font(.footnote)
-                                    .foregroundStyle(Theme.brand)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
+                        ProfileMenuRow(label: "プロフィール編集") { app.navigate(.profileEdit) }
+                        ProfileMenuRow(label: "いいねした旅程") { app.navigate(.likedPlans) }
+                        ProfileMenuRow(label: "コメントした旅程") { app.navigate(.commentedPlans) }
+                        ProfileMenuRow(label: "設定") { app.navigate(.settings) }
+                    }
+
+                    if !sns.isEmpty {
+                        Text("SNS")
+                            .font(.headline.weight(.bold))
+                        VStack(spacing: 4) {
+                            ForEach(Array(sns.enumerated()), id: \.offset) { _, item in
+                                Button {
+                                    openURLString(item.url)
+                                } label: {
+                                    Text("\(item.label): \(item.url)")
+                                        .font(.footnote)
+                                        .foregroundStyle(Theme.brand)
+                                        .lineLimit(1)
+                                        .truncationMode(.middle)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
                         }
                     }
-                }
 
-                // 自分の旅程は非公開のものも含めて全て表示する（Web版個人ページと同じ）
-                Text("自分の旅程")
-                    .font(.headline.weight(.bold))
+                    // 自分の旅程は非公開のものも含めて全て表示する（Web版個人ページと同じ）
+                    Text("自分の旅程")
+                        .font(.headline.weight(.bold))
 
-                Button {
-                    app.navigate(.tripCreate)
-                } label: {
-                    Text("新しい旅程を作成").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(Theme.brand)
+                    Button {
+                        app.navigate(.tripCreate)
+                    } label: {
+                        Text("新しい旅程を作成").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Theme.brand)
 
-                if app.profileBusy && app.myPlans.isEmpty {
-                    LoadingRow()
-                } else if app.myPlans.isEmpty {
-                    Text("旅程がまだありません。")
-                        .font(.footnote)
-                } else {
-                    VStack(spacing: 12) {
-                        ForEach(app.myPlans) { plan in
-                            PlanOverviewCard(app: app, plan: plan)
+                    if app.profileBusy && app.myPlans.isEmpty {
+                        LoadingRow()
+                    } else if app.myPlans.isEmpty {
+                        Text("旅程がまだありません。")
+                            .font(.footnote)
+                    } else {
+                        VStack(spacing: 12) {
+                            ForEach(app.myPlans) { plan in
+                                PlanOverviewCard(app: app, plan: plan)
+                            }
                         }
                     }
-                }
 
-                Button {
-                    Task { await app.signOut() }
-                } label: {
-                    Text("ログアウト").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-                .disabled(app.authBusy)
+                    Button {
+                        Task { await app.signOut() }
+                    } label: {
+                        Text("ログアウト").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(app.authBusy)
 
-                if let message = app.authMessage, !message.isEmpty {
-                    Text(message)
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.brand)
+                    if let message = app.authMessage, !message.isEmpty {
+                        Text(message)
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.brand)
+                    }
                 }
+                .padding(16)
+                .frame(width: geo.size.width, alignment: .leading)
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .refreshable {
-            await app.loadProfile()
+            .refreshable {
+                await app.loadProfile()
+            }
         }
     }
 }
@@ -270,140 +276,142 @@ private struct AccountSignInContent: View {
     @State private var showReset = false
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("tripqot アカウント")
-                    .font(.title2.weight(.bold))
-                Text("ログインすると旅程の作成・編集や掲示板への投稿ができます。新規の方はメールアドレスを入力して「新規登録」を押してください。")
-                    .font(.footnote)
+        GeometryReader { geo in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("tripqot アカウント")
+                        .font(.title2.weight(.bold))
+                    Text("ログインすると旅程の作成・編集や掲示板への投稿ができます。新規の方はメールアドレスを入力して「新規登録」を押してください。")
+                        .font(.footnote)
 
-                TextField("ユーザー名", text: $user)
-                    .textFieldStyle(.roundedBorder)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-
-                SecureFieldRow(label: "パスワード", text: $password)
-
-                Text("パスワードは8文字以上で、英大文字・英小文字・数字をそれぞれ1文字以上含めてください。")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-
-                // メール欄は新規登録用。
-                TextField("メールアドレス（新規登録時・必須）", text: $email)
-                    .textFieldStyle(.roundedBorder)
-                    .keyboardType(.emailAddress)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-
-                if !showReset, let message = app.authMessage, !message.isEmpty {
-                    Text(message)
-                        .font(.subheadline)
-                        .foregroundStyle(.red)
-                }
-
-                Button {
-                    Task { await app.signIn(user: user, password: password) }
-                } label: {
-                    if app.authBusy {
-                        HStack(spacing: 8) {
-                            ProgressView().tint(.white)
-                            Text("処理中…")
-                        }
-                        .frame(maxWidth: .infinity)
-                    } else {
-                        Text("ログイン").frame(maxWidth: .infinity)
-                    }
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(Theme.brand)
-                .disabled(app.authBusy)
-
-                Button {
-                    Task { await app.signUp(user: user, password: password, email: email) }
-                } label: {
-                    Text("新規登録").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-                .disabled(app.authBusy)
-
-                if app.needConfirm && !showReset {
-                    TextField("確認コード", text: $code)
+                    TextField("ユーザー名", text: $user)
                         .textFieldStyle(.roundedBorder)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
+
+                    SecureFieldRow(label: "パスワード", text: $password)
+
+                    Text("パスワードは8文字以上で、英大文字・英小文字・数字をそれぞれ1文字以上含めてください。")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+
+                    // メール欄は新規登録用。
+                    TextField("メールアドレス（新規登録時・必須）", text: $email)
+                        .textFieldStyle(.roundedBorder)
+                        .keyboardType(.emailAddress)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+
+                    if !showReset, let message = app.authMessage, !message.isEmpty {
+                        Text(message)
+                            .font(.subheadline)
+                            .foregroundStyle(.red)
+                    }
+
                     Button {
-                        Task { await app.confirmSignUp(user: user, code: code, password: password) }
+                        Task { await app.signIn(user: user, password: password) }
                     } label: {
-                        Text("確認する").frame(maxWidth: .infinity)
+                        if app.authBusy {
+                            HStack(spacing: 8) {
+                                ProgressView().tint(.white)
+                                Text("処理中…")
+                            }
+                            .frame(maxWidth: .infinity)
+                        } else {
+                            Text("ログイン").frame(maxWidth: .infinity)
+                        }
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(Theme.brand)
                     .disabled(app.authBusy)
-                }
 
-                // ---- パスワード再設定（Web版 reset-password.tsx） ----
-                Button {
-                    showReset.toggle()
-                    app.clearPasswordReset()
-                } label: {
-                    Text(showReset ? "パスワード再設定を閉じる" : "パスワードをお忘れですか")
-                        .foregroundStyle(Theme.brand)
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.plain)
-                .disabled(app.authBusy)
+                    Button {
+                        Task { await app.signUp(user: user, password: password, email: email) }
+                    } label: {
+                        Text("新規登録").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(app.authBusy)
 
-                if showReset {
-                    Text("パスワード再設定")
-                        .font(.headline.weight(.bold))
-
-                    if !app.needConfirm {
-                        Text("登録したユーザー名を入力してください。確認コードをメールで送信します。")
-                            .font(.footnote)
-                        Button {
-                            Task { await app.requestPasswordReset(userInput: user) }
-                        } label: {
-                            Text(app.authBusy ? "送信中…" : "確認コードを送信")
-                                .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(Theme.brand)
-                        .disabled(app.authBusy)
-                    } else {
+                    if app.needConfirm && !showReset {
                         TextField("確認コード", text: $code)
                             .textFieldStyle(.roundedBorder)
                             .autocorrectionDisabled()
                             .textInputAutocapitalization(.never)
-                        SecureFieldRow(label: "新しいパスワード", text: $newPassword)
-                        Text("パスワードは8文字以上で、英大文字・英小文字・数字をそれぞれ1文字以上含めてください。")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
                         Button {
-                            Task {
-                                await app.confirmPasswordReset(
-                                    userInput: user,
-                                    code: code,
-                                    newPassword: newPassword
-                                )
-                            }
+                            Task { await app.confirmSignUp(user: user, code: code, password: password) }
                         } label: {
-                            Text(app.authBusy ? "変更中…" : "パスワードを変更")
-                                .frame(maxWidth: .infinity)
+                            Text("確認する").frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(Theme.brand)
                         .disabled(app.authBusy)
                     }
 
-                    if let message = app.authMessage, !message.isEmpty {
-                        Text(message)
-                            .font(.subheadline)
+                    // ---- パスワード再設定（Web版 reset-password.tsx） ----
+                    Button {
+                        showReset.toggle()
+                        app.clearPasswordReset()
+                    } label: {
+                        Text(showReset ? "パスワード再設定を閉じる" : "パスワードをお忘れですか")
                             .foregroundStyle(Theme.brand)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(app.authBusy)
+
+                    if showReset {
+                        Text("パスワード再設定")
+                            .font(.headline.weight(.bold))
+
+                        if !app.needConfirm {
+                            Text("登録したユーザー名を入力してください。確認コードをメールで送信します。")
+                                .font(.footnote)
+                            Button {
+                                Task { await app.requestPasswordReset(userInput: user) }
+                            } label: {
+                                Text(app.authBusy ? "送信中…" : "確認コードを送信")
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(Theme.brand)
+                            .disabled(app.authBusy)
+                        } else {
+                            TextField("確認コード", text: $code)
+                                .textFieldStyle(.roundedBorder)
+                                .autocorrectionDisabled()
+                                .textInputAutocapitalization(.never)
+                            SecureFieldRow(label: "新しいパスワード", text: $newPassword)
+                            Text("パスワードは8文字以上で、英大文字・英小文字・数字をそれぞれ1文字以上含めてください。")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                            Button {
+                                Task {
+                                    await app.confirmPasswordReset(
+                                        userInput: user,
+                                        code: code,
+                                        newPassword: newPassword
+                                    )
+                                }
+                            } label: {
+                                Text(app.authBusy ? "変更中…" : "パスワードを変更")
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(Theme.brand)
+                            .disabled(app.authBusy)
+                        }
+
+                        if let message = app.authMessage, !message.isEmpty {
+                            Text(message)
+                                .font(.subheadline)
+                                .foregroundStyle(Theme.brand)
+                        }
                     }
                 }
+                .padding(16)
+                .frame(width: geo.size.width, alignment: .leading)
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }

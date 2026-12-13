@@ -3,6 +3,17 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-13 — iOS アカウント画面の横幅はみ出し修正・アプリアイコン/ストア説明文を Android と統一
+
+- 版本：iOS `MARKETING_VERSION 1.0.1`（コード/アセット変更。build 番号は次回 CI の `GITHUB_RUN_NUMBER`）
+- 范围：iOS（画面 + アセット）＋ 发布配置（fastlane / GitHub Actions）
+- 内容：
+  1. **「アカウント」画面の横幅はみ出し**：内容が画面幅より広く、左右が同時に切れていた問題を修正。`AccountProfileContent` / `AccountSignInContent` の `ScrollView` を `GeometryReader` でラップし、内容 `VStack` を **`.frame(width: geo.size.width, alignment: .leading)`** で視口幅にクランプ（SwiftUI の縦 `ScrollView` は横方向にはみ出すと中央寄せされ左右が切れるため）。SNS リンク行には `.lineLimit(1)` + `.truncationMode(.middle)` を追加。
+  2. **アプリアイコンを Android と統一**：`AppIcon-1024.png` を Android の `play-store-assets/play_icon_512.png`（オレンジ地 + 白い鳥のブランドマーク）から **1024×1024 RGB（アルファ無し）** で再生成。従来は青い地図ピンでブランド不一致だった。`Contents.json` は変更不要。
+  3. **ストア説明文を Android と統一**：iOS はこれまでストア説明文を App Store Connect 側のみで管理（リポジトリに metadata 無し）だったため、`app-store-assets/fastlane/metadata/<locale>/name.txt`・`description.txt` を新設（**ja / en-US / zh-Hans / zh-Hant / ko / es-ES** の 6 言語、Play Console 上の実テキストと一致）。`Fastfile` に `deliver_metadata` lane を追加、`.github/workflows/ios-release.yml` に workflow_dispatch 入力 `task`(testflight / metadata / all) と `deliver_metadata` job を追加。
+- 验证：iOS は `macos-26` CI の `build` job でコンパイル検証。ストア説明文は `gh workflow run ios-release.yml -f task=metadata`（または `all`）で App Store Connect へ反映。
+- 備考：`play-store-assets/upload_listings_i18n.py` 内の文案は Play Console の実データより古い（es-ES 未収録・文言差分あり）。今回の iOS metadata は Play Console から取得した実テキストに合わせた。
+
 ## 2026-12-13 — 掲示板改修・閲覧数・入力トリム・編集スクロール修正（Android / iOS 双端同步 + バックエンド）
 
 - 版本：Android `versionCode 24→25` / `versionName 1.1.4→1.1.5`；iOS `MARKETING_VERSION 1.0.1`（build 次回 CI の `GITHUB_RUN_NUMBER`）；バックエンド `postBbs` Lambda 更新

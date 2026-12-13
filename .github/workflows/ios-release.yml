@@ -8,6 +8,15 @@ on:
       - "app-store-assets/**"
       - ".github/workflows/ios-release.yml"
   workflow_dispatch:
+    inputs:
+      task:
+        description: "実行するタスク (testflight=TestFlight 配信 / metadata=ストア説明文の反映 / all=両方)"
+        type: choice
+        options:
+          - testflight
+          - metadata
+          - all
+        default: all
 
 jobs:
   # 1) コンパイル検証（Developer アカウント / 証明書は不要。Swift コードが通るかだけを確認）
@@ -48,7 +57,7 @@ jobs:
   deploy_testflight:
     name: Deploy to TestFlight
     needs: build
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && (inputs.task == 'testflight' || inputs.task == 'all')
     # TestFlight へのアップロードは iOS 26 SDK / Xcode 26 以上が必須。build と揃える。
     runs-on: macos-26
     defaults:
@@ -95,3 +104,34 @@ jobs:
         if: always()
         run: |
           security delete-keychain ~/Library/Keychains/tripqot_ci.keychain-db || true
+
+  # 3) App Store のストア説明文（メタデータ）を反映する。バイナリ/スクショは上げない。
+  #    workflow_dispatch で task=metadata または all を選んだときのみ実行。
+  #    fastlane/metadata/<locale>/ 配下の name.txt / description.txt が対象。
+  deliver_metadata:
+    name: Deliver App Store metadata
+    if: github.event_name == 'workflow_dispatch' && (inputs.task == 'metadata' || inputs.task == 'all')
+    runs-on: macos-26
+    defaults:
+      run:
+        working-directory: app-store-assets
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Ruby & Fastlane
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.2'
+          bundler-cache: true
+          working-directory: app-store-assets
+
+      - name: Run Fastlane Deliver Metadata
+        working-directory: app-store-assets
+        env:
+          APPSTORE_KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          APPSTORE_ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
+          APPSTORE_P8_BASE64: ${{ secrets.APPSTORE_P8_BASE64 }}
+          APPSTORE_TEAM_ID: ${{ secrets.APPSTORE_TEAM_ID }}
+        run: |
+          bundle exec fastlane deliver_metadata

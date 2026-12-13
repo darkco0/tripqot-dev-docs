@@ -1,0 +1,38 @@
+No dejes que tus fotos de viaje se queden olvidadas en el carrete. Con tripqot, conviértelas en un diario de viaje listo para compartir en cuestión de segundos.
+
+¿Vuelves de vacaciones con cientos de fotos y cero ganas de ordenarlas? Solo tienes que seleccionar las imágenes de tu ruta. La IA de tripqot analiza cuándo y dónde se tomaron, las ordena cronológicamente y crea un itinerario de viaje limpio y estructurado, sin que tengas que hacerlo a mano.
+
+■ Funciones principales
+
+• Itinerarios instantáneos desde tu galería
+Olvídate de escribir lugares y horarios uno por uno. Elige las fotos de tu viaje y la IA detectará automáticamente tu ruta y cronología, agrupando las ubicaciones distantes como distintas paradas del recorrido.
+
+• Resúmenes de viaje escritos por IA
+A partir de las fotos que elijas para cada parada, la IA redacta una breve y vívida nota sobre ese momento. Relee tu itinerario cuando quieras para revivir los mejores recuerdos.
+
+• Fotos y videos en un mismo lugar
+Dale vida a cada destino combinando fotos y videos. Además de los clips guardados en tu teléfono, puedes insertar enlaces de YouTube y TikTok y reproducirlos directamente dentro del itinerario.
+
+• Búsqueda de hoteles e integración con mapas
+Busca alojamientos dentro de la app o abre cualquier parada en tu aplicación de mapas favorita para consultar rutas y cómo llegar.
+
+• Descubre y comparte con otros viajeros
+Explora itinerarios reales publicados por la comunidad para inspirar tu próxima escapada y deja comentarios anónimos en los lugares que te llamen la atención.
+
+• Soporte multilingüe y traducción con IA
+Disponible en español, inglés, japonés, chino (simplificado y tradicional) y coreano. La traducción integrada con IA te permite leer guías de viajeros de todo el mundo sin barreras de idioma.
+
+• Público o privado: tú decides
+Publica tu itinerario para compartir consejos con amigos y otros viajeros, o mantenlo en privado como tu bitácora personal de viaje.
+
+■ Ideal para
+
+• Viajeros con miles de fotos sin organizar acumuladas en el teléfono
+• Quienes buscan una forma rápida y sencilla de documentar sus aventuras
+• Exploradores a los que les encanta compartir rutas, rincones secretos y experiencias
+• Personas que planifican su próximo viaje buscando inspiración en itinerarios reales
+
+■ Antes de empezar
+
+• Algunas funciones sociales y en la nube requieren crear una cuenta.
+• Dado que tripqot utiliza los datos de ubicación de las fotos (metadatos Exif) para detectar paradas y rutas, las imágenes sin información GPS podrían no ordenarse automáticamente. Para obtener los mejores resultados, mantén activada la ubicación en la cámara mientras viajas.

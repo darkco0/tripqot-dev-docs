@@ -1,0 +1,42 @@
+Stop letting your travel photos gather dust in your camera roll. Turn them into a shareable travel journal in seconds with tripqot.
+
+Back from a trip with hundreds of photos and zero motivation to organize them? Just select the photos from your journey. tripqot’s AI reads when and where they were taken, maps out your route in chronological order, and builds a clean, structured travel itinerary—no manual sorting required.
+
+■ Key Features
+
+Instant Itineraries from Your Camera Roll
+Skip typing out places and timestamps. Select your trip photos, and AI automatically detects your route and timeline, grouping distant locations into separate stops along your journey.
+
+AI-Generated Trip Notes
+Based on the photos you pick for each stop, AI writes a brief, vivid recap of the moment. Flip through your itinerary anytime to relive the highlights.
+
+Photos & Videos in One Place
+Bring your stops to life with both photos and videos. Alongside clips from your device, you can embed YouTube and TikTok links and play them directly inside your itinerary.
+
+Hotel Search & Map Navigation
+Look up places to stay right inside the app, or open any stop in your favorite maps app to check directions and routes.
+
+Discover & Share with Fellow Travelers
+Explore real itineraries shared by the community for your next trip inspiration, and leave anonymous comments on spots that catch your eye.
+
+Multilingual Support & Built-In AI Translation
+Available in English, Japanese, Chinese (Simplified & Traditional), and Korean. Built-in AI translation lets you read travel guides from around the world effortlessly.
+
+Public or Private—Your Choice
+Publish your itinerary to share tips with friends and travelers, or keep it private as your personal travel log.
+
+■ Perfect For
+
+Travelers with thousands of unorganized trip photos sitting in their camera roll
+
+Anyone who wants an effortless way to document their journeys
+
+Explorers who love sharing routes, hidden gems, and travel recaps
+
+Trip planners looking for real-world itineraries to inspire their next getaway
+
+■ Good to Know
+
+Creating an account is required to access certain social and cloud features.
+
+Because tripqot uses photo location metadata (Exif) to detect stops and routes, photos without location data may not auto-sort properly. For best results, keep location services enabled for your camera while traveling.
