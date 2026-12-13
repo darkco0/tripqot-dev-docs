@@ -1,8 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- Firebase Analytics(FirebaseAnalytics) が依存経由で付与する広告 ID 権限を除去する。
+         本アプリは広告を配信せず広告 ID を利用しないため、Play Console の
+         「広告 ID を使用しない」宣言と整合させる。 -->
+    <uses-permission
+        android:name="com.google.android.gms.permission.AD_ID"
+        tools:node="remove" />
 
     <!-- 写真から旅程を作成する際、ギャラリーの写真(EXIFの撮影日時・GPS位置情報)を
          システムファイル選択から読み取るために必要。Android 13(API 33)以降は

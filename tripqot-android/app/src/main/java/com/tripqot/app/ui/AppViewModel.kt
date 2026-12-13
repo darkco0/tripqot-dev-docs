@@ -467,7 +467,8 @@ class AppViewModel : ViewModel() {
 
     fun signIn(user: String, password: String) {
         val name = user.trim()
-        if (name.isBlank() || password.isBlank()) {
+        val pass = password.trim()
+        if (name.isBlank() || pass.isBlank()) {
             authMessage = "ユーザー名とパスワードを入力してください"
             return
         }
@@ -475,10 +476,10 @@ class AppViewModel : ViewModel() {
         authMessage = null
         viewModelScope.launch {
             try {
-                val result = doSignIn(name, password)
+                val result = doSignIn(name, pass)
                 if (result.isSignedIn) {
                     username = fetchCurrentUsername() ?: name
-                    pendingPasswordSave = name to password
+                    pendingPasswordSave = name to pass
                     authMessage = "ログインしました"
                     needConfirm = false
                     loadPlans()
@@ -594,7 +595,8 @@ class AppViewModel : ViewModel() {
     fun signUp(user: String, password: String, email: String) {
         val name = user.trim()
         val mail = email.trim()
-        if (name.isBlank() || password.isBlank()) {
+        val pass = password.trim()
+        if (name.isBlank() || pass.isBlank()) {
             authMessage = "ユーザー名とパスワードを入力してください"
             return
         }
@@ -602,7 +604,7 @@ class AppViewModel : ViewModel() {
             authMessage = it
             return
         }
-        passwordPolicyError(password)?.let {
+        passwordPolicyError(pass)?.let {
             authMessage = it
             return
         }
@@ -610,10 +612,10 @@ class AppViewModel : ViewModel() {
         authMessage = null
         viewModelScope.launch {
             try {
-                val result = doSignUp(name, password, mail)
+                val result = doSignUp(name, pass, mail)
                 if (result.isSignUpComplete) {
                     // 登録完了後はそのままログインして会員画面へ
-                    signInAfterRegistration(name, password)
+                    signInAfterRegistration(name, pass)
                 } else {
                     needConfirm = true
                     authMessage = "確認コードをメールに送信しました。メールを確認してコードを入力してください。"
@@ -627,6 +629,7 @@ class AppViewModel : ViewModel() {
     }
 
     fun confirmSignUp(user: String, code: String, password: String) {
+        val pass = password.trim()
         authBusy = true
         viewModelScope.launch {
             try {
@@ -635,8 +638,8 @@ class AppViewModel : ViewModel() {
                 if (result.isSignUpComplete) {
                     needConfirm = false
                     // メール確認後もそのままログインして会員画面へ
-                    if (password.isNotBlank()) {
-                        signInAfterRegistration(name, password)
+                    if (pass.isNotBlank()) {
+                        signInAfterRegistration(name, pass)
                     } else {
                         authMessage = "確認が完了しました。ログインしてください。"
                     }
@@ -776,11 +779,12 @@ class AppViewModel : ViewModel() {
      */
     fun confirmPasswordReset(userInput: String, code: String, newPassword: String) {
         val name = userInput.trim()
-        if (name.isBlank() || code.isBlank() || newPassword.isBlank()) {
+        val pass = newPassword.trim()
+        if (name.isBlank() || code.isBlank() || pass.isBlank()) {
             resetMessage = "確認コードと新しいパスワードを入力してください"
             return
         }
-        passwordPolicyError(newPassword)?.let {
+        passwordPolicyError(pass)?.let {
             resetMessage = it
             return
         }
@@ -788,12 +792,12 @@ class AppViewModel : ViewModel() {
         resetMessage = null
         viewModelScope.launch {
             try {
-                doConfirmResetPassword(name, newPassword, code.trim())
+                doConfirmResetPassword(name, pass, code.trim())
                 // 再設定後はそのままログインする
-                val result = doSignIn(name, newPassword)
+                val result = doSignIn(name, pass)
                 if (result.isSignedIn) {
                     username = fetchCurrentUsername() ?: name
-                    pendingPasswordSave = name to newPassword
+                    pendingPasswordSave = name to pass
                     resetCodeSent = false
                     authMessage = "パスワードを変更してログインしました"
                     loadPlans()
@@ -1372,7 +1376,8 @@ class AppViewModel : ViewModel() {
             detailPlan = cached
             detailBusy = false
             loadSpotCommentCounts(owner, planId)
-            refreshDetailInBackground(owner, planId, accessCode, countView = false)
+            // キャッシュ表示でも開いた時点で閲覧数を数える(Web版 [tripPlanID].tsx と同じ)。
+            refreshDetailInBackground(owner, planId, accessCode, countView = true)
             return
         }
 
@@ -3417,6 +3422,11 @@ class AppViewModel : ViewModel() {
             bbsPostMessage = "投稿するにはログインしてください"
             return
         }
+        // お知らせチャンネルは管理者のみ投稿可能(Web版 canCreateTopic と同じ)
+        if (channelId == CNL_ANNOUNCE && !isAdmin()) {
+            bbsPostMessage = "お知らせは管理者のみ投稿できます"
+            return
+        }
         if (title.isBlank() || content.isBlank()) {
             bbsPostMessage = "タイトルと本文を入力してください"
             return
@@ -4227,6 +4237,9 @@ class AppViewModel : ViewModel() {
         /** Web版 Constant.ts の recommendCategory / adminUsername と同じ値 */
         const val RECOMMEND_CATEGORY = "おすすめ"
         const val ADMIN_USERNAME = "admin"
+
+        /** お知らせチャンネル。管理者のみ投稿可能(Web版 Constant.ts の cnlAnnounce と同じ) */
+        const val CNL_ANNOUNCE = "announce"
 
         // Web版 TRIPPLAN_UPTYPE と同じ値
         const val UPTYPE_START = 1

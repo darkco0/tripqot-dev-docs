@@ -10,8 +10,42 @@ private let bbsAiName = "TripGPT"
 private let bbsMaxTopicLength = 60
 private let bbsAnonymousName = "名無しさん"
 
+/// お知らせチャンネル。管理者のみ投稿可能（Web版 Constant.ts の cnlAnnounce と同じ）。
+private let bbsCnlAnnounce = "announce"
+
 /// 掲示板画像の公開 S3 バケット（Web版 NEXT_PUBLIC_BBS_FILE_URL と同じ）。
 private let bbsFileUrl = "https://tqmaterial-net.s3.ap-northeast-1.amazonaws.com/bbs/"
+
+/// AWSDateTime(ISO8601) を解析する（小数秒あり/なしの両対応）。
+private func bbsParseIso(_ value: String?) -> Date? {
+    guard let value, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+    let withFractional = ISO8601DateFormatter()
+    withFractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    if let date = withFractional.date(from: value) { return date }
+    let plain = ISO8601DateFormatter()
+    plain.formatOptions = [.withInternetDateTime]
+    return plain.date(from: value)
+}
+
+/// Web版 components/utils.tsx の formatDateMdhs と同じ形式で整形する。
+/// 同年は "mon/d h:min"、跨年は "y/mon/d h:min"。
+private func bbsFormatDateMdhs(_ value: String?) -> String {
+    guard let date = bbsParseIso(value) else { return "" }
+    let cal = Calendar.current
+    let y = cal.component(.year, from: date)
+    let mon = cal.component(.month, from: date)
+    let d = cal.component(.day, from: date)
+    let h = cal.component(.hour, from: date)
+    let min = cal.component(.minute, from: date)
+    let prefix = y == cal.component(.year, from: Date()) ? "" : "\(y)/"
+    return "\(prefix)\(mon)/\(d) \(h):" + String(format: "%02d", min)
+}
+
+/// 直近1週間以内に更新されたかどうか（チャンネルの高亮表示に使う）。
+private func bbsUpdatedWithinAWeek(_ value: String?) -> Bool {
+    guard let date = bbsParseIso(value) else { return false }
+    return date > Date().addingTimeInterval(-7 * 24 * 60 * 60)
+}
 
 /// 本文中の画像プレースホルダ (img://filename) を実際の S3 URL に置換する（Web版 markdown.tsx と同じ）。
 private func resolveBbsImages(_ content: String?, postId: String?) -> String? {
@@ -107,21 +141,36 @@ private struct BbsChannelRow: View {
     let app: AppState
     let channel: BbsChannel
 
+    /// 直近1週間で更新があったチャンネルは高亮（淡い赤背景 + 赤丸）で目立たせる。
+    private var recent: Bool { bbsUpdatedWithinAWeek(channel.lastPostedOn) }
+
     var body: some View {
         Button {
             guard let id = channel.channelId else { return }
             app.navigate(.bbsChannel(channelId: id, channelName: bbsChannelName(channel)))
         } label: {
             HStack {
+                if recent {
+                    Circle()
+                        .fill(Color.red)
+                        .frame(width: 8, height: 8)
+                }
                 Text(bbsChannelName(channel))
                     .font(.subheadline.weight(.semibold))
                     .frame(maxWidth: .infinity, alignment: .leading)
+                // Web版 channel-row.tsx と同じく最終更新日時を表示する
+                let date = bbsFormatDateMdhs(channel.lastPostedOn)
+                if !date.isEmpty {
+                    Text(date)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
                 Text("\(channel.topicCount ?? 0) トピック")
                     .font(.caption2)
             }
             .padding(12)
             .frame(maxWidth: .infinity)
-            .background(Theme.surfaceLight)
+            .background(recent ? Color.red.opacity(0.12) : Theme.surfaceLight)
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .contentShape(Rectangle())
         }
@@ -159,13 +208,20 @@ struct BbsChannelView: View {
                     Divider()
                 }
 
+                // お知らせチャンネルは管理者のみ投稿可能（Web版 canCreateTopic と同じ）
+                let canCreateTopic = app.username != nil && (channelId != bbsCnlAnnounce || app.isAdmin)
                 Button {
                     showCreate = true
                 } label: {
                     Text("新しいトピック").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
-                .disabled(app.username == nil)
+                .disabled(!canCreateTopic)
+                if !canCreateTopic {
+                    Text(app.username == nil ? "投稿するにはログインしてください。" : "お知らせは管理者のみ投稿できます。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
 
                 if app.bbsTopicsBusy {
                     LoadingRow(text: "トピックを読み込み中…")

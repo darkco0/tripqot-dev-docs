@@ -373,7 +373,10 @@ final class AppState {
 
     /// ログイン。成功時はプロフィールを読み込む。
     func signIn(user: String, password: String) async {
-        guard !user.isEmpty, !password.isEmpty else {
+        // 入力の前後空白を除去してから送信する(Android 版と同じ)。
+        let name = user.trimmingCharacters(in: .whitespacesAndNewlines)
+        let pass = password.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, !pass.isEmpty else {
             authMessage = "ユーザー名とパスワードを入力してください"
             return
         }
@@ -381,11 +384,11 @@ final class AppState {
         authMessage = nil
         defer { authBusy = false }
         do {
-            let result = try await Amplify.Auth.signIn(username: user, password: password)
+            let result = try await Amplify.Auth.signIn(username: name, password: pass)
             if result.isSignedIn {
                 username = (try? await Amplify.Auth.getCurrentUser().username)
                 needConfirm = false
-                pendingPasswordSave = (user, password)
+                pendingPasswordSave = (name, pass)
                 await loadProfile()
             } else {
                 needConfirm = true
@@ -401,13 +404,17 @@ final class AppState {
     /// 会員登録。成功時は確認コード入力へ進む。
     func signUp(user: String, password: String, email: String) async {
         authMessage = nil
-        if let policy = passwordPolicyError(password) { authMessage = policy; return }
-        if let bad = emailFormatError(email) { authMessage = bad; return }
+        // 入力の前後空白を除去してから送信する(Android 版と同じ)。
+        let name = user.trimmingCharacters(in: .whitespacesAndNewlines)
+        let mail = email.trimmingCharacters(in: .whitespacesAndNewlines)
+        let pass = password.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let policy = passwordPolicyError(pass) { authMessage = policy; return }
+        if let bad = emailFormatError(mail) { authMessage = bad; return }
         authBusy = true
         defer { authBusy = false }
         do {
-            let options = AuthSignUpRequest.Options(userAttributes: [AuthUserAttribute(.email, value: email)])
-            _ = try await Amplify.Auth.signUp(username: user, password: password, options: options)
+            let options = AuthSignUpRequest.Options(userAttributes: [AuthUserAttribute(.email, value: mail)])
+            _ = try await Amplify.Auth.signUp(username: name, password: pass, options: options)
             needConfirm = true
         } catch {
             authMessage = friendlyAuthError(error)
@@ -416,14 +423,17 @@ final class AppState {
 
     /// 確認コードによる登録確定。
     func confirmSignUp(user: String, code: String, password: String?) async {
+        let name = user.trimmingCharacters(in: .whitespacesAndNewlines)
+        let confirmCode = code.trimmingCharacters(in: .whitespacesAndNewlines)
+        let pass = password?.trimmingCharacters(in: .whitespacesAndNewlines)
         authBusy = true
         authMessage = nil
         defer { authBusy = false }
         do {
-            _ = try await Amplify.Auth.confirmSignUp(for: user, confirmationCode: code)
+            _ = try await Amplify.Auth.confirmSignUp(for: name, confirmationCode: confirmCode)
             needConfirm = false
-            if let password, !password.isEmpty {
-                await signInAfterRegistration(name: user, password: password)
+            if let pass, !pass.isEmpty {
+                await signInAfterRegistration(name: name, password: pass)
             } else {
                 authMessage = "登録が完了しました。ログインしてください。"
             }

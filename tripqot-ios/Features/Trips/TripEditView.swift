@@ -27,7 +27,10 @@ struct TripEditView: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 12) {
+            // LazyVStack ではなく VStack を使う: 上部のメッセージ/エラー行が nil↔値で出入り
+            // すると LazyVStack の要素同一性が崩れ、スクロールが先頭へ跳ぶ(公開/開始地点/
+            // 終了地点を触った時に発生)。VStack は全要素を保持しスクロール位置が安定する。
+            VStack(alignment: .leading, spacing: 12) {
                 if app.editBusy && plan == nil {
                     LoadingRow(text: "旅程を読み込み中…")
                 }
@@ -151,9 +154,11 @@ struct TripEditView: View {
             .filter { !$0.isEmpty }
     }
 
-    /// plan の更新に合わせて入力状態を同期する（Android の remember(plan.updatedOn) 相当）。
+    /// plan の更新に合わせて入力状態を同期する（Android の remember(planKey) 相当）。
+    /// キーは updatedOn ではなく tripPlanID にする: 公開/保存のたびに updatedOn が変わり
+    /// 入力途中の値が初期化されて画面が跳ぶのを防ぐ。
     private func syncFields() {
-        let key = "\(app.editPlan?.tripPlanID ?? "")#\(app.editPlan?.updatedOn ?? "")"
+        let key = app.editPlan?.tripPlanID ?? ""
         if key == syncedKey { return }
         syncedKey = key
         guard let plan = app.editPlan else {

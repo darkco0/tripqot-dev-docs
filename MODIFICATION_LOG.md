@@ -3,6 +3,23 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-13 — 掲示板改修・閲覧数・入力トリム・編集スクロール修正（Android / iOS 双端同步 + バックエンド）
+
+- 版本：Android `versionCode 24→25` / `versionName 1.1.4→1.1.5`；iOS `MARKETING_VERSION 1.0.1`（build 次回 CI の `GITHUB_RUN_NUMBER`）；バックエンド `postBbs` Lambda 更新
+- 范围：Android + iOS + 后端（`app/amplify/backend/function/postBbs`）
+- 内容：
+  1. **閲覧数（已阅次数）**：Android でキャッシュ済み旅程を再度開いた際にも閲覧数を加算するよう修正（`AppViewModel.openPlanDetail` のキャッシュ分岐を `refreshDetailInBackground(..., countView = true)` に変更）。iOS は既に実装済みのため変更なし。
+  2. **入力トリム（login/注册）**：ユーザー名・パスワード・メールアドレスの前後空白を送信前に除去。Android は `signIn`/`signUp`/`confirmSignUp`/`confirmPasswordReset`、iOS は `AppState` の `signIn`/`signUp`/`confirmSignUp` で `trim()` / `trimmingCharacters(in: .whitespacesAndNewlines)`。
+  3. **旅程編集ページのスクロール巻き戻り**：Android `TripEditScreen` の `remember` key を `plan.updatedOn` → `plan.tripPlanID` に変更し、リスト各 `item` に安定 key を付与（`rememberLazyListState` 併用）。iOS `TripEditView` は `LazyVStack`→`VStack`、`syncFields()` の key を `planID` に変更。これで「公開」・「開始地点」・「終了地点」タップ時の先頭への巻き戻りを解消。
+  4. **掲示板（掲示板）**：
+     - 4-1 通知ベルの赤ドットを拡大（Android `Badge` 12dp・`error` 色、iOS `Circle` 12pt + 枠線）。
+     - 4-2 掲示板一覧に最終更新日を Web 版と同形式（`formatDateMdhs` / `bbsFormatDateMdhs`）で表示。
+     - 4-3 1週間以内に更新があった板はハイライト + 赤ドット表示（`isUpdatedWithinAWeek` / `bbsUpdatedWithinAWeek`）。
+     - 4-4 「お知らせ」板は **admin のみ投稿可**。Android/iOS で投稿 UI を admin 限定にし、**バックエンド `postBbs` でも強制**（`CNL_ANNOUNCE` かつ非 admin は `E09` で拒否）。admin 投稿時は **全ユーザーへ站内通知を配信**（`broadcastAnnouncement`：User テーブルを scan し、admin/AI/匿名を除く各ユーザーへ `addNotification` で通知行を作成）。
+     - 4-5 站内通知からスマホ push への連携は **本次未実装**（後日別途対応。Android に FCM、iOS に APNs アップロード、バックエンド push 送信の新規実装が必要）。
+- 検証：Android `:app:compileReleaseKotlin` 成功・`bundleRelease`（R8 minify）成功して AAB 生成を確認。iOS は `macos-26` CI でビルド検証。バックエンドは `node --check` 通過。
+- 備考：Android は `alpha`（closed testing）へアップロード後、テスター確認を経て production 昇格。iOS は CI build 後 `deploy_testflight` を手動 dispatch。
+
 ## 2026-12-13 — 接入 Firebase Analytics（Google Analytics 利用状況トラッキング・Android / iOS 双端同步）
 
 - 版本：无版本变更（构建/配置；下次发版带出）

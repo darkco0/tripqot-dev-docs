@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -72,32 +73,40 @@ fun TripEditScreen(vm: AppViewModel, route: AppRoute.TripEdit) {
 
     val plan = vm.editPlan
 
-    // 「保存」ボタンで基本情報もまとめて保存できるよう、入力状態を画面側で保持する
-    var name by remember(plan?.updatedOn) { mutableStateOf(plan?.tripPlanName ?: "") }
-    var tags by remember(plan?.updatedOn) { mutableStateOf(plan?.tripPlanTags?.joinToString(",") ?: "") }
-    var description by remember(plan?.updatedOn) { mutableStateOf(plan?.description ?: "") }
-    var expenses by remember(plan?.updatedOn) { mutableStateOf(plan?.tripExpenses?.toString() ?: "") }
-    var unit by remember(plan?.updatedOn) { mutableStateOf(plan?.tripExpensesUnit ?: "") }
-    var startAt by remember(plan?.updatedOn) { mutableStateOf(plan?.startAt ?: "") }
+    // 「保存」ボタンで基本情報もまとめて保存できるよう、入力状態を画面側で保持する。
+    // キーは updatedOn ではなく tripPlanID にする: 公開/保存のたびに updatedOn が変わり
+    // 入力中の値が初期化されてしまう(スクロール位置の跳びの一因)のを防ぐ。
+    val planKey = plan?.tripPlanID
+    var name by remember(planKey) { mutableStateOf(plan?.tripPlanName ?: "") }
+    var tags by remember(planKey) { mutableStateOf(plan?.tripPlanTags?.joinToString(",") ?: "") }
+    var description by remember(planKey) { mutableStateOf(plan?.description ?: "") }
+    var expenses by remember(planKey) { mutableStateOf(plan?.tripExpenses?.toString() ?: "") }
+    var unit by remember(planKey) { mutableStateOf(plan?.tripExpensesUnit ?: "") }
+    var startAt by remember(planKey) { mutableStateOf(plan?.startAt ?: "") }
+
+    // メッセージ/エラー行の出入りでリストが先頭方向へ跳ぶのを防ぐため、
+    // 各 item に安定キーを付け、スクロール状態を保持する。
+    val listState = rememberLazyListState()
 
     LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (vm.editBusy && plan == null) {
-            item { LoadingRow("旅程を読み込み中…") }
+            item(key = "loading") { LoadingRow("旅程を読み込み中…") }
         }
-        vm.editError?.let { item { ErrorText(it) } }
-        vm.editMessage?.let { item { Text(it, style = MaterialTheme.typography.bodySmall) } }
+        vm.editError?.let { item(key = "error") { ErrorText(it) } }
+        vm.editMessage?.let { item(key = "message") { Text(it, style = MaterialTheme.typography.bodySmall) } }
 
         if (plan == null) {
-            item { Text("旅程を読み込めませんでした。", style = MaterialTheme.typography.bodySmall) }
+            item(key = "empty") { Text("旅程を読み込めませんでした。", style = MaterialTheme.typography.bodySmall) }
             return@LazyColumn
         }
 
-        item {
+        item(key = "title") {
             Text(
                 text = "旅程を編集",
                 style = MaterialTheme.typography.titleLarge,
@@ -105,7 +114,7 @@ fun TripEditScreen(vm: AppViewModel, route: AppRoute.TripEdit) {
             )
         }
 
-        item {
+        item(key = "attributes") {
             AttributesCard(
                 vm = vm,
                 name = name,
@@ -120,21 +129,21 @@ fun TripEditScreen(vm: AppViewModel, route: AppRoute.TripEdit) {
                 onUnitChange = { unit = it },
             )
         }
-        item {
+        item(key = "startat") {
             StartAtCard(
                 vm = vm,
                 startAt = startAt,
                 onStartAtChange = { startAt = it },
             )
         }
-        item { PlanPhotosCard(vm, plan) }
+        item(key = "photos") { PlanPhotosCard(vm, plan) }
 
         val routes = plan.routes ?: emptyList()
-        itemsIndexed(routes) { index, r ->
+        itemsIndexed(routes, key = { index, _ -> "route-$index" }) { index, r ->
             RouteEditCard(vm, plan, index, r)
         }
 
-        item {
+        item(key = "add-route") {
             OutlinedButton(
                 // バックエンドは routeIndex の直後へ挿入する。末尾追加は lastIndex
                 // （Web の AddRouteButton と同じ）。routes.size だと越界で「データ不正」。
@@ -145,9 +154,9 @@ fun TripEditScreen(vm: AppViewModel, route: AppRoute.TripEdit) {
             }
         }
 
-        item { PublishCard(vm, plan) }
+        item(key = "publish") { PublishCard(vm, plan) }
 
-        item {
+        item(key = "save") {
             Button(
                 onClick = {
                     vm.saveEditAndPreview(
@@ -1092,16 +1101,18 @@ private enum class SpotPickTarget { Start, End }
 @Composable
 private fun PublishCard(vm: AppViewModel, plan: TripPlan) {
     val flatSpots = flattenSpots(plan)
-    var accessLevel by remember(plan.updatedOn) {
+    // updatedOn ではなく tripPlanID をキーにし、公開保存のたびに値が初期化されないようにする。
+    val planKey = plan.tripPlanID
+    var accessLevel by remember(planKey) {
         mutableStateOf(plan.accessLevel ?: "private")
     }
-    var startSpotID by remember(plan.updatedOn) {
+    var startSpotID by remember(planKey) {
         mutableStateOf(plan.publicSettings?.startSpotID ?: "")
     }
-    var endSpotID by remember(plan.updatedOn) {
+    var endSpotID by remember(planKey) {
         mutableStateOf(plan.publicSettings?.endSpotID ?: "")
     }
-    var isHideTime by remember(plan.updatedOn) {
+    var isHideTime by remember(planKey) {
         mutableStateOf(plan.publicSettings?.isHideTime ?: false)
     }
     var picking by remember { mutableStateOf<SpotPickTarget?>(null) }

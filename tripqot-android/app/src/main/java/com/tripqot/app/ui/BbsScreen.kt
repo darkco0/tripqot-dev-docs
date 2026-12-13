@@ -1,20 +1,25 @@
 package com.tripqot.app.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -34,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -45,8 +51,38 @@ private const val AI_NAME = "TripGPT"
 private const val MAX_TOPIC_LENGTH = 60
 private const val ANONYMOUS_NAME = "名無しさん"
 
+/** お知らせチャンネル。管理者のみ投稿可能(Web版 Constant.ts の cnlAnnounce と同じ) */
+private const val CNL_ANNOUNCE = "announce"
+
 /** 掲示板画像の公開 S3 バケット(Web版 NEXT_PUBLIC_BBS_FILE_URL と同じ) */
 private const val BBS_FILE_URL = "https://tqmaterial-net.s3.ap-northeast-1.amazonaws.com/bbs/"
+
+/**
+ * Web版 components/utils.tsx の formatDateMdhs と同じ形式で日時を整形する。
+ * 同年は "mon/d h:min"、跨年は "y/mon/d h:min"。
+ */
+private fun formatDateMdhs(datestr: String?): String {
+    if (datestr.isNullOrBlank()) return ""
+    val dt = try {
+        java.time.Instant.parse(datestr).atZone(java.time.ZoneId.systemDefault())
+    } catch (_: Exception) {
+        return ""
+    }
+    val now = java.time.ZonedDateTime.now()
+    val prefix = if (dt.year == now.year) "" else "${dt.year}/"
+    return "$prefix${dt.monthValue}/${dt.dayOfMonth} ${dt.hour}:%02d".format(dt.minute)
+}
+
+/** 直近1週間以内に更新されたかどうか(チャンネルの高亮表示に使う) */
+private fun isUpdatedWithinAWeek(datestr: String?): Boolean {
+    if (datestr.isNullOrBlank()) return false
+    val dt = try {
+        java.time.Instant.parse(datestr)
+    } catch (_: Exception) {
+        return false
+    }
+    return dt.isAfter(java.time.Instant.now().minus(java.time.Duration.ofDays(7)))
+}
 
 /** 本文中の画像プレースホルダ (img://filename) を実際の S3 URL に置換する(Web版 markdown.tsx と同じ)。 */
 private fun resolveBbsImages(content: String?, postId: String?): String? {
@@ -125,25 +161,51 @@ fun BbsHomeScreen(vm: AppViewModel) {
 @Composable
 private fun ChannelRow(vm: AppViewModel, channel: BbsChannel) {
     val id = channel.channelId ?: return
+    // 直近1週間で更新があったチャンネルは高亮(淡い赤背景 + 赤丸)で目立たせる
+    val recent = isUpdatedWithinAWeek(channel.lastPostedOn)
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .clickable {
                 vm.navigate(AppRoute.BbsChannel(id, channelName(channel)))
             },
+        colors = if (recent) {
+            CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+        } else {
+            CardDefaults.cardColors()
+        },
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (recent) {
+                Box(
+                    modifier = Modifier
+                        .padding(end = 6.dp)
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.error),
+                )
+            }
             Text(
                 text = channelName(channel),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
             )
+            // Web版 channel-row.tsx と同じく最終更新日時を表示する
+            formatDateMdhs(channel.lastPostedOn).takeIf { it.isNotBlank() }?.let { date ->
+                Text(
+                    text = date,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(end = 8.dp),
+                )
+            }
             Text(
                 text = "${channel.topicCount ?: 0} トピック",
                 style = MaterialTheme.typography.labelSmall,
@@ -201,12 +263,27 @@ fun BbsChannelScreen(vm: AppViewModel, route: AppRoute.BbsChannel) {
         }
 
         item {
+            // お知らせチャンネルは管理者のみ投稿可能(Web版 canCreateTopic と同じ)
+            val canCreate =
+                vm.username != null && (route.channelId != CNL_ANNOUNCE || vm.isAdmin())
             Button(
                 onClick = { showCreate = true },
-                enabled = vm.username != null,
+                enabled = canCreate,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text("新しいトピック")
+            }
+            if (!canCreate) {
+                Text(
+                    text = if (vm.username == null) {
+                        "投稿するにはログインしてください。"
+                    } else {
+                        "お知らせは管理者のみ投稿できます。"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
             }
         }
 

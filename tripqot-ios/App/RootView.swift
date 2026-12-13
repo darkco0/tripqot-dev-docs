@@ -63,10 +63,15 @@ private struct TopBar: View {
                         Image(systemName: "bell")
                             .font(.title3)
                         if app.hasUnreadNotifications {
+                            // Android 版の Badge(size 12dp) に合わせて大きめの赤丸にする。
+                            // 白い縁取りを付けて視認性を高める。
                             Circle()
                                 .fill(Color.red)
-                                .frame(width: 8, height: 8)
-                                .offset(x: 4, y: -2)
+                                .frame(width: 12, height: 12)
+                                .overlay(
+                                    Circle().stroke(Theme.surfaceLight, lineWidth: 2)
+                                )
+                                .offset(x: 5, y: -5)
                         }
                     }
                 }
