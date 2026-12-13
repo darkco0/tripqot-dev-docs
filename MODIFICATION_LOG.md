@@ -3,6 +3,18 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-13 — 修正 deploy_testflight：App Store Connect 无法用 API Key 创建 App 记录（改为一次性人工创建 + 前置校验）
+
+- 版本：无版本变更（iOS 发布链路）
+- 范围：**Apple/iOS CI**（`app-store-assets/fastlane/Fastfile`）
+- 内容：
+  1. **现象（第二次失败）**：上一条新增的 `produce(api_key: ...)` 在 run `49064410780` 中 `build` 通过、`deploy_testflight` **失败**，报 `[!] Could not find option 'api_key' in the list of available options: username, app_identifier, ...`——**fastlane 2.242.0 的 `produce` 不接受 `api_key` 参数**。
+  2. **根因（版本能力缺口）**：`api_key` 支持仅在较新版本（master）才加入 `produce`，2.242.0 尚无。
+  3. **根因（平台硬限制，决定性）**：即便去掉 `api_key:`，`produce` 的 App 创建也走**旧 iTunes Connect API（Apple ID 会话 + 2FA）**，无法用 API Key 鉴权，在 CI 中会退化为交互式登录而失败。**Apple 官方 App Store Connect API 不提供“新建 App 记录”接口（`POST /v1/apps` 返回 403）**，任何角色 / 任何 Key 均不可创建。即：**App 记录的一次性创建只能人工完成**。
+  4. **修复**：从 `Fastfile` 移除 `produce` 块（其上保留“为何不能自动创建”的说明注释），改为在 `upload_to_testflight` 前用 `Spaceship::ConnectAPI::App.find("com.tripqot.app")` 做**前置校验**——不存在则以清晰的 `UI.user_error!` 提示“请在 App Store Connect Web UI 一次性手动作成”。（参照/更新 App 的 GET、`sigh`、`upload_to_testflight` 均由 API Key 支持，不受此限制。）
+- 验证：待（a）在 App Store Connect Web UI 一次性创建 `com.tripqot.app` 的 App 记录后，（b）`workflow_dispatch` 复跑确认 `upload_to_testflight` 通过（TestFlight 出现构建）。
+- 关联：修正上一条（原方案 `produce(api_key:)` 不可行）。
+
 ## 2026-12-13 — 修复 deploy_testflight：App Store Connect 缺少 App 记录导致 upload_to_testflight 失败
 
 - 版本：无版本变更（iOS 发布链路）

@@ -89,7 +89,9 @@ tripqot_dev/
      1. 用 App Store Connect API Key（`.p8`）鉴权；
      2. 建立临时 keychain，**导入预置的 Apple Distribution `.p12`**（不再用 `cert` 新发证书，避免配额耗尽）；
      3. `sigh` 生成/复用描述文件 `tripqot AppStore Profile`；
-     4. `increment_build_number`（用 `GITHUB_RUN_NUMBER`）→ `build_app`（手动签名，`export_method: app-store`）→ `upload_to_testflight`。
+     4. `increment_build_number`（用 `GITHUB_RUN_NUMBER`）→ `build_app`（手动签名，`export_method: app-store`）；
+     5. 校验 App Store Connect 上**已存在** `com.tripqot.app` 的 App 记录（不存在则报错并提示人工创建，见「手順 B · 前置检查」）；
+     6. `upload_to_testflight`——上传 `.ipa` 到 TestFlight（`skip_waiting_for_build_processing: true`）。
 
 ---
 
@@ -143,9 +145,10 @@ CI 运行所需的 6 个 Secrets（均为不透明注入，明文不入库）：
 3. 等待 `build` 通过后，`deploy_testflight` 会自动执行：签名 → 打包 `.ipa` → 上传 TestFlight。
 4. 上传成功后（`skip_waiting_for_build_processing: true`，不会等待处理完成），到 **App Store Connect → TestFlight** 查看构建（一般数分钟内可处理完成）。
 
-**前置检查（关键）**：若 `deploy_testflight` 在 `sigh`/上传步骤报
-`Could not find App / App Identifier 'com.tripqot.app'`，说明 **App Store Connect 尚未创建该 App 记录**——这是 Apple 平台限制，只能用网页手动创建：
-> App Store Connect →「我的 App」→「+」新建 App → 选择 Bundle ID `com.tripqot.app`（平台 iOS）→ 填写名称等。
+**前置检查（关键 · 一次性人工步骤）**：App Store Connect 上**必须**已存在 `com.tripqot.app` 的 App 记录。**该记录无法由 API Key / CI 自动创建**——Apple 官方 App Store Connect API 不提供“新建 App”接口（`POST /v1/apps` 返回 403），fastlane `produce` 的创建走 Apple ID + 2FA 会话（仅供人工、无法在 CI 运行）。因此首次发布前请**人工**在网页创建：
+1. 登录 [App Store Connect](https://appstoreconnect.apple.com) → **我的 App / My Apps → ➕ → 新建 App / New App**；
+2. 平台选 **iOS**；名称填 **`tripqot`**；主要语言（Primary Language）选 **日语**（与 `Info.plist` 的 `CFBundleDevelopmentRegion: ja` 一致）；**SKU** 自定义（如 `tripqot-ios`）；**Bundle ID** 选择 **`com.tripqot.app`**（已在 Dev Portal 注册，须与 `project.yml` 一致）→ 创建。
+> 创建完成后 `deploy_testflight` 即可用 API Key 正常签名并上传。若上传前仍报 `Couldn't find app 'com.tripqot.app'`，多为 Bundle ID 选择不符或 API Key 权限不足（需 **App Manager 或 Admin** 角色）。
 
 ### 手順 C：把测试者加入 TestFlight（本次目标账号 `huang_hzcn@msn.com`）
 > 前置：App 记录已创建，且至少有一个构建上传成功。
@@ -184,11 +187,10 @@ CI 运行所需的 6 个 Secrets（均为不透明注入，明文不入库）：
 ## 8. 当前状态与待办（截至 2026-12-13）
 
 - ✅ iOS 全部画面已从 Android 移植完毕（18 个路由 / 全部功能对齐）。
-- ✅ 云端 `build`（编译验证）**通过**（run `49045667607`，commit `e8a373c`）。
-- ✅ 与 Android 功能对等审计：路由 18/18 一致，功能约 98%+ 對齐；无实质缺失。
-- ⏳ **待人工**：在 App Store Connect 创建 App 记录（Bundle ID `com.tripqot.app`）——API 无法自动创建。
-- ⏳ **待人工**：App 记录创建并上传构建后，按「手順 C」加入测试者 `huang_hzcn@msn.com`。
-- ⏳ 待办：`workflow_dispatch` 复跑以验证签名链路 `cert(.p12 导入) → sigh → build_app → upload` 全通。
+- ✅ 云端 `build`（编译验证）**通过**（修复 15+ 编译错误后，run `49060434641` / `49064410780` / commit `3b9cd75`）。
+- ✅ 签名 / 归档链路验证通过（run `49061281270`：`create_keychain → import_certificate → sigh → increment_build_number → build_app` 归档并导出签名 IPA 均成功）。
+- ⚠️ **明确限制**：App Store Connect 的 App 记录**无法由 CI 自动创建**（Apple API 限制，见「手順 B · 前置检查」）。已移除 `produce`，改为前置校验 + 提示；**待人工一次性创建 `com.tripqot.app` 记录**后，`upload_to_testflight` 才能成功。
+- ⏳ App 记录创建并上传构建后，按「手順 C」加入测试者 `huang_hzcn@msn.com`。
 
 ---
 

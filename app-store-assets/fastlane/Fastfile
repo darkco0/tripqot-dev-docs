@@ -85,21 +85,20 @@ platform :ios do
       }
     )
 
-    # ---- App Store Connect にアプリレコードを作成 ----
-    # upload_to_testflight は「App Store Connect 上のアプリ」が既に存在しないと
-    # "Couldn't find app ... on App Store Connect" で失敗する。
-    # produce でアプリレコードを作成しておく（Dev Portal の Bundle ID は
-    # 既に登録済みのため skip_devcenter: true で ASC 側のみ作成する）。
-    # 初回は作成、2 回目以降は既存アプリを検出して冪等にスキップされる。
-    produce(
-      api_key: api_key,
-      app_identifier: "com.tripqot.app",
-      app_name: "tripqot",
-      app_version: "1.0.0",
-      sku: "tripqot-ios",
-      company_name: "tripqot",
-      skip_devcenter: true
-    )
+    # ---- App Store Connect のアプリレコード確認（自動作成は不可） ----
+    # 重要: Apple の App Store Connect API では「アプリレコードの新規作成」が
+    # できません（POST /v1/apps は 403。API Key で可能なのは既存アプリの参照/
+    # 更新のみ）。fastlane の produce も同様で、アプリ作成は旧 iTunes Connect
+    # API（Apple ID セッション + 2FA）経由しか対応しておらず CI では実行できません。
+    # したがって com.tripqot.app のアプリレコードは App Store Connect の Web UI
+    # （My Apps > + > New App）で一度だけ手動作成しておく必要があります
+    # （Bundle ID は Dev Portal に登録済み）。
+    # 未作成のまま upload_to_testflight を実行すると
+    # "Couldn't find app ... on App Store Connect" で失敗します。
+    unless Spaceship::ConnectAPI::App.find("com.tripqot.app")
+      UI.user_error!("App Store Connect に 'com.tripqot.app' のアプリレコードがありません。" \
+                     "App Store Connect の Web UI（My Apps > + > New App）で一度だけ手動作成してください。")
+    end
 
     # ---- TestFlight アップロード ----
     upload_to_testflight(
