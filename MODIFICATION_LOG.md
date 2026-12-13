@@ -3,6 +3,18 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-13 — 修复 deploy_testflight：App Store Connect 缺少 App 记录导致 upload_to_testflight 失败
+
+- 版本：无版本变更（iOS 发布链路）
+- 范围：**Apple/iOS CI**（`app-store-assets/fastlane/Fastfile`）
+- 内容：
+  1. **现象**：`build` 任务云端编译**首次通过**（run `49060434641`）；`workflow_dispatch` 全流程 run `49061281270` 中 `build` 通过，但 `deploy_testflight` **失败**，日志尾部为 `[!] Couldn't find app 'com.tripqot.app' on the account of '' on App Store Connect`（`fastlane finished with errors`，失败步骤 = 第 8 步 `upload_to_testflight`）。
+  2. **已确认可用**：`create_keychain` → `import_certificate` → `sigh`（Found 1 matching profile / downloaded & installed）→ `increment_build_number`（25）→ `build_app`（ARCHIVE + 导出签名 IPA 均成功："Successfully exported and signed the ipa file"）全通过。签名（Apple Distribution + `tripqot AppStore Profile`）链路无问题。
+  3. **根因**：`upload_to_testflight`（pilot）要求 App Store Connect 上**已存在** `com.tripqot.app` 的 App 记录；该记录从未创建（原计划为人工在 ASC 创建），故 pilot 找不到 App 而失败。
+  4. **修复**：在 `Fastfile` 的 `upload_to_testflight` 之前新增 `produce(...)` 自动创建 ASC App 记录：`api_key: api_key` / `app_identifier: "com.tripqot.app"` / `app_name: "tripqot"`（与两端 `CFBundleDisplayName`・`app_name` 一致）/ `app_version: "1.0.0"`（与 `MARKETING_VERSION` 一致）/ `sku: "tripqot-ios"` / `company_name: "tripqot"`（Team 的首个 App，必需）/ `skip_devcenter: true`（Bundle ID 已在 Dev Portal 注册，仅创建 ASC 侧）。`produce` 幂等：初回创建，后续检测到既存 App 则跳过。
+- 验证：待 `workflow_dispatch` 复跑确认 `produce` 创建成功且 `upload_to_testflight` 通过（TestFlight 出现构建）。
+- 关联：上一条（修复 15+ 编译错误使 `build` 通过）。
+
 ## 2026-12-13 — 修复 iOS CI build 任务首次真实编译暴露的 15+ 编译错误
 
 - 版本：无版本变更（iOS 编译修正）

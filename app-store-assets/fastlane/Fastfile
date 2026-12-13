@@ -85,6 +85,22 @@ platform :ios do
       }
     )
 
+    # ---- App Store Connect にアプリレコードを作成 ----
+    # upload_to_testflight は「App Store Connect 上のアプリ」が既に存在しないと
+    # "Couldn't find app ... on App Store Connect" で失敗する。
+    # produce でアプリレコードを作成しておく（Dev Portal の Bundle ID は
+    # 既に登録済みのため skip_devcenter: true で ASC 側のみ作成する）。
+    # 初回は作成、2 回目以降は既存アプリを検出して冪等にスキップされる。
+    produce(
+      api_key: api_key,
+      app_identifier: "com.tripqot.app",
+      app_name: "tripqot",
+      app_version: "1.0.0",
+      sku: "tripqot-ios",
+      company_name: "tripqot",
+      skip_devcenter: true
+    )
+
     # ---- TestFlight アップロード ----
     upload_to_testflight(
       api_key: api_key,
