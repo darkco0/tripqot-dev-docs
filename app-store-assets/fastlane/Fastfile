@@ -63,7 +63,12 @@ platform :ios do
     # ---- ビルド & 署名（手動署名） ----
     # aws-sdk-swift / smithy-swift は Swift Package のビルドツールプラグイン
     # (SmithyCodeGeneratorPlugin) を使う。CI の非対話環境ではプラグイン検証が
-    # 失敗し archive が落ちるため、検証をスキップする。
+    # 失敗し archive が落ちるため、検証をスキップする（xcargs）。
+    # また codesigning_identity を渡すと CODE_SIGN_IDENTITY が全ターゲットへ
+    # 上書きされ、SPM パッケージ内のツール実行ファイルが
+    # "requires a development team" で archive に失敗する。アプリ本体の署名は
+    # project.yml（CODE_SIGN_IDENTITY / DEVELOPMENT_TEAM / PROFILE）と下記
+    # export_options で指定するため、ここでは上書きしない。
     build_app(
       project: "../tripqot-ios/tripqot.xcodeproj",
       scheme: "tripqot",
@@ -71,7 +76,6 @@ platform :ios do
       clean: true,
       output_directory: "./build",
       output_name: "tripqot.ipa",
-      codesigning_identity: "Apple Distribution",
       xcargs: "-skipPackagePluginValidation -skipMacroValidation",
       export_options: {
         signingStyle: "manual",
