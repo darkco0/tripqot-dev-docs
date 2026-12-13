@@ -3,6 +3,18 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-13 — 接入 Firebase Analytics（Google Analytics 利用状況トラッキング・Android / iOS 双端同步）
+
+- 版本：无版本变更（构建/配置；下次发版带出）
+- 范围：Android + iOS
+- 背景：`tripqot-android/app/google-services.json` 与 `tripqot-ios/App/GoogleService-Info.plist` 位置符合 Firebase 约定，但两端均未集成 Firebase SDK / 插件，Analytics 不会上报。
+- 内容：
+  1. **Android**：根 `build.gradle.kts` 增加 `com.google.gms.google-services` プラグイン(4.4.4)；`app/build.gradle.kts` 应用该插件并新增 `firebase-bom:33.7.0` + `firebase-analytics` 依赖。初始化由 google-services 插件生成的资源 + Firebase `ContentProvider` 自动完成，无需改代码。
+  2. **iOS**：`project.yml` 新增 Firebase SwiftPM 包(`firebase-ios-sdk`，固定 `exactVersion 12.19.3`) 及 `FirebaseAnalytics` / `FirebaseCore` 产品依赖；`App/AppDelegate.swift` 在 `didFinishLaunchingWithOptions` 调用 `FirebaseApp.configure()`；`App/GoogleService-Info.plist` 将 `IS_ANALYTICS_ENABLED` 由 `false` 改为 `true`。
+- 版本选择：iOS 固定 12.x 系最终版（13.x 要求 Xcode 26.2+，12.x 可在更广 Xcode 解析，与 Amplify 固定 2.58.2 同理，因 `.xcodeproj` / `Package.resolved` 不入库）；Android 用 BoM 33.7.0（与 AGP 8.5.2 / compileSdk 36 兼容），Kotlin 使用本体模块而非 KTX。
+- 验证：Android 本地 `gradlew :app:assembleDebug`（`processDebugGoogleServices` 通过 → google-services.json 被解析且包名 `com.tripqot.apk` 匹配；`checkDebugAarMetadata` 通过 → Firebase 依赖解析成功；`compileDebugKotlin` 通过）。iOS 由 `macos-26` CI（push `tripqot-ios/**` 触发 build job）用 XcodeGen 解析 SwiftPM 并编译验证。
+- 备注：包名匹配以 Firebase 控制台注册为准（Android `com.tripqot.apk` / iOS `com.tripqot.app`）。
+
 ## 2026-12-13 — iOS 输出合规：Info.plist 增加 `ITSAppUsesNonExemptEncryption = false`
 
 - 版本：无版本变更（仅配置）

@@ -4,6 +4,8 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+    // google-services.json を読み込み、Firebase の初期化リソースを生成する
+    id("com.google.gms.google-services")
     id("com.github.triplet.play")
 }
 
@@ -135,6 +137,12 @@ dependencies {
 
     // Play ストア更新検出(In-App Updates) → ダイアログからストアへ誘導
     implementation("com.google.android.play:app-update-ktx:2.1.0")
+
+    // ---- Firebase (Google Analytics による利用状況トラッキング) ----
+    // BoM で各種 Firebase ライブラリのバージョンを揃える。Kotlin では KTX ではなく
+    // 本体モジュール(firebase-analytics)を使用する。初期化は自動(ContentProvider)。
+    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
+    implementation("com.google.firebase:firebase-analytics")
 
     // ---- AWS Amplify (Cognito / AppSync / S3 Storage) ----
     implementation("com.amplifyframework:core:2.32.0")
