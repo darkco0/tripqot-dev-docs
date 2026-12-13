@@ -3,6 +3,18 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-13 — 修复 TestFlight 上传校验：改用 iOS 26 SDK ランナー + 补齐 App 图标与 iPad 方向
+
+- 版本：无版本变更（iOS 发布链路）
+- 范围：**Apple/iOS CI**（`.github/workflows/ios-release.yml`）+ iOS 工程（`tripqot-ios/Resources/Info.plist`・`Resources/Assets.xcassets/AppIcon.appiconset/*`）
+- 背景：用户按上一条提示在 App Store Connect Web UI 一次性手动作成 App 记录（名 `tripqot` / Bundle `com.tripqot.app` / SKU `tripqot-ios` / 主语言 日本語 / Apple ID `6846624477`）。随后 `workflow_dispatch` 复跑 run `49067897032`：`build` **通过**，`deploy_testflight` 的**前置校验通过**（日志 `Ready to upload new build to TestFlight (App: 6846624477)`，证明签名/归档/连接链路已全部打通），但 **Apple 上传校验失败（5 个 error，上传步骤 `upload_to_testflight`）**。本次逐项修复：
+  1. **SDK 版本不足**：`SDK version issue. This app was built with the iOS 18.5 SDK. ... must be built with the iOS 26 SDK or later, included in Xcode 26 or later`。Apple 自 2026 年起强制以 iOS 26 SDK / Xcode 26+ 构建。→ 将 workflow 两个 job 的 `runs-on: macos-15`（Xcode 16.4 / iOS 18.5 SDK）改为 **`macos-26`**（Xcode 26.x / iOS 26 SDK）。
+  2. **缺 App 图标**：`Missing required icon file ... iPhone ... '120x120'` 与 `... iPad ... '152x152'`。根因：`AppIcon.appiconset/Contents.json` 仅声明 1 条 `1024x1024`（universal/platform ios）却**无 `filename`、目录内无任何 PNG**。→ 生成真实 **1024×1024 不透明 PNG**（`AppIcon-1024.png`，蓝底白色地图钉，`Format24bppRgb` 无透明通道、无圆角），并在 `Contents.json` 补 `"filename": "AppIcon-1024.png"`。Xcode 14+ 单尺寸图标会据此自动生成 iPhone/iPad 所需全部尺寸。
+  3. **缺 `CFBundleIconName`**：`Missing Info.plist value ... 'CFBundleIconName'`。→ 在 `Info.plist` 显式加入 `<key>CFBundleIconName</key><string>AppIcon</string>`（与 `ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon` 一致）。
+  4. **iPad 方向不全**：`Invalid bundle ... UISupportedInterfaceOrientations ... need ... PortraitUpsideDown ... for iPad multitasking`。原 `Info.plist` 仅 3 个方向。→ 补 `UIInterfaceOrientationPortraitUpsideDown`，使 `UISupportedInterfaceOrientations` 含 **Portrait / PortraitUpsideDown / LandscapeLeft / LandscapeRight 全 4 个方向**（同时满足 iPad 多任务要求）。
+- 验证：待 `workflow_dispatch` 复跑确认 `upload_to_testflight` 成功、TestFlight 出现构建，随后按「手順 C」加入测试者 `huang_hzcn@msn.com`。
+- 关联：上一条（App 记录改为一次性人工创建 + 前置校验）。
+
 ## 2026-12-13 — 修正 deploy_testflight：App Store Connect 无法用 API Key 创建 App 记录（改为一次性人工创建 + 前置校验）
 
 - 版本：无版本变更（iOS 发布链路）
