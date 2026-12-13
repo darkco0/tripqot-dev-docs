@@ -79,6 +79,10 @@ jobs:
           APPSTORE_P12_BASE64: ${{ secrets.APPSTORE_P12_BASE64 }}
           APPSTORE_P12_PASSWORD: ${{ secrets.APPSTORE_P12_PASSWORD }}
           GITHUB_RUN_NUMBER: ${{ github.run_number }}
+          # SPM 依存解決後の xcodebuild -showBuildSettings が既定 3 秒では
+          # タイムアウトするため、待ち時間と再試行回数を引き上げる。
+          FASTLANE_XCODEBUILD_SETTINGS_TIMEOUT: "300"
+          FASTLANE_XCODEBUILD_SETTINGS_RETRIES: "10"
         run: |
           bundle exec fastlane deploy_testflight
 
