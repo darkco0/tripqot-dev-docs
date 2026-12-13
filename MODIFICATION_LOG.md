@@ -3,6 +3,18 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-13 — iOS の AI モデルを Info.plist（`OPENAI_VISION_MODEL`）から読むよう変更（Android 版と統一）
+
+- 版本：iOS `MARKETING_VERSION 1.0.1`（build 番号は次回 CI の `GITHUB_RUN_NUMBER`）
+- 范围：iOS（AI 設定の読み込みのみ。バックエンド変更なし）
+- 内容：
+  1. **モデルの外部化**：`Core/Data/PhotoAiRecognizer.swift` / `PlaceVerifier.swift` のモデルを固定値 `gpt-6-luna` から **`Info.plist` の `OpenAIVisionModel`（xcconfig `OPENAI_VISION_MODEL` 由来）** を読むよう変更。未設定・空なら Android 版と同じ既定値 `gpt-6-luna` にフォールバック。API キー（`OpenAIApiKey` / `OPENAI_API_KEY`）と合わせて、Android の `OPENAI_API_KEY` / `OPENAI_VISION_MODEL`（`keystore.properties` → `BuildConfig`）と同じ設定方式に統一。
+  2. **Info.plist**：`OpenAIVisionModel` = `$(OPENAI_VISION_MODEL)` を追加。
+  3. **xcconfig**：`configs/Debug.xcconfig` / `Release.xcconfig` に既定値（`OPENAI_API_KEY =`(空) / `OPENAI_VISION_MODEL = gpt-6-luna`）を定義し、**`#include? "Secrets.xcconfig"` を末尾へ移動**（従来は include の後ろに空の `OPENAI_API_KEY` 定義があり、注入したキーを上書きしてしまうバグがあった）。`Secrets.example.xcconfig` に `OPENAI_VISION_MODEL` を追記。
+  4. **CI**：GitHub Actions `ios-release.yml` の注入ステップを `OPENAI_API_KEY` + `OPENAI_VISION_MODEL` の両方を `Secrets.xcconfig` に書き出すよう変更。Xcode Cloud 用 `ci_scripts/ci_pre_xcodebuild.sh` も両変数を注入、`ci_post_xcodebuild.sh` で両変数を破棄。
+- 验证：iOS は `macos-26` CI の `build` job でコンパイル検証。
+- 備考：**GitHub Secrets に `OPENAI_API_KEY` / `OPENAI_VISION_MODEL` を登録済み（ユーザー作業）**。Android 側は変更不要。
+
 ## 2026-12-13 — iOS 写真→旅程生成の AI 認識を OpenRouter から OpenAI へ移行（Android 版と統一）
 
 - 版本：iOS `MARKETING_VERSION 1.0.1`（build 番号は次回 CI の `GITHUB_RUN_NUMBER`）

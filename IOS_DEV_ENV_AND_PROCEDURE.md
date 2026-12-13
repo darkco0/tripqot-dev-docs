@@ -61,7 +61,7 @@ tripqot_dev/
 
 ### 3.2 本地私密配置（不入库）
 - 仓库根 `.env`：存放本地使用的 AWS / GitHub token 等（已被 `.gitignore` 忽略）。
-- `tripqot-ios/configs/Secrets.xcconfig`：本地 `OPENAI_API_KEY` 等（不入库，与 Android `keystore.properties` 同一 OpenAI キー）。CI 环境由 GitHub Actions 从 Secrets 注入，或 Xcode Cloud 由 `ci_scripts/ci_pre_xcodebuild.sh` 从环境变量 `OPENAI_API_KEY` 注入。
+- `tripqot-ios/configs/Secrets.xcconfig`：本地 `OPENAI_API_KEY` / `OPENAI_VISION_MODEL` 等（不入库，与 Android `keystore.properties` 同一 OpenAI 设置）。CI 环境由 GitHub Actions 从 Secrets（`OPENAI_API_KEY` / `OPENAI_VISION_MODEL`）注入，或 Xcode Cloud 由 `ci_scripts/ci_pre_xcodebuild.sh` 从同名环境变量注入。未注入时使用 `configs/Debug.xcconfig` / `Release.xcconfig` 的默认值（キー空 → 認識無効 / モデル `gpt-6-luna`）。
 
 ### 3.3 工程定义工具（仅云端需要）
 - `xcodegen generate` 在 CI 的 `macos-26` 上执行；本地 Windows 无需（也无法）运行。

@@ -41,8 +41,13 @@ enum PhotoAiRecognizer {
         URL(string: "https://api.openai.com/v1/chat/completions")!
     }
 
-    /// 使用モデル(Android 版 `OPENAI_VISION_MODEL` と揃える)。
-    private static let model = "gpt-6-luna"
+    /// 使用モデル(Info.plist の `OpenAIVisionModel` 由来。Android 版 `OPENAI_VISION_MODEL` と同一)。
+    /// 未設定・空の場合は Android 版と同じ既定値にフォールバックする。
+    private static var model: String {
+        let raw = Bundle.main.object(forInfoDictionaryKey: "OpenAIVisionModel") as? String ?? ""
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "gpt-6-luna" : trimmed
+    }
 
     /// Info.plist の `OpenAIApiKey`(空白なら nil)。
     private static var apiKey: String? {

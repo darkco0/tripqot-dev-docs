@@ -26,8 +26,14 @@ enum PlaceVerifier {
         URL(string: "https://api.openai.com/v1/chat/completions")!
     }
 
-    /// 使用モデル(Android 版 `OPENAI_SEARCH_MODEL` 空欄時は `OPENAI_VISION_MODEL` にフォールバック)。
-    private static let model = "gpt-6-luna"
+    /// 使用モデル(Info.plist の `OpenAIVisionModel` 由来。Android 版は
+    /// `OPENAI_SEARCH_MODEL` 空欄時に `OPENAI_VISION_MODEL` へフォールバックするため、同じ視覚モデルを使う)。
+    /// 未設定・空の場合は Android 版と同じ既定値にフォールバックする。
+    private static var model: String {
+        let raw = Bundle.main.object(forInfoDictionaryKey: "OpenAIVisionModel") as? String ?? ""
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "gpt-6-luna" : trimmed
+    }
 
     /// Nominaim は 1req/s 制限があるため、呼び出しを直列化するゲート。
     private static let osmGate = NominatimGate()

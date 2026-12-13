@@ -28,6 +28,8 @@
 	<true/>
 	<key>OpenAIApiKey</key>
 	<string>$(OPENAI_API_KEY)</string>
+	<key>OpenAIVisionModel</key>
+	<string>$(OPENAI_VISION_MODEL)</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>UILaunchScreen</key>

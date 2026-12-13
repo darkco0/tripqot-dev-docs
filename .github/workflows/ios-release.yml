@@ -80,14 +80,20 @@ jobs:
       - name: Generate Xcode Project
         run: xcodegen generate
 
-      # 写真→旅程生成の OpenAI キーをビルドへ埋め込む（Secrets.xcconfig は Git 管理外）。
-      # GitHub Secrets に OPENAI_API_KEY を登録しておく（未登録なら空 → 認識機能は無効）。
-      - name: Inject OpenAI key into Secrets.xcconfig
+      # 写真→旅程生成の OpenAI 設定をビルドへ埋め込む（Secrets.xcconfig は Git 管理外）。
+      # GitHub Secrets に OPENAI_API_KEY / OPENAI_VISION_MODEL を登録しておく
+      # （未登録ならビルド既定値: キー空 → 認識機能は無効 / モデル gpt-6-luna）。
+      - name: Inject OpenAI settings into Secrets.xcconfig
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_VISION_MODEL: ${{ secrets.OPENAI_VISION_MODEL }}
         run: |
+          : > configs/Secrets.xcconfig
           if [ -n "$OPENAI_API_KEY" ]; then
-            printf 'OPENAI_API_KEY = %s\n' "$OPENAI_API_KEY" > configs/Secrets.xcconfig
+            printf 'OPENAI_API_KEY = %s\n' "$OPENAI_API_KEY" >> configs/Secrets.xcconfig
+          fi
+          if [ -n "$OPENAI_VISION_MODEL" ]; then
+            printf 'OPENAI_VISION_MODEL = %s\n' "$OPENAI_VISION_MODEL" >> configs/Secrets.xcconfig
           fi
 
       # 証明書（Apple Distribution）と App Store 用プロファイルは
