@@ -17,6 +17,8 @@ Agent 改完并准备 commit / 发版时必须更新本文件。
   7. `PhotoPicker` 中 `selectedOrder: [String]` 误用 `.size`（Kotlin 习惯）2 处 → 改 `.count`（`:249`、`:376`）。
   8. `Repository.uploadImageOnce` 中 `Amplify.Storage.uploadFile(...).value` 返回值为 `String`（对象 key），非含 `.key` 的结构体 → `return result.key` 改 `return result`。
   9. `TripRouteOverviewMap.selectWaypoints` 形参 `max: Int` 遮蔽全局函数 `max()`，`max(idx, 0)` 报「cannot call value of non-function type 'Int'」→ 改 `Swift.max(idx, 0)`。
+  10. `ensureCurrentUserProfile` 中 `username ?? (try? await Amplify.Auth.getCurrentUser().username)` 报「'async' call in a function that does not support concurrency」——`??` 右操作数是 `@autoclosure`，其内不允许 `await` → 改为先 `if let username { name = username } else { name = try? await ... }`。
+  11. 同函数内 `if let existing = try? await repo.getUser(...), let existing` 与 `..., let again` 报「initializer for conditional binding must have Optional type, not 'UserProfile'」——`try?` 自 SE-0230 起**不再产生双重可选**（会展平），故第二次 `let` 绑定多余 → 删除第二个绑定。
 - 验证：待云端复跑 `build` 任务确认全工程编译通过；随后 `deploy_testflight` 归档 → `upload_to_testflight`。
 - 关联：上一条（pin amplify-swift 2.58.2 / 真实 amplify 配置 / compile-check 任务真正编译）。
 

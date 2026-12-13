@@ -448,9 +448,14 @@ final class AppState {
     /// 初回ログイン後に User レコードが無ければ作成し、プロフィールを取得して返す。
     @discardableResult
     func ensureCurrentUserProfile() async -> UserProfile? {
-        let name = username ?? (try? await Amplify.Auth.getCurrentUser().username)
+        let name: String?
+        if let username {
+            name = username
+        } else {
+            name = try? await Amplify.Auth.getCurrentUser().username
+        }
         guard let name else { return nil }
-        if let existing = try? await repo.getUser(username: name), let existing {
+        if let existing = try? await repo.getUser(username: name) {
             profile = existing
             return existing
         }
@@ -470,7 +475,7 @@ final class AppState {
             }
         } catch {
             // 競合で既に作成済みの場合は再取得
-            if let again = try? await repo.getUser(username: name), let again {
+            if let again = try? await repo.getUser(username: name) {
                 profile = again
                 return again
             }
