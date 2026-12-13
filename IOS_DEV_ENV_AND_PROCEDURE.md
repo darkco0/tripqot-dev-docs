@@ -1,0 +1,202 @@
+# tripqot iOS 开发环境与操作手順（Dev Environment & Procedures）
+
+> 本文件是**操作手册**：说明如何在当前环境（Windows 本地 + 云端 macOS CI，无需本地 Mac）开发、构建、发布 tripqot iOS，并给出可复现的步骤。
+> 架构选型的背景与理由见 [iOS_APP_BUILD_AND_RELEASE_PLAN.md](./iOS_APP_BUILD_AND_RELEASE_PLAN.md)。
+> 关键术语：`tripqot-ios/` 为 iOS 工程根；CI 由 GitHub Actions 在 `macos-15` 上执行。
+
+---
+
+## 1. 总体方式（TL;DR）
+
+| 环节 | 在哪里做 | 工具 |
+| :-- | :-- | :-- |
+| 编写 / 修改 Swift 代码 | **本地 Windows** | VS Code / Cursor + Swift 插件 |
+| 生成 `.xcodeproj` | **云端 macOS**（本地无 Xcode 不做） | XcodeGen（`project.yml`） |
+| 编译验证 | **云端 macOS** | GitHub Actions `build` 任务 |
+| 签名 + 上传 TestFlight | **云端 macOS** | GitHub Actions `deploy_testflight` 任务（Fastlane） |
+| 正式提审 App Store | **App Store Connect 网页** | 人工（在 TestFlight 构建通过后） |
+
+**核心原则：不在本地做 iOS 构建/签名**（本地无 Mac，模拟器可用性差、不可发布）。所有编译与发布一律走云端 CI。
+
+---
+
+## 2. 目录结构（iOS 相关）
+
+```
+tripqot_dev/
+├── tripqot-ios/                     # iOS 原生工程根
+│   ├── project.yml                  # XcodeGen 声明式工程定义（.xcodeproj 不入库）
+│   ├── App/                         # 应用入口：TripqotApp / AppDelegate / RootView
+│   ├── Core/                        # 底层设施
+│   │   ├── Network/                 # GraphQLClient / GraphQLDocuments / OpenRouter
+│   │   ├── Data/                    # Repository / 缓存 / SafeJson / 地点核对 等
+│   │   ├── Media/                   # EXIF/GPS / 视频解析（SpotVideo）
+│   │   ├── Models/                  # 数据模型
+│   │   ├── Navigation/              # AppRoute
+│   │   ├── State/                   # AppState（+ Detail / Edit / BbsSettings / Profile / QuickCreate）
+│   │   └── UI/                      # 共用组件、Theme、PhotoPicker、TripExport、TripRouteOverviewMap、MarkdownText
+│   ├── Features/                    # 业务画面（对齐 Android Screen）
+│   │   ├── Home/ Trip-* / Bbs/ AiChat/ UserPage/ Notifications/ Profile/ Settings/ Account/ Auth/
+│   │   └── Community/ Moments/      # 占位（后续：举报/拉黑/审核、照片地点记录）
+│   ├── Resources/                   # Assets.xcassets / Info.plist / amplifyconfiguration.template.json
+│   ├── configs/                     # Debug/Release/Secrets xcconfig
+│   ├── ci_scripts/                  # Xcode Cloud 生命周期脚本（备用方案；GitHub Actions 默认不调用）
+│   └── _credentials/                # 【本地、不入库】.p8 / .p12 等
+├── app-store-assets/
+│   └── fastlane/                    # Appfile / Fastfile（TestFlight 发布编排）
+└── .github/workflows/ios-release.yml# iOS 云端流水线
+```
+
+> `project.yml` 的 `sources` 已包含 `App`/`Core`/`Features`/`Resources` 四个目录 → **新增 `.swift` 文件会被自动纳入构建**，无需改 `project.yml`。
+
+---
+
+## 3. 本地开发环境准备
+
+### 3.1 必需
+- **Git**（用于提交与触发 CI）。
+- **编辑器**：VS Code 或 Cursor。
+  - 建议插件：**Swift**（Swift Server Workgroup 维护，提供 SourceKit-LSP 语法/补全）、**XcodeGen** 语法提示。
+- 无需安装 Xcode / macOS。
+
+### 3.2 本地私密配置（不入库）
+- 仓库根 `.env`：存放本地使用的 AWS / GitHub token 等（已被 `.gitignore` 忽略）。
+- `tripqot-ios/configs/Secrets.xcconfig`：本地 `OPENROUTER_API_KEY` 等（不入库）。CI 环境由 `ci_scripts/ci_pre_xcodebuild.sh` 从环境变量注入。
+
+### 3.3 工程定义工具（仅云端需要）
+- `xcodegen generate` 在 CI 的 `macos-15` 上执行；本地 Windows 无需（也无法）运行。
+
+---
+
+## 4. 构建与发布流水线（GitHub Actions）
+
+工作流：[.github/workflows/ios-release.yml](./.github/workflows/ios-release.yml)
+
+触发条件：
+- **push 到 `main`** 且改动涉及 `tripqot-ios/**`、`app-store-assets/**` 或该 workflow 文件 → 仅运行 `build`（编译验证）。
+- **手动 `workflow_dispatch`** → 运行 `build` **和** `deploy_testflight`。
+
+两个任务：
+
+1. **`build`（compilation check，无需证书）**
+   - `brew install xcodegen` → `xcodegen generate` →
+     `xcodebuild -project tripqot.xcodeproj -scheme tripqot -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build`
+   - 作用：不签名、纯编译，验证 Swift 代码能否通过。**日常改代码靠它兜底。**
+
+2. **`deploy_testflight`（签名 + 上传，需证书/API Key）**
+   - 依赖 `build` 成功，且仅 `workflow_dispatch` 时执行（`needs: build` + `if`）。
+   - Fastlane lane `deploy_testflight`：
+     1. 用 App Store Connect API Key（`.p8`）鉴权；
+     2. 建立临时 keychain，**导入预置的 Apple Distribution `.p12`**（不再用 `cert` 新发证书，避免配额耗尽）；
+     3. `sigh` 生成/复用描述文件 `tripqot AppStore Profile`；
+     4. `increment_build_number`（用 `GITHUB_RUN_NUMBER`）→ `build_app`（手动签名，`export_method: app-store`）→ `upload_to_testflight`。
+
+---
+
+## 5. 密钥与 GitHub Secrets
+
+CI 运行所需的 6 个 Secrets（均为不透明注入，明文不入库）：
+
+| Secret | 含义 |
+| :-- | :-- |
+| `APPSTORE_KEY_ID` | App Store Connect API Key 的 Key ID |
+| `APPSTORE_ISSUER_ID` | API Key 的 Issuer ID（UUID） |
+| `APPSTORE_P8_BASE64` | `AuthKey_*.p8` 内容的 Base64 |
+| `APPSTORE_TEAM_ID` | Apple Developer Team ID（`B822656AZG`） |
+| `APPSTORE_P12_BASE64` | 预置 Apple Distribution 证书 `.p12` 的 Base64 |
+| `APPSTORE_P12_PASSWORD` | 上述 `.p12` 的导出密码 |
+
+**安全规则**：`.p8` / `.p12` / `*.cer` / `*.mobileprovision` 一律不入库（`.gitignore` 全局屏蔽）；本地证书文件仅存于 `tripqot-ios/_credentials/`。
+
+相关固定参数（已写入工程配置，非机密）：
+- Bundle ID：`com.tripqot.app`
+- Team ID：`B822656AZG`（见 `tripqot-ios/project.yml` 的 `DEVELOPMENT_TEAM`）
+- 描述文件名：`tripqot AppStore Profile`
+- `MARKETING_VERSION`：`1.0.0`；`CURRENT_PROJECT_VERSION`：CI 运行号（`GITHUB_RUN_NUMBER`）
+
+---
+
+## 6. 操作手順
+
+### 手順 A：日常开发（改代码 → 验证编译）
+1. 在本地编辑 `tripqot-ios/**` 下的 Swift 文件。
+2. 提交并推送到 `main`：
+   ```powershell
+   git add tripqot-ios
+   git commit -m "feat(ios): ..."
+   git push github main
+   ```
+3. 到 GitHub → **Actions → tripqot iOS Cloud Release** 查看最新一次运行的 `build` 任务是否绿色（成功即代表可编译）。
+   - 也可用 API 查询（见 §7）。
+4. 如失败：点开 `Build (unsigned compile check)` 日志定位报错文件/行，修复后重复 1–3。
+
+### 手順 B：发布新版本到 TestFlight
+> 前置：§5 的 6 个 Secrets 已配置；App Store Connect 中已存在 App 记录（见下方“前置检查”）。
+
+1. 确认 `main` 上代码已就绪（最好先有一次 `push` 使 `build` 绿）。
+2. 触发手动发布：
+   - 网页：**Actions → tripqot iOS Cloud Release → Run workflow → 选择 `main` → Run**；
+   - 或命令行：
+     ```bash
+     gh workflow run ios-release.yml --ref main
+     ```
+3. 等待 `build` 通过后，`deploy_testflight` 会自动执行：签名 → 打包 `.ipa` → 上传 TestFlight。
+4. 上传成功后（`skip_waiting_for_build_processing: true`，不会等待处理完成），到 **App Store Connect → TestFlight** 查看构建（一般数分钟内可处理完成）。
+
+**前置检查（关键）**：若 `deploy_testflight` 在 `sigh`/上传步骤报
+`Could not find App / App Identifier 'com.tripqot.app'`，说明 **App Store Connect 尚未创建该 App 记录**——这是 Apple 平台限制，只能用网页手动创建：
+> App Store Connect →「我的 App」→「+」新建 App → 选择 Bundle ID `com.tripqot.app`（平台 iOS）→ 填写名称等。
+
+### 手順 C：把测试者加入 TestFlight（本次目标账号 `huang_hzcn@msn.com`）
+> 前置：App 记录已创建，且至少有一个构建上传成功。
+
+1. **内部测试员（Internal Testing，最快、无需审核）**
+   - App Store Connect →「我的 App」→ 选择 tripqot → **TestFlight** → 左侧 **内部测试 / Internal Testing** →
+     「测试员」旁 **+** → 添加用户（需该 Apple ID 已是团队用户）→ 输入 `huang_hzcn@msn.com` → 保存。
+   - 内部测试员上限 100 人，构建无需 Apple 审核即可安装。
+2. **外部测试员（External Testing，需一次 Beta App Review）**
+   - TestFlight → **外部测试 / External Testing** → 新建测试组 → 添加 `huang_hzcn@msn.com` 作为测试员（或导入 CSV）→ 为该组勾选构建 → 提交 Beta 审核 → 通过后被邀测试者可安装。
+3. 测试者在其设备安装 **TestFlight** App，用收到的邀请邮件/链接接受后即可安装并测试。
+
+> 若希望在 CI 中自动管理测试员，可扩展 Fastlane（`pilot`/`upload_to_testflight` 的 `groups` 参数）；当前 Fastfile 仅做上传，测试员在网页添加。
+
+### 手順 D：正式提审 App Store
+1. 确认 TestFlight 版本功能验证通过。
+2. App Store Connect →「我的 App」→ 选择 tripqot → **分发 / Distribution** → 选择要提审的构建 → 填写元数据（隐私政策 URL、支持 URL、各尺寸截图、年龄分级等）→ 提交审核。
+3. 元数据与截图素材放于 `app-store-assets/`（如需脚本化同步可扩展 Fastlane `deliver`）。
+
+---
+
+## 7. 常用命令与查询
+
+- 触发发布（需本地 `gh`）：`gh workflow run ios-release.yml --ref main`
+- 查询最近运行（GitHub API）：
+  ```powershell
+  $h=@{Authorization="Bearer <GH_TOKEN>";"User-Agent"="tripqot";Accept="application/vnd.github+json"}
+  Invoke-RestMethod -Headers $h -Uri "https://api.github.com/repos/darkco0/tripqot-dev-docs/actions/runs?per_page=3" |
+    Select-Object -ExpandProperty workflow_runs | Select-Object id,event,status,conclusion,head_sha
+  ```
+- 查询某次运行的 job：`.../actions/runs/<RUN_ID>/jobs`
+- 本地 Git remote 名：`github`（`https://github.com/darkco0/tripqot-dev-docs.git`），分支：`main`。
+
+---
+
+## 8. 当前状态与待办（截至 2026-12-13）
+
+- ✅ iOS 全部画面已从 Android 移植完毕（18 个路由 / 全部功能对齐）。
+- ✅ 云端 `build`（编译验证）**通过**（run `49045667607`，commit `e8a373c`）。
+- ✅ 与 Android 功能对等审计：路由 18/18 一致，功能约 98%+ 對齐；无实质缺失。
+- ⏳ **待人工**：在 App Store Connect 创建 App 记录（Bundle ID `com.tripqot.app`）——API 无法自动创建。
+- ⏳ **待人工**：App 记录创建并上传构建后，按「手順 C」加入测试者 `huang_hzcn@msn.com`。
+- ⏳ 待办：`workflow_dispatch` 复跑以验证签名链路 `cert(.p12 导入) → sigh → build_app → upload` 全通。
+
+---
+
+## 9. 注意事项（易踩坑）
+
+- **不要提交 `.xcodeproj`**：由 `xcodegen` 现场生成；`.gitignore` 已忽略。
+- **新增 Swift 文件**：放在 `App`/`Core`/`Features`/`Resources` 下即可自动纳入构建。
+- **严格并发**：`SWIFT_STRICT_CONCURRENCY=complete`；`AppState` 为 `@MainActor @Observable`，跨 actor 调用用 `await`。
+- **证书配额**：CI 不再调用 `cert` 新发证书，改用预置 `.p12`（`APPSTORE_P12_BASE64`）；若重新生成证书需同步更新该 Secret。
+- **构建号**：`CFBundleVersion` 用 `GITHUB_RUN_NUMBER` 递增，避免重复构建号导致上传被拒。
+- **跨端一致性**：iOS 与 Android 功能修改须**两端同步**（单独 bug 除外）。

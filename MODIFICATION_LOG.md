@@ -21,8 +21,13 @@ Agent 改完并准备 commit / 发版时必须更新本文件。
      - `Features/Settings/SettingsViews.swift`（← `SettingsScreens.kt`）：`SettingsView`/`NoticesView`/`FeatureRequestView`/`WithdrawalView`。
   3. **跨端映射约定**：`@Composable(vm)` → `struct(View){ let app: AppState }`；`LazyColumn`→`ScrollView`+`LazyVStack`；`pullToRefresh`→`.refreshable`；`LaunchedEffect`→`.task(id:)`；`vm.x`→`app.x`；`Card`→`VStack`+`Theme.surfaceLight`+圆角 12；`DropdownMenu`→`Menu`；`AlertDialog`→`.alert`/`.sheet`；WebView/VideoView→WKWebView/AVPlayer；标准相册选择→PhotoKit(`GalleryPhotoPicker`，保留 EXIF GPS)。
   4. **兼容性差异（有意）**：Android `Semaphore` 并发 → iOS 顺序 `await`；`SafeGson`→`SafeJson`。均为等价语义，非缺陷。
-- 验证：全部 14 个 struct 与 `RootView.ContentHost` 调用点签名逐一核对一致；`Features/**` 无重复顶层符号、无遗留 `TODO(iOS)` 缺失 API 标记。**编译验证经云端 GitHub Actions `macos-15` 的 `build` 任务（`workflow_dispatch` / push 触发）执行**（本机 Windows 无 Xcode）。
-- 发布：待云端 `build` 通过后，再按 task 3 走 TestFlight。
+  5. **修复发布隐患**：`tripqot-ios/project.yml` 的 `DEVELOPMENT_TEAM` 由占位符 `"YOUR_TEAM_ID"` 改为真实 Team ID `B822656AZG`（无签名编译验证不校验该项，但 `deploy_testflight` 的手动签名必需，否则签名必然失败）。
+  6. **文档**：新增 `IOS_DEV_ENV_AND_PROCEDURE.md`（iOS 开发环境与操作手順：本地编辑 + 云端构建、CI 流程、密钥 Secrets、日常开发/TestFlight 发布/加入测试者/提审手順、当前状态）。
+- 验证：
+  - **云端 `build` 编译验证通过**：GitHub Actions run `49045667607`（commit `e8a373c`），`xcodegen generate` + `xcodebuild Release -destination generic/platform=iOS CODE_SIGNING_ALLOWED=NO` 全绿。
+  - **Android 功能对等审计**：路由 18/18 一致，功能约 98%+ 对齐；无实质缺失（仅 iOS 按平台特性不含「应用内更新提示」「系统密码管理器」）。
+  - `Features/**` 无重复顶层符号、无遗留 `TODO(iOS)` 缺失 API 标记。
+- 发布：`build` 已通过；TestFlight 上传仍**待人工在 App Store Connect 创建 App 记录**（Bundle ID `com.tripqot.app`，Apple 平台限制无法用 API 创建），创建后按文档「手順 B」`workflow_dispatch` 复跑，并按「手順 C」加入测试者 `huang_hzcn@msn.com`。
 
 ## 2026-12-12 — 修复 iOS TestFlight 三次失败：Distribution 证书已达上限（改为预置证书 .p12 固化进 CI）
 
