@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "681764559618",
+    "project_id": "tripqotcom",
+    "storage_bucket": "tripqotcom.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:681764559618:android:d6b7efdb8be3c24e81001b",
+        "android_client_info": {
+          "package_name": "app.tripqot.apk"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAAXP_n008Tv89LQ55aim01pdb6XxhKETU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
