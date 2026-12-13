@@ -3,6 +3,17 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-13 — 掲示板トピック一覧の行を作者名 → 最終更新日に修正（Android / iOS 双端同步）
+
+- 版本：Android `versionName 1.1.5`（コード変更・次回発版で確定）/ iOS `MARKETING_VERSION 1.0.1`（build 番号は次回 CI の `GITHUB_RUN_NUMBER`）
+- 范围：Android + iOS（表示のみ。データ側は両端とも `lastPostedOn` を既に取得済みのためバックエンド変更なし）
+- 现象：掲示板でチャンネル（二级菜单＝トピック一覧）に入ると、各トピック行が「by <作者名>  投稿 N」と**作者名**を表示していた。Web 版 `topic-row.tsx` は**最終更新日時（`lastPostedOn`）**を表示するため、アプリ側と不一致だった。
+- 内容：
+  1. **Android** `BbsScreen.kt` の `TopicRow`：`"by ${topic.ownername ?: ""}  投稿 N"` を、`formatDateMdhs(topic.lastPostedOn)`（空なら非表示）+ `"N 投稿"` の `Row` に変更。
+  2. **iOS** `BbsViews.swift` の `BbsTopicRow`：`"by \(topic.ownername ?? "")  投稿 N"` を、`bbsFormatDateMdhs(topic.lastPostedOn)`（空なら非表示）+ `"N 投稿"` の `HStack` に変更。
+- 验证：Android / iOS ともにコンパイル検証（iOS は `macos-26` CI の `build` job）。
+- 備考：チャンネル一覧（`BbsChannelRow` / `ChannelRow`）は既に最終更新日を表示済み。本次はトピック一覧の行を同じ表示に揃えた。
+
 ## 2026-12-13 — iOS アカウント画面の横幅はみ出し修正・アプリアイコン/ストア説明文を Android と統一
 
 - 版本：iOS `MARKETING_VERSION 1.0.1`（コード/アセット変更。build 番号は次回 CI の `GITHUB_RUN_NUMBER`）

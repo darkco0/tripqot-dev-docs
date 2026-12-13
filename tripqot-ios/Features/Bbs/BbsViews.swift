@@ -304,8 +304,17 @@ private struct BbsTopicRow: View {
                         Text(topic.topic ?? "(無題)")
                             .font(.subheadline.weight(.semibold))
                     }
-                    Text("by \(topic.ownername ?? "")  投稿 \(topic.postCount ?? 0)")
-                        .font(.caption2)
+                    HStack(spacing: 8) {
+                        // Web版 topic-row.tsx と同じく最終更新日時を表示する（作者名ではない）
+                        let date = bbsFormatDateMdhs(topic.lastPostedOn)
+                        if !date.isEmpty {
+                            Text(date)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                        Text("\(topic.postCount ?? 0) 投稿")
+                            .font(.caption2)
+                    }
                 }
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)

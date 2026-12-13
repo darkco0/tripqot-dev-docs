@@ -344,10 +344,21 @@ private fun TopicRow(vm: AppViewModel, channelId: String, topic: BbsTopic) {
                     fontWeight = FontWeight.SemiBold,
                 )
             }
-            Text(
-                text = "by ${topic.ownername ?: ""}  投稿 ${topic.postCount ?: 0}",
-                style = MaterialTheme.typography.labelSmall,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // Web版 topic-row.tsx と同じく最終更新日時を表示する(作者名ではない)
+                formatDateMdhs(topic.lastPostedOn).takeIf { it.isNotBlank() }?.let { date ->
+                    Text(
+                        text = date,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(end = 8.dp),
+                    )
+                }
+                Text(
+                    text = "${topic.postCount ?: 0} 投稿",
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
         }
     }
 }
