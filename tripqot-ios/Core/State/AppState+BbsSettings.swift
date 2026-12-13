@@ -479,7 +479,7 @@ extension AppState {
         bbsPostMessage = nil
         defer { bbsPostBusy = false }
         do {
-            _ = try await repo.postBbs(postId: postId, content: content)
+            _ = try await repo.postBbs(content: content, postId: postId)
             bbsPostMessage = "投稿を更新しました"
             await loadTopicPosts(ownername: ownername, topicId: topicId)
         } catch is CancellationError {

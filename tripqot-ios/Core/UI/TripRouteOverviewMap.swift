@@ -127,7 +127,7 @@ private func selectWaypoints(_ stops: [RouteStop], max: Int) -> [RouteStop] {
     var result: [RouteStop] = []
     for idx in indices where !seen.contains(idx) {
         seen.insert(idx)
-        let clamped = min(max(idx, 0), stops.count - 1)
+        let clamped = min(Swift.max(idx, 0), stops.count - 1)
         result.append(stops[clamped])
     }
     return result

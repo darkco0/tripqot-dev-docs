@@ -349,7 +349,7 @@ extension AppState {
         for (index, file) in files.enumerated() {
             let photoId = repo.newId()
             _ = try await repo.uploadImage(key: "\(planId)/\(photoId)", localFile: file)
-            let gps = getOrNull(gpsList, index)
+            let gps = getOrNull(gpsList, index) ?? nil
             var photo = TripPlanPhoto()
             photo.photoID = photoId
             photo.note = PhotoGeo.photoGeoNote(latitude: gps?.0, longitude: gps?.1) ?? ""

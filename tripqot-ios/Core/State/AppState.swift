@@ -106,15 +106,18 @@ final class AppState {
     }
 
     /// ホーム画面を現在の並びに応じて読み込み直す。
+    /// `selectTab` と `.refreshable` から同期的に呼ばれるため、非 async のまま内部で Task を起動する。
     func refreshHome() {
-        if !searchQuery.isEmpty {
-            searchPlans(query: searchQuery, type: searchType)
-        } else if plansOrderBy == "recommend" {
-            loadRecommendPlans()
-        } else if plansOrderBy == "my" {
-            loadMyTabPlans()
-        } else {
-            loadPlans()
+        Task { @MainActor in
+            if !searchQuery.isEmpty {
+                searchPlans(query: searchQuery, type: searchType)
+            } else if plansOrderBy == "recommend" {
+                await loadRecommendPlans()
+            } else if plansOrderBy == "my" {
+                await loadMyTabPlans()
+            } else {
+                await loadPlans()
+            }
         }
     }
 
@@ -359,7 +362,7 @@ final class AppState {
         do {
             let session = try await Amplify.Auth.fetchAuthSession()
             if session.isSignedIn {
-                username = Amplify.Auth.getCurrentUser()?.username
+                username = (try? await Amplify.Auth.getCurrentUser().username)
             } else {
                 username = nil
             }
@@ -380,7 +383,7 @@ final class AppState {
         do {
             let result = try await Amplify.Auth.signIn(username: user, password: password)
             if result.isSignedIn {
-                username = Amplify.Auth.getCurrentUser()?.username
+                username = (try? await Amplify.Auth.getCurrentUser().username)
                 needConfirm = false
                 pendingPasswordSave = (user, password)
                 await loadProfile()
@@ -403,7 +406,7 @@ final class AppState {
         authBusy = true
         defer { authBusy = false }
         do {
-            let options = AuthSignUpOptions(userAttributes: [AuthUserAttribute(.email, value: email)])
+            let options = AuthSignUpRequest.Options(userAttributes: [AuthUserAttribute(.email, value: email)])
             _ = try await Amplify.Auth.signUp(username: user, password: password, options: options)
             needConfirm = true
         } catch {
@@ -433,7 +436,7 @@ final class AppState {
         do {
             let result = try await Amplify.Auth.signIn(username: name, password: password)
             if result.isSignedIn {
-                username = Amplify.Auth.getCurrentUser()?.username
+                username = (try? await Amplify.Auth.getCurrentUser().username)
                 pendingPasswordSave = (name, password)
                 await loadProfile()
             }
@@ -445,7 +448,7 @@ final class AppState {
     /// 初回ログイン後に User レコードが無ければ作成し、プロフィールを取得して返す。
     @discardableResult
     func ensureCurrentUserProfile() async -> UserProfile? {
-        let name = username ?? Amplify.Auth.getCurrentUser()?.username
+        let name = username ?? (try? await Amplify.Auth.getCurrentUser().username)
         guard let name else { return nil }
         if let existing = try? await repo.getUser(username: name), let existing {
             profile = existing
@@ -479,8 +482,8 @@ final class AppState {
     func fetchCognitoIdentityId() async -> String? {
         do {
             let session = try await Amplify.Auth.fetchAuthSession()
-            if let cognito = session as? AWSCognitoAuthSession,
-               case .success(let identityId) = cognito.identityId {
+            if let cognito = session as? AWSAuthCognitoSession,
+               case .success(let identityId) = cognito.identityIdResult {
                 return identityId
             }
         } catch {}

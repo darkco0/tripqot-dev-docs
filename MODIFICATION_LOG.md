@@ -3,6 +3,23 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-13 — 修复 iOS CI build 任务首次真实编译暴露的 15+ 编译错误
+
+- 版本：无版本变更（iOS 编译修正）
+- 范围：**Apple/iOS**（`tripqot-ios/Core/State/AppState.swift`・`AppState+BbsSettings.swift`・`AppState+Edit.swift`・`Core/Data/Repository.swift`・`Core/UI/PhotoPicker.swift`・`Core/UI/TripRouteOverviewMap.swift`）
+- 背景：上一条修复使 `build`（编译验证）任务**首次真正编译**，遂暴露此前被 `-resolvePackageDependencies` 掩盖的一批编译错误（`** BUILD FAILED **`）。本次逐项修复：
+  1. `AppState.refreshHome()`（非 async）直接调用 `loadPlans()/loadMyTabPlans()/loadRecommendPlans()`（async）→ 报「async call in non-concurrent context」。保持非 async 签名（`selectTab` 与 `HomeView` 的 `.refreshable` 均同步调用），内部改为 `Task { @MainActor in ... await ... }` 启动。
+  2. `amplify-swift 2.58.2` 中 `Auth.getCurrentUser()` 返回**非可选**且为 `async throws`（不存在 `?` 链式）。4 处 `Amplify.Auth.getCurrentUser()?.username`（`refreshAuthInternal` / `signIn` / `signInAfterRegistration` / `ensureCurrentUserProfile`）改为 `(try? await Amplify.Auth.getCurrentUser().username)`。
+  3. 类型 `AuthSignUpOptions` 在 2.58.2 **不存在** → 正确类型为 `AuthSignUpRequest.Options`（`signUp()`）。
+  4. 类型 `AWSCognitoAuthSession` 在 2.58.2 **不存在** → 真实类型 `AWSAuthCognitoSession`（`AWSCognitoAuthPlugin` 模块），identity id 属性为 **`identityIdResult: Result<String, AuthError>`**（`fetchCognitoIdentityId()`）。
+  5. `repo.postBbs(...)` 参数须按声明顺序（`channelId,topicId,topic,topicModifyType,content,replyPostId,postId,askAI,anonymous,ownername,tripPlanID,routeID,spotId`）。`AppState+BbsSettings.swift` 编辑投稿处实参顺序为 `postId:content:`（颠倒）→ 改为 `content:content, postId:postId`。
+  6. `AppState+Edit.uploadTripPlanPhotosSuspend` 中 `getOrNull(gpsList,index)` 因 `gpsList: [(Double,Double)?]` 元素本身可选，返回双重可选 `(Double,Double)??`，`gps?.0` 取元组成员报错 → 改为 `getOrNull(gpsList, index) ?? nil` 展平为 `(Double,Double)?`。
+  7. `PhotoPicker` 中 `selectedOrder: [String]` 误用 `.size`（Kotlin 习惯）2 处 → 改 `.count`（`:249`、`:376`）。
+  8. `Repository.uploadImageOnce` 中 `Amplify.Storage.uploadFile(...).value` 返回值为 `String`（对象 key），非含 `.key` 的结构体 → `return result.key` 改 `return result`。
+  9. `TripRouteOverviewMap.selectWaypoints` 形参 `max: Int` 遮蔽全局函数 `max()`，`max(idx, 0)` 报「cannot call value of non-function type 'Int'」→ 改 `Swift.max(idx, 0)`。
+- 验证：待云端复跑 `build` 任务确认全工程编译通过；随后 `deploy_testflight` 归档 → `upload_to_testflight`。
+- 关联：上一条（pin amplify-swift 2.58.2 / 真实 amplify 配置 / compile-check 任务真正编译）。
+
 ## 2026-12-13 — 修复 iOS archive：固定 amplify-swift 版本 + 补齐 API 插件与实体 Amplify 配置 + 修正编译验证任务
 
 - 版本：无版本变更（iOS 编译 / 运行时配置）

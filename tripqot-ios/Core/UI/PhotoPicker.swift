@@ -246,7 +246,7 @@ struct GalleryPhotoPicker: View {
     private var header: some View {
         HStack {
             Button("キャンセル") { onCancel() }
-            Text(title + (selectedOrder.isEmpty ? "（最大\(maxPhotos)枚）" : "（\(selectedOrder.size)/\(maxPhotos)）"))
+            Text(title + (selectedOrder.isEmpty ? "（最大\(maxPhotos)枚）" : "（\(selectedOrder.count)/\(maxPhotos)）"))
                 .font(.headline)
                 .frame(maxWidth: .infinity)
             Button("決定") { confirm() }
@@ -373,7 +373,7 @@ struct GalleryPhotoPicker: View {
             hitLimit = false
             return
         }
-        let remain = max(maxPhotos - selectedOrder.size, 0)
+        let remain = max(maxPhotos - selectedOrder.count, 0)
         if remain <= 0 {
             hitLimit = true
             return

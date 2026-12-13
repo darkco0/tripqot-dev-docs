@@ -227,7 +227,7 @@ final class Repository {
         )
         let task = Amplify.Storage.uploadFile(key: key, local: localFile, options: options)
         let result = try await task.value
-        return result.key
+        return result
     }
 
     /// S3(protected)から画像をダウンロードして Data で返す。
