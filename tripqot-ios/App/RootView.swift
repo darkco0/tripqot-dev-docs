@@ -15,6 +15,10 @@ struct RootView: View {
             }
         }
         .background(Theme.backgroundLight)
+        // 本アプリの配色はライト固定（Theme.backgroundLight / surfaceLight を各所で使用）。
+        // 端末がダークモードの時に Color.primary/.secondary 等が白系になり
+        // 背景と同化して読めなくなるため、アプリ全体をライト表示に固定する。
+        .preferredColorScheme(.light)
         .overlay(alignment: .bottom) {
             if let message = app.authMessage {
                 SnackbarView(message: message)

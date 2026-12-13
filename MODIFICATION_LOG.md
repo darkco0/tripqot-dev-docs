@@ -3,6 +3,16 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-13 — iOS ダークモード時のコントラスト不具合（白文字×薄い背景で読めない）を修正
+
+- 版本：iOS `MARKETING_VERSION 1.0.1`（build 番号は次回 CI の `GITHUB_RUN_NUMBER`）
+- 范围：iOS（表示のみ・アプリ全体）
+- 现象：端末をダークモードにすると、「みんなの旅程」ほか各画面でタイトル・副題・カード内テキスト（`by …`・タグ・`いいね/引用/閲覧` など）が**白系**になり、薄い背景（`Theme.backgroundLight=#FFF8F3` / `Theme.surfaceLight=#FFFFFF`）と同化して読めなくなっていた。検索欄（`TextField`）や `.bordered` ボタンもダーク用スタイルで描画され、ライト固定の背景と不整合だった。
+- 原因：iOS 側の配色は各所で**ライト固定値をハードコード**（`Theme.backgroundLight` / `surfaceLight`）している一方、`Color.primary` / `.secondary` / `.bordered` / `TextField` などは環境のカラースキーム（ダークモード）に追従するため、**前景＝ダーク用（白系）／背景＝ライト固定**の不整合が発生していた。Android は `isSystemInDarkTheme()` で前景・背景を同時に切り替えるため本問題は発生しない。
+- 内容：`App/RootView.swift` のルート `VStack` に **`.preferredColorScheme(.light)`** を付与し、アプリ全体をライト表示に固定（アプリの配色トークンが全画面ライト前提のため、前景・背景を一致させる最小修正）。
+- 验证：iOS は `macos-26` CI の `build` job でコンパイル検証。
+- 備考：`Theme` にはダーク用トークン（`backgroundDark` 等）も定義済みだが iOS 側では未使用。将来ダークモード本対応する場合は全画面のハードコード色を `colorScheme` 連動に置換する必要がある。
+
 ## 2026-12-13 — 掲示板トピック一覧の行を作者名 → 最終更新日に修正（Android / iOS 双端同步）
 
 - 版本：Android `versionName 1.1.5`（コード変更・次回発版で確定）/ iOS `MARKETING_VERSION 1.0.1`（build 番号は次回 CI の `GITHUB_RUN_NUMBER`）
