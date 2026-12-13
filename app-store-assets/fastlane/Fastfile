@@ -61,6 +61,9 @@ platform :ios do
     )
 
     # ---- ビルド & 署名（手動署名） ----
+    # aws-sdk-swift / smithy-swift は Swift Package のビルドツールプラグイン
+    # (SmithyCodeGeneratorPlugin) を使う。CI の非対話環境ではプラグイン検証が
+    # 失敗し archive が落ちるため、検証をスキップする。
     build_app(
       project: "../tripqot-ios/tripqot.xcodeproj",
       scheme: "tripqot",
@@ -69,6 +72,7 @@ platform :ios do
       output_directory: "./build",
       output_name: "tripqot.ipa",
       codesigning_identity: "Apple Distribution",
+      xcargs: "-skipPackagePluginValidation -skipMacroValidation",
       export_options: {
         signingStyle: "manual",
         provisioningProfiles: {

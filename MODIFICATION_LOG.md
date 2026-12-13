@@ -13,7 +13,8 @@ Agent 改完并准备 commit / 发版时必须更新本文件。
   3. **根因（二）**：本地核对的 `.p12` 由 OpenSSL 3 默认参数导出（`PBES2/PBKDF2/AES-256-CBC + SHA-256 MAC`）。macOS 传统导入 API（`security import` / `SecKeychainItemImport`）对 PBES2 解析不良，会误报 "MAC verification failed"。
   4. **修复（一）**：改用**传统 PKCS#12 算法**重新导出：`-certpbe PBE-SHA1-3DES -keypbe PBE-SHA1-3DES -macalg sha1`（SHA-1 MAC + 3DES）。源用现有证书 `dist.cert.pem` + 私钥 `dist.key.pem`（指纹 `74:D6:4F:...:F3:8B:10:0C`，CN `Apple Distribution: tripqot Inc. (B822656AZG)`），口令 `tripqot`；base64 与口令分别写回 GitHub Secrets `APPSTORE_P12_BASE64` / `APPSTORE_P12_PASSWORD`。本地 `tripqot-ios/_credentials/dist.p12`(+`.b64`) 同步更新（`.gitignore` 排除，不入库）。
   5. **修复（二）**：`build_app` 在 SPM 依赖解析（约 5 分钟）后调用 `xcodebuild -showBuildSettings` 超时（fastlane 默认 base 3s）。在 workflow 的 fastlane 步骤新增 `FASTLANE_XCODEBUILD_SETTINGS_TIMEOUT=300`、`FASTLANE_XCODEBUILD_SETTINGS_RETRIES=10`。
-- 验证：修复后云端 run `49049259263`——`import_certificate` / `sigh` **通过**（成功生成描述文件 `AppStore_com.tripqot.app.mobileprovision`，名称 `tripqot AppStore Profile`），流程推进到 `build_app`（此前仅 19 秒即失败）；仅剩 `showBuildSettings` 超时，待复跑确认。
+  6. **修复（三）**：`build_app` 归档失败——`** ARCHIVE FAILED ** / Validate plug-in "SmithyCodeGeneratorPlugin" in package "smithy-swift"`。`aws-sdk-swift` 经 `smithy-swift` 使用 Swift Package 构建工具插件，CI 非交互环境无法确认插件可信。`Fastfile` 的 `build_app` 追加 `xcargs: "-skipPackagePluginValidation -skipMacroValidation"`。
+- 验证：修复后云端 run `49049259263`——`import_certificate` / `sigh` **通过**；run `49050533845`——`sigh` 命中已存在描述文件（`Found 1 matching profile(s)`）、`increment_build_number` 通过，仅剩归档期的插件验证失败，已按第 6 条修复待复跑。
 - 发布：签名身份问题已解决；`upload_to_testflight` 仍须 App Store Connect 存在 `com.tripqot.app` 的 App 记录（见下方历史条目说明）。
 
 ## 2026-12-13 — 补齐 iOS 全部缺失画面：从 Android(Compose) 移植 14 个画面
