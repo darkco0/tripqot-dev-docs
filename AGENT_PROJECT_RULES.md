@@ -30,11 +30,12 @@
 ### 0.1 Android ↔ iOS 版本对照表（强制维护）
 
 > 每次发布（Android 上架 / iOS TestFlight·App Store）后，**必须**更新本表，并同时确认「其他环境是否需要一起更新」。
+> 三端正式发布产品版的标准作业流程见 [`RELEASE_SOP.md`](RELEASE_SOP.md)（iOS App Store / Android Play / Web + 收尾清单）。
 
 | 端 | 版本号来源 | 当前版本 | 构建 / 轨道 | 更新日期 |
 |---|---|---|---|---|
 | **Android（APK）** | `tripqot-android\app\build.gradle.kts` → `versionCode` / `versionName` | `versionCode 26` / `versionName 1.1.6` | Play：alpha(closed testing) → production；网站 APK `tripqot.com/apk/tripqot.apk` | 2026-12-13 |
-| **iOS（App）** | `tripqot-ios\project.yml` → `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` | `MARKETING_VERSION 1.0.1` / `build 次回CI(GITHUB_RUN_NUMBER)` | App Store Connect / TestFlight（`com.tripqot.app`） | 2026-12-13 |
+| **iOS（App）** | `tripqot-ios\project.yml` → `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` | `MARKETING_VERSION 1.0.1` / `build 45`（CI run #45，已提交 App Store 审核） | App Store Connect / TestFlight（`com.tripqot.app`） | 2026-12-13 |
 
 **规则：**
 1. 任一端发版时，**先更新上表对应行**（版本号、构建号、日期），再确认另一端是否需要同步发版。

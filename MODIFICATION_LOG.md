@@ -3,6 +3,39 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-13 — tripqot.com 主页：「ポイント獲得」の説明を AI 思い出整理・旅程自動生成に差し替え
+
+- 版本：无代码变更（网站 LP）
+- 范围：网站（S3 / CloudFront）
+- 内容：
+  1. **`#feature`「tripqotを使うメリット」第2项**：旧「引用されればポイント獲得。100人集めたら、宿泊費が実質無料に。」＋ポイント付与の説明＋「※宿泊予約機能の実装予定時期は未定です。」を削除し、**AI 思い出整理**の説明へ差し替え。新文案はリード「AIが思い出を整理し、行った場所の旅を自動生成。」／本文「写真をアップロードするだけで、AIがあなたの思い出を整理。訪れた場所の旅程を自動で作成します。青春の記憶を呼び覚ます、あの頃の旅をもう一度。」（現行に point 機能がないことに合わせる）。
+  2. **部署**：`index.html` を `s3 cp` で `s3://tripqot.com/index.html` 与 `s3://www.tripqot.com/index.html` 覆盖（`--content-type text/html`，13854 bytes）；CloudFront 失效 `E187YS7HKSIUXA`（tripqot.com）/ `E1CQ23WZIRA52S`（www）的路径 `/`、`/index.html`（均 `Completed`）。
+- 验证：线上抓取 `https://tripqot.com/` 与 `https://www.tripqot.com/` —— 新 AI 文案存在；旧「引用されればポイント獲得」不存在；「宿泊予約機能の実装予定時期」不存在。
+- 备注：第2项的图标 `images/im04.png` 未改动；主页 LP 源码仍不在本仓库（同下条 2026-12-13 备注）。
+
+## 2026-12-13 — tripqot.com 主页：下载区改为 Google Play + App Store 双链接，SNS 增加 YouTube 频道
+
+- 版本：无代码变更（网站 LP）
+- 范围：网站（S3 / CloudFront）
+- 内容：
+  1. **下载区双按钮**：Android 由单一的 Google Play 按钮改为 **Google Play ＋ App Store 并排按钮**（新增 `btn-dl appstore` 黑底按钮；`.dl` 内新增 `.dl-btns` flex 容器，手机端（≤767px）纵向堆叠）。**APK 直链维持移除状态**（本次已确认主页无任何 `.apk` 文件直链）。
+  2. **App Store 链接**：`https://apps.apple.com/jp/app/id6846624477`（Apple ID `6846624477`，iOS `com.tripqot.app`）。
+  3. **YouTube 频道**：`https://www.youtube.com/@tripqot` 追加到页面三处 SNS 列表（页眉、主视觉 `pc-only` 区块、页脚），新增图标 `images/ic04_b.png`（黑，浅底用）/ `images/ic04_w.png`（白，页脚用）。为与既有单色 SNS 图标（Twitter / Instagram / facebook）风格统一，用 Pillow 生成「圆角矩形 + 播放三角」单色 YouTube 图标（128×90，CSS 渲染 28px 宽）。
+  4. **部署**：`index.html` 与两个新图标已 `s3 cp` 到 `s3://tripqot.com/…` 与 `s3://www.tripqot.com/…`；CloudFront 失效 `E187YS7HKSIUXA`（tripqot.com）/ `E1CQ23WZIRA52S`（www）的路径 `/`、`/index.html`、`/images/ic04_b.png`、`/images/ic04_w.png`（均已 `Completed`）。
+- 验证：线上抓取 `https://tripqot.com/` 与 `https://www.tripqot.com/` —— Google Play 链接 1、App Store 链接 1、`youtube.com/@tripqot` 3 处；无 `.apk` 文件直链；`images/ic04_b.png` / `ic04_w.png` 均返回 `200 image/png`。
+- 备注：主页 LP 源码**不在本仓库**（本地以 `upload.ps1` → `aws s3 sync . s3://tripqot.com` 部署）。若存在本地 LP 工作目录，需把本次 `index.html` 与 `images/ic04_b.png` / `ic04_w.png` 同步过去，避免下次全量 `sync` 覆盖 S3 上的本次改动。
+
+## 2026-12-13 — 製品版リリース SOP を新規追加（`RELEASE_SOP.md`）＋三端バージョン情報の確定・ドキュメント同期
+
+- 版本：iOS `MARKETING_VERSION 1.0.1` / build 45（CI run #45、App Store 審査提出済）；Android `versionCode 26` / `versionName 1.1.6`；Web はバージョン欄なし
+- 范围：文档のみ（ルートリポジトリ。コード変更なし）
+- 内容：
+  1. **新規 [`RELEASE_SOP.md`](RELEASE_SOP.md)**：「今後そのまま製品版をリリースできる」標準作業手順。三端の版本速查表、iOS（App Store 審査提出）／Android（Play 製品版、封闭测试必須）／Web の手順、発版後の必須收尾（版本対照表＋本日志）、よくあるエラー、リリースチェックリストを収録。
+  2. **[`AGENT_PROJECT_RULES.md`](AGENT_PROJECT_RULES.md) §0.1**：版本対照表の iOS 行を `build 45`（App Store 審査提出済）へ更新、`RELEASE_SOP.md` へのリンクを追記。
+  3. **[`IOS_DEV_ENV_AND_PROCEDURE.md`](IOS_DEV_ENV_AND_PROCEDURE.md)**：§5 の旧 `MARKETING_VERSION：1.0.0` を **`1.0.1`** に修正；§6 手順 C/D の TestFlight 構建番号を **1.0.1 / build 45** に更新、手順 D に `RELEASE_SOP.md` リンクを追記；§8 現状を「TestFlight 1.0.1 (build 45) アップロード成功 → **App Store 審査提出済**」に更新。
+- 验证：三端のバージョン取得元（`project.yml` / `build.gradle.kts` / `version.json`）と GitHub Actions run #45（`workflow_dispatch` / success / head `67b4158`）を照合。文書のみの変更につきコードビルドは不要。
+- 備考：`play-store-assets/version.json`（Web 直链 APK）は **22 / 1.1.2** のままで、Android ソース（26 / 1.1.6）より遅延。Web APK を更新する際は `RELEASE_SOP.md` §2.2⑥（S3 + CloudFront）に従うこと。
+
 ## 2026-12-13 — iOS の AI モデルを Info.plist（`OPENAI_VISION_MODEL`）から読むよう変更（Android 版と統一）
 
 - 版本：iOS `MARKETING_VERSION 1.0.1`（build 番号は次回 CI の `GITHUB_RUN_NUMBER`）

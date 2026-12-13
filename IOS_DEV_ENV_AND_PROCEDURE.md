@@ -121,7 +121,7 @@ CI 运行所需的 6 个 Secrets（均为不透明注入，明文不入库）：
 - Bundle ID：`com.tripqot.app`
 - Team ID：`B822656AZG`（见 `tripqot-ios/project.yml` 的 `DEVELOPMENT_TEAM`）
 - 描述文件名：`tripqot AppStore Profile`
-- `MARKETING_VERSION`：`1.0.0`；`CURRENT_PROJECT_VERSION`：CI 运行号（`GITHUB_RUN_NUMBER`）
+- `MARKETING_VERSION`：`1.0.1`；`CURRENT_PROJECT_VERSION`：CI 运行号（`GITHUB_RUN_NUMBER`）
 
 ---
 
@@ -158,14 +158,14 @@ CI 运行所需的 6 个 Secrets（均为不透明注入，明文不入库）：
 > 创建完成后 `deploy_testflight` 即可用 API Key 正常签名并上传。若上传前仍报 `Couldn't find app 'com.tripqot.app'`，多为 Bundle ID 选择不符或 API Key 权限不足（需 **App Manager 或 Admin** 角色）。
 
 ### 手順 C：把测试者加入 TestFlight（本次目标账号 `huang_hzcn@msn.com`）
-> 前置：App 记录已创建，且至少有一个构建上传成功（当前为 **1.0.0 / build 31**）。
+> 前置：App 记录已创建，且至少有一个构建上传成功（当前最新为 **1.0.1 / build 45**）。
 > 本次采用 **C-1 内部测试**（最快、无需 Apple 审核）。
 
 **C-1 内部测试员（Internal Testing）**
 1. **先成为团队用户**（关键前置）：App Store Connect → **用户和访问 / Users and Access → ➕** 邀请 `huang_hzcn@msn.com`，角色选 **App Manager / Developer / Marketing**（**只读 / Read Only 角色无法加入 TestFlight**）→ 发送邀请 → 该 Apple ID 收信后**接受邀请**。
    - 内部测试员必须是「拥有该 App 访问权限的 App Store Connect 用户」。若在下一步的「邀请测试员」对话框里看不到该用户，通常是**角色不足**或**尚未接受邀请**，回到本步修正。
 2. **加入内部组**：**我的 App → tripqot → TestFlight → 内部测试 / Internal Testing** → 选择默认组（如「App Store Connect Users」）或新建组 → 右侧 **邀请测试员 / Invite Testers（或测试员旁的 +）** → 勾选 `huang_hzcn@msn.com` → 保存。
-3. **分发构建**：确认该组为**自动分发**；若为手动，则在组页面把构建 **1.0.0 / build 31** 手动加入组（`skip_waiting_for_build_processing: true`，构建上传后需数分钟才在 TestFlight 可见）。
+3. **分发构建**：确认该组为**自动分发**；若为手动，则在组页面把构建 **1.0.1 / build 45** 手动加入组（`skip_waiting_for_build_processing: true`，构建上传后需数分钟才在 TestFlight 可见）。
 4. 测试者在其设备安装 **TestFlight** App，用邀请邮件/兑换码接受后即可安装并测试。
    - 内部测试员上限 **100 人**，构建**无需 Apple 审核**；注意构建 90 天后过期。
 
@@ -176,6 +176,7 @@ CI 运行所需的 6 个 Secrets（均为不透明注入，明文不入库）：
 > 自动化说明：可用 Fastlane `pilot`/`upload_to_testflight` 的 `groups`（**仅外部组**）+ `distribute_external` 在 CI 中自动分发；本次按需求选择**网页内部测试**，故 Fastfile 仅做上传、测试员在网页添加。
 
 ### 手順 D：正式提审 App Store
+> 完整的三端产品版发布流程见 [`RELEASE_SOP.md`](RELEASE_SOP.md) §1。
 1. 确认 TestFlight 版本功能验证通过。
 2. App Store Connect →「我的 App」→ 选择 tripqot → **分发 / Distribution** → 选择要提审的构建 → 填写元数据（隐私政策 URL、支持 URL、各尺寸截图、年龄分级等）→ 提交审核。
 3. 元数据与截图素材放于 `app-store-assets/`（如需脚本化同步可扩展 Fastlane `deliver`）。
@@ -199,11 +200,12 @@ CI 运行所需的 6 个 Secrets（均为不透明注入，明文不入库）：
 ## 8. 当前状态与待办（截至 2026-12-13）
 
 - ✅ iOS 全部画面已从 Android 移植完毕（18 个路由 / 全部功能对齐）。
-- ✅ 云端 `build`（编译验证）**通过**（macos-26 / Xcode 26，run `49070432629`）。
+- ✅ 云端 `build`（编译验证）**通过**（macos-26 / Xcode 26）。
 - ✅ 签名 / 归档链路验证通过（`create_keychain → import_certificate → sigh → increment_build_number → build_app` 归档并导出签名 IPA 均成功）。
 - ✅ App Store Connect App 记录已人工创建（名 `tripqot` / `com.tripqot.app` / SKU `tripqot-ios` / 主语言 日本語 / **Apple ID `6846624477`**）。
-- ✅ **TestFlight 上传成功**（run `49070432629`，commit `02e521c`，macos-26）：`build` 通过（5:12–5:23）→ `deploy_testflight` 通过（5:23–5:37），日志 `Successfully uploaded the new binary to App Store Connect`；上传版本 **1.0.0 (build 31)**。至此发布链路（**编译 → 签名 → 归档 → 上传 TestFlight**）**全线打通**。
-- ⏳ 待办：按「手順 C-1」（**网页内部测试**）加入测试者 `huang_hzcn@msn.com`——需先在 **用户和访问 / Users and Access** 把该 Apple ID 加为 App Store Connect 用户并设角色 **≥ Developer**（接受邀请），再到 **TestFlight → 内部测试** 邀请；随后按「手順 D」正式提审 App Store。
+- ✅ **TestFlight 上传成功**：最新一次为 run `49113139969`（`workflow_dispatch` / `task=testflight`，commit `67b4158`，CI run #45），上传版本 **1.0.1 (build 45)**。
+- ✅ **已提交 App Store 审核**：用户已将 **1.0.1 (build 45)** 送往 App Store 审核发布（当前在审核中）。三端正式发布流程见 [`RELEASE_SOP.md`](RELEASE_SOP.md)。
+- ⏳ 待办：等待 App Store 审核结果；通过后确认自动/手动发布到 App Store。
 - ⚠️ 已知限制：App Store Connect 的 App 记录**无法由 CI 自动创建**（人工一次性创建，见「手順 B · 前置检查」）。
 
 ---
