@@ -3,6 +3,15 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-13 — iOS 输出合规：Info.plist 增加 `ITSAppUsesNonExemptEncryption = false`
+
+- 版本：无版本变更（仅配置）
+- 范围：iOS
+- 内容：`tripqot-ios/Resources/Info.plist` 新增 `ITSAppUsesNonExemptEncryption = false`，声明本 app 仅使用 Apple OS 标准加密（HTTPS/TLS）、不含需申报的加密算法。
+- 效果：后续每次提交 App Store 时**自动跳过**「アプリの暗号化書類」问卷（对应 App Store Connect 提示），无需再逐次回答，也无需上传任何出口合规文档。
+- 备注：符合 Apple 规则「仅使用 OS 内加密 → 无需文档」；若将来引入自研/非 OS 业界标准加密，须移除该键并重新评估。
+- 验证：键已加入 `Resources/Info.plist`；由 `project.yml` 的 `INFOPLIST_FILE: Resources/Info.plist` 引用，`.xcodeproj` 为 CI 生成。
+
 ## 2026-12-13 — 修正 Android `google-services.json` 包名不一致
 
 - 版本：无版本变更（仅配置）
