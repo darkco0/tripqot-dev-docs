@@ -3,6 +3,21 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-13 — 修复 iOS archive：固定 amplify-swift 版本 + 补齐 API 插件与实体 Amplify 配置 + 修正编译验证任务
+
+- 版本：无版本变更（iOS 编译 / 运行时配置）
+- 范围：**Apple/iOS**（`tripqot-ios/project.yml`・`App/TripqotApp.swift`・`Resources/amplifyconfiguration.json`・`.gitignore`）+ CI（`.github/workflows/ios-release.yml`）
+- 内容：
+  1. **现象（archive 失败）**：`build_app` 的归档在编译依赖 `amplify-swift` 时报
+     `Amplify/Categories/API/Operation/NondeterminsticOperation.swift:87:58: error: call to method 'run' in closure requires explicit use of 'self' ...`（`** ARCHIVE FAILED **`）。
+  2. **根因**：`project.yml` 用 `from: 2.30.0` 且 `.xcodeproj`（含 `Package.resolved`）为 Git 管理外，CI 每次都解析到**最新版** `amplify-swift 2.65.0`；该版本在 `macos-15` ランナー（Xcode 16.4 / Swift 6）下无法编译。此前“编译验证”任务未真正编译（见第 5 条），因此长期未暴露。
+  3. **修复（一）**：`project.yml` 将 Amplify 依赖由 `from: 2.30.0` 改为 **`exactVersion: 2.58.2`**（已知可在该ランナー编译的版本），使解析结果确定性。
+  4. **修复（二）**：iOS 端 `GraphQLClient` / BBS 等功能经 `Amplify.API` 使用 AppSync，但 target 只依赖 Auth/Storage 插件，运行时会报“API plugin not found”。新增依赖 `AWSAPIPlugin` 并在 `TripqotApp.configureAmplify()` 中 `Amplify.add(plugin: AWSAPIPlugin())`（与 Android 端一致）。
+  5. **修复（三）**：`Resources/amplifyconfiguration.json` 原被 `.gitignore` 排除，CI 归档的 App 不含实体后端配置（`Amplify.configure()` 会抛错、认证/存储/API 全部不可用）。现将其**纳入版本管理**（内容与 Android `res/raw/amplifyconfiguration.json` 一致：Cognito PoolId / IdentityPool / AppSync endpoint / S3 バケット，均为客户端公开值，无秘密信息），并移除 `.gitignore` 中对应排除项。
+  6. **修复（四）**：`build`（编译验证）任务原命令含 `-resolvePackageDependencies`，实测只解析依赖、**并未编译**，导致编译错误被漏检。移除该参数，使该任务真正执行 `build`。
+- 验证：待云端复跑。预期 `build` 任务首次真实编译全工程；`deploy_testflight` 归档通过并进入 `upload_to_testflight`（另需 App Store Connect 存在 `com.tripqot.app` 的 App 记录）。
+- 关联：见下一条（`.p12` 格式 / 签名身份 / SPM 签名）。
+
 ## 2026-12-13 — 修复 iOS TestFlight 部署：.p12 密码/格式导致签名身份缺失 + showBuildSettings 超时
 
 - 版本：无版本变更（CI / 发布配置）

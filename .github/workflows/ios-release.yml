@@ -34,7 +34,6 @@ jobs:
             -scheme tripqot \
             -configuration Release \
             -destination 'generic/platform=iOS' \
-            -resolvePackageDependencies \
             CODE_SIGNING_ALLOWED=NO \
             build
 

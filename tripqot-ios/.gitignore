@@ -20,8 +20,7 @@ configs/Secrets.xcconfig
 # 資格情報ディレクトリ（.p8 / .p12 / CSR / 秘密鍵 / base64 等を一括除外）
 _credentials/
 
-# Amplify 実体設定（テンプレートのみ管理）
-Resources/amplifyconfiguration.json
+# Amplify 実体設定（公開設定）はルート .gitignore 側で管理方針を記述している
 
 .apple
 .DS_Store

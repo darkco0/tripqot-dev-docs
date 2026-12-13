@@ -28,7 +28,7 @@ tripqot-ios/build/
 tripqot-ios/*.ipa
 tripqot-ios/*.dSYM*
 tripqot-ios/configs/Secrets.xcconfig
-tripqot-ios/Resources/amplifyconfiguration.json
+# Amplify 実体設定（クライアント側の公開設定。Android 版 res/raw/amplifyconfiguration.json と同内容を管理する）
 app-store-assets/build/
 # 署名・認証の秘密鍵（絶対にコミットしない）
 *.p8

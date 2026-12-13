@@ -14,9 +14,15 @@ configFiles:
   Release: configs/Release.xcconfig
 
 packages:
+  # バージョンは固定する。project.yml は .xcodeproj を生成するが .xcodeproj は
+  # Git 管理外（Package.resolved も残らない）ため、`from:` だと CI が常に最新版を
+  # 解決してしまう。最新の amplify-swift は macos-15 ランナー（Xcode 16.4）で
+  # NondeterminsticOperation.swift の strict concurrency エラーでコンパイルできず、
+  # archive が落ちる。既知で動作確認済みの 2.58.2 に固定する。
+  # アップグレードはこの 1 行を意図的に書き換えて行う。
   Amplify:
     url: https://github.com/aws-amplify/amplify-swift
-    from: 2.30.0
+    exactVersion: 2.58.2
 
 targets:
   tripqot:
@@ -36,6 +42,8 @@ targets:
         product: AWSCognitoAuthPlugin
       - package: Amplify
         product: AWSS3StoragePlugin
+      - package: Amplify
+        product: AWSAPIPlugin
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.tripqot.app
