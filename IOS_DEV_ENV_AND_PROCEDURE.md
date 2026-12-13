@@ -2,7 +2,7 @@
 
 > 本文件是**操作手册**：说明如何在当前环境（Windows 本地 + 云端 macOS CI，无需本地 Mac）开发、构建、发布 tripqot iOS，并给出可复现的步骤。
 > 架构选型的背景与理由见 [iOS_APP_BUILD_AND_RELEASE_PLAN.md](./iOS_APP_BUILD_AND_RELEASE_PLAN.md)。
-> 关键术语：`tripqot-ios/` 为 iOS 工程根；CI 由 GitHub Actions 在 `macos-15` 上执行。
+> 关键术语：`tripqot-ios/` 为 iOS 工程根；CI 由 GitHub Actions 在 `macos-26`（Xcode 26 / iOS 26 SDK）上执行。
 
 ---
 
@@ -64,7 +64,8 @@ tripqot_dev/
 - `tripqot-ios/configs/Secrets.xcconfig`：本地 `OPENROUTER_API_KEY` 等（不入库）。CI 环境由 `ci_scripts/ci_pre_xcodebuild.sh` 从环境变量注入。
 
 ### 3.3 工程定义工具（仅云端需要）
-- `xcodegen generate` 在 CI 的 `macos-15` 上执行；本地 Windows 无需（也无法）运行。
+- `xcodegen generate` 在 CI 的 `macos-26` 上执行；本地 Windows 无需（也无法）运行。
+- **CI 运行器必须使用 `macos-26`（Xcode 26 / iOS 26 SDK）**：Apple 自 2026 年起要求上传至 App Store Connect 的构建必须由 **iOS 26 SDK / Xcode 26 及以上**编译，否则上传会被拒（`must be built with the iOS 26 SDK or later`）。旧的 `macos-15`（Xcode 16.4 / iOS 18.5 SDK）已不够用。
 
 ---
 
@@ -92,6 +93,12 @@ tripqot_dev/
      4. `increment_build_number`（用 `GITHUB_RUN_NUMBER`）→ `build_app`（手动签名，`export_method: app-store`）；
      5. 校验 App Store Connect 上**已存在** `com.tripqot.app` 的 App 记录（不存在则报错并提示人工创建，见「手順 B · 前置检查」）；
      6. `upload_to_testflight`——上传 `.ipa` 到 TestFlight（`skip_waiting_for_build_processing: true`）。
+
+> **上传前的内容要求（App Store 审核级校验）**：Apple 接收上传时会校验构建包内容，须满足：
+> - **App 图标**：`Assets.xcassets/AppIcon.appiconset` 必须含真实 `1024×1024` **不透明**（无 alpha、无圆角）PNG，并在 `Contents.json` 中用 `filename` 引用；Xcode 14+ 的「单尺寸」图标会据此自动派生 iPhone 120×120 / iPad 152×152 等全部尺寸（否则报 `Missing required icon file`）；
+> - **`Info.plist` 含 `CFBundleIconName`** = `AppIcon`（否则报 `Missing Info.plist value 'CFBundleIconName'`）；
+> - **iPad 方向**：若支持 iPad，`UISupportedInterfaceOrientations` 须含**全部 4 个**方向（Portrait / PortraitUpsideDown / LandscapeLeft / LandscapeRight），否则报 iPad multitasking 相关错误；
+> - **编译 SDK**：iOS 26 SDK / Xcode 26 及以上（见 §3.3）。
 
 ---
 
@@ -187,10 +194,12 @@ CI 运行所需的 6 个 Secrets（均为不透明注入，明文不入库）：
 ## 8. 当前状态与待办（截至 2026-12-13）
 
 - ✅ iOS 全部画面已从 Android 移植完毕（18 个路由 / 全部功能对齐）。
-- ✅ 云端 `build`（编译验证）**通过**（修复 15+ 编译错误后，run `49060434641` / `49064410780` / commit `3b9cd75`）。
-- ✅ 签名 / 归档链路验证通过（run `49061281270`：`create_keychain → import_certificate → sigh → increment_build_number → build_app` 归档并导出签名 IPA 均成功）。
-- ⚠️ **明确限制**：App Store Connect 的 App 记录**无法由 CI 自动创建**（Apple API 限制，见「手順 B · 前置检查」）。已移除 `produce`，改为前置校验 + 提示；**待人工一次性创建 `com.tripqot.app` 记录**后，`upload_to_testflight` 才能成功。
-- ⏳ App 记录创建并上传构建后，按「手順 C」加入测试者 `huang_hzcn@msn.com`。
+- ✅ 云端 `build`（编译验证）**通过**（macos-26 / Xcode 26，run `49070432629`）。
+- ✅ 签名 / 归档链路验证通过（`create_keychain → import_certificate → sigh → increment_build_number → build_app` 归档并导出签名 IPA 均成功）。
+- ✅ App Store Connect App 记录已人工创建（名 `tripqot` / `com.tripqot.app` / SKU `tripqot-ios` / 主语言 日本語 / **Apple ID `6846624477`**）。
+- ✅ **TestFlight 上传成功**（run `49070432629`，commit `02e521c`，macos-26）：`build` 通过（5:12–5:23）→ `deploy_testflight` 通过（5:23–5:37），日志 `Successfully uploaded the new binary to App Store Connect`；上传版本 **1.0.0 (build 31)**。至此发布链路（**编译 → 签名 → 归档 → 上传 TestFlight**）**全线打通**。
+- ⏳ 待办：按「手順 C」加入测试者 `huang_hzcn@msn.com`；随后按「手順 D」正式提审 App Store。
+- ⚠️ 已知限制：App Store Connect 的 App 记录**无法由 CI 自动创建**（人工一次性创建，见「手順 B · 前置检查」）。
 
 ---
 

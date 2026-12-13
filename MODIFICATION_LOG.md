@@ -12,7 +12,7 @@ Agent 改完并准备 commit / 发版时必须更新本文件。
   2. **缺 App 图标**：`Missing required icon file ... iPhone ... '120x120'` 与 `... iPad ... '152x152'`。根因：`AppIcon.appiconset/Contents.json` 仅声明 1 条 `1024x1024`（universal/platform ios）却**无 `filename`、目录内无任何 PNG**。→ 生成真实 **1024×1024 不透明 PNG**（`AppIcon-1024.png`，蓝底白色地图钉，`Format24bppRgb` 无透明通道、无圆角），并在 `Contents.json` 补 `"filename": "AppIcon-1024.png"`。Xcode 14+ 单尺寸图标会据此自动生成 iPhone/iPad 所需全部尺寸。
   3. **缺 `CFBundleIconName`**：`Missing Info.plist value ... 'CFBundleIconName'`。→ 在 `Info.plist` 显式加入 `<key>CFBundleIconName</key><string>AppIcon</string>`（与 `ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon` 一致）。
   4. **iPad 方向不全**：`Invalid bundle ... UISupportedInterfaceOrientations ... need ... PortraitUpsideDown ... for iPad multitasking`。原 `Info.plist` 仅 3 个方向。→ 补 `UIInterfaceOrientationPortraitUpsideDown`，使 `UISupportedInterfaceOrientations` 含 **Portrait / PortraitUpsideDown / LandscapeLeft / LandscapeRight 全 4 个方向**（同时满足 iPad 多任务要求）。
-- 验证：待 `workflow_dispatch` 复跑确认 `upload_to_testflight` 成功、TestFlight 出现构建，随后按「手順 C」加入测试者 `huang_hzcn@msn.com`。
+- 验证：✅ `workflow_dispatch` 复跑 run `49070432629`（commit `02e521c`）：`build`（macos-26 / Xcode 26）通过 → `deploy_testflight` 通过，日志 `Successfully uploaded the new binary to App Store Connect`，**TestFlight 出现构建 1.0.0 (build 31)**。5 个校验错误全部消除，发布链路全线打通。下一步：按「手順 C」加入测试者 `huang_hzcn@msn.com`。
 - 关联：上一条（App 记录改为一次性人工创建 + 前置校验）。
 
 ## 2026-12-13 — 修正 deploy_testflight：App Store Connect 无法用 API Key 创建 App 记录（改为一次性人工创建 + 前置校验）
