@@ -3,6 +3,17 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-13 — 测试者添加方式确定：网页内部测试（细化「手順 C」）
+
+- 版本：无版本变更（仅文档）
+- 范围：`IOS_DEV_ENV_AND_PROCEDURE.md`（「手順 C」/ §8）
+- 内容：
+  1. 经用户确认，测试者 **`huang_hzcn@msn.com`** 采用**网页内部测试（Internal Testing）**方式加入——最快、构建**无需 Apple 审核**即可安装（本次未走 CI 自动加外部测试组：外部组需一次 Beta App Review，且 `upload_to_testflight` 的 `groups` 仅支持外部组）。
+  2. 「手順 C」细化为 **C-1 内部 / C-2 外部**：明确**内部测试员必须先成为 App Store Connect 用户并设角色 ≥ Developer / App Manager / Marketing（只读角色不可用）且接受邀请**，再到 **TestFlight → 内部测试** 邀请；补充自动/手动分发构建、上限 100 人、构建 90 天过期等要点。
+  3. §8「当前状态与待办」更新为对应的**内部测试**加入步骤。
+- 验证：文档更新，可随时复核；实际加入由用户在 App Store Connect 网页执行。
+- 关联：承接上一条（TestFlight 上传成功，build 1.0.0/31）。
+
 ## 2026-12-13 — 修复 TestFlight 上传校验：改用 iOS 26 SDK ランナー + 补齐 App 图标与 iPad 方向
 
 - 版本：无版本变更（iOS 发布链路）

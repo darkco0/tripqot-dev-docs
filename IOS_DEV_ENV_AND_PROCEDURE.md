@@ -158,17 +158,22 @@ CI 运行所需的 6 个 Secrets（均为不透明注入，明文不入库）：
 > 创建完成后 `deploy_testflight` 即可用 API Key 正常签名并上传。若上传前仍报 `Couldn't find app 'com.tripqot.app'`，多为 Bundle ID 选择不符或 API Key 权限不足（需 **App Manager 或 Admin** 角色）。
 
 ### 手順 C：把测试者加入 TestFlight（本次目标账号 `huang_hzcn@msn.com`）
-> 前置：App 记录已创建，且至少有一个构建上传成功。
+> 前置：App 记录已创建，且至少有一个构建上传成功（当前为 **1.0.0 / build 31**）。
+> 本次采用 **C-1 内部测试**（最快、无需 Apple 审核）。
 
-1. **内部测试员（Internal Testing，最快、无需审核）**
-   - App Store Connect →「我的 App」→ 选择 tripqot → **TestFlight** → 左侧 **内部测试 / Internal Testing** →
-     「测试员」旁 **+** → 添加用户（需该 Apple ID 已是团队用户）→ 输入 `huang_hzcn@msn.com` → 保存。
-   - 内部测试员上限 100 人，构建无需 Apple 审核即可安装。
-2. **外部测试员（External Testing，需一次 Beta App Review）**
-   - TestFlight → **外部测试 / External Testing** → 新建测试组 → 添加 `huang_hzcn@msn.com` 作为测试员（或导入 CSV）→ 为该组勾选构建 → 提交 Beta 审核 → 通过后被邀测试者可安装。
-3. 测试者在其设备安装 **TestFlight** App，用收到的邀请邮件/链接接受后即可安装并测试。
+**C-1 内部测试员（Internal Testing）**
+1. **先成为团队用户**（关键前置）：App Store Connect → **用户和访问 / Users and Access → ➕** 邀请 `huang_hzcn@msn.com`，角色选 **App Manager / Developer / Marketing**（**只读 / Read Only 角色无法加入 TestFlight**）→ 发送邀请 → 该 Apple ID 收信后**接受邀请**。
+   - 内部测试员必须是「拥有该 App 访问权限的 App Store Connect 用户」。若在下一步的「邀请测试员」对话框里看不到该用户，通常是**角色不足**或**尚未接受邀请**，回到本步修正。
+2. **加入内部组**：**我的 App → tripqot → TestFlight → 内部测试 / Internal Testing** → 选择默认组（如「App Store Connect Users」）或新建组 → 右侧 **邀请测试员 / Invite Testers（或测试员旁的 +）** → 勾选 `huang_hzcn@msn.com` → 保存。
+3. **分发构建**：确认该组为**自动分发**；若为手动，则在组页面把构建 **1.0.0 / build 31** 手动加入组（`skip_waiting_for_build_processing: true`，构建上传后需数分钟才在 TestFlight 可见）。
+4. 测试者在其设备安装 **TestFlight** App，用邀请邮件/兑换码接受后即可安装并测试。
+   - 内部测试员上限 **100 人**，构建**无需 Apple 审核**；注意构建 90 天后过期。
 
-> 若希望在 CI 中自动管理测试员，可扩展 Fastlane（`pilot`/`upload_to_testflight` 的 `groups` 参数）；当前 Fastfile 仅做上传，测试员在网页添加。
+**C-2 外部测试员（External Testing，备选，需一次 Beta App Review）**
+- TestFlight → **外部测试 / External Testing** → 新建组 → 添加 `huang_hzcn@msn.com`（或导入 CSV / 用公开链接）→ 为该组勾选构建 → **提交 Beta 审核** → 通过后被邀测试者方可安装。
+- 外部测试员**无需**成为 App Store Connect 用户，上限 **10,000 人**，但**每个新构建版本都需**通过 Beta 审核。
+
+> 自动化说明：可用 Fastlane `pilot`/`upload_to_testflight` 的 `groups`（**仅外部组**）+ `distribute_external` 在 CI 中自动分发；本次按需求选择**网页内部测试**，故 Fastfile 仅做上传、测试员在网页添加。
 
 ### 手順 D：正式提审 App Store
 1. 确认 TestFlight 版本功能验证通过。
@@ -198,7 +203,7 @@ CI 运行所需的 6 个 Secrets（均为不透明注入，明文不入库）：
 - ✅ 签名 / 归档链路验证通过（`create_keychain → import_certificate → sigh → increment_build_number → build_app` 归档并导出签名 IPA 均成功）。
 - ✅ App Store Connect App 记录已人工创建（名 `tripqot` / `com.tripqot.app` / SKU `tripqot-ios` / 主语言 日本語 / **Apple ID `6846624477`**）。
 - ✅ **TestFlight 上传成功**（run `49070432629`，commit `02e521c`，macos-26）：`build` 通过（5:12–5:23）→ `deploy_testflight` 通过（5:23–5:37），日志 `Successfully uploaded the new binary to App Store Connect`；上传版本 **1.0.0 (build 31)**。至此发布链路（**编译 → 签名 → 归档 → 上传 TestFlight**）**全线打通**。
-- ⏳ 待办：按「手順 C」加入测试者 `huang_hzcn@msn.com`；随后按「手順 D」正式提审 App Store。
+- ⏳ 待办：按「手順 C-1」（**网页内部测试**）加入测试者 `huang_hzcn@msn.com`——需先在 **用户和访问 / Users and Access** 把该 Apple ID 加为 App Store Connect 用户并设角色 **≥ Developer**（接受邀请），再到 **TestFlight → 内部测试** 邀请；随后按「手順 D」正式提审 App Store。
 - ⚠️ 已知限制：App Store Connect 的 App 记录**无法由 CI 自动创建**（人工一次性创建，见「手順 B · 前置检查」）。
 
 ---
