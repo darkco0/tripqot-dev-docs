@@ -72,13 +72,13 @@
 | `tripqot_dev\tripqot-android\keystore\.env` | Play Console 登录账号（`user` / `password`） |
 | `tripqot_dev\tripqot-android\keystore\*.json` | Play Developer API 服务账号 JSON |
 | `tripqot_dev\tripqot-android\keystore\*.jks` | Release 签名密钥库 |
-| `tripqot_dev\tripqot-ios\configs\Secrets.xcconfig` | iOS 本地 `OPENROUTER_API_KEY`（`#include?` 可选，勿提交） |
+| `tripqot_dev\tripqot-ios\configs\Secrets.xcconfig` | iOS 本地 `OPENAI_API_KEY`（与 Android `keystore.properties` 同一 OpenAI キー；`#include?` 可选，勿提交） |
 | `tripqot_dev\tripqot-ios\Resources\amplifyconfiguration.json` | iOS 的 Amplify 连接串（仅提交 `*.template.json`，真文件不入库） |
 | `app\.env.local` / `app\src\aws-exports.js` | `gen-config.ps1` 生成；**勿手改进 git** |
 
 `keystore.properties` 常用键（只记键名）：`storeFile`、`storePassword`、`keyAlias`、`keyPassword`、`OPENAI_*`、`playServiceAccountJson`、`playTrack`。
 
-**iOS 密钥一律走 GitHub Secrets（不入库）：** `APPSTORE_KEY_ID`、`APPSTORE_ISSUER_ID`、`APPSTORE_P8_BASE64`、`BUILD_CERTIFICATE_BASE64`、`P12_PASSWORD`、`PROVISIONING_PROFILE_BASE64`、`OPENROUTER_API_KEY`。私钥文件扩展名 `*.p8` / `*.p12` / `*.cer` / `*.mobileprovision` 已在 `.gitignore` 全局屏蔽。
+**iOS 密钥一律走 GitHub Secrets（不入库）：** `APPSTORE_KEY_ID`、`APPSTORE_ISSUER_ID`、`APPSTORE_P8_BASE64`、`BUILD_CERTIFICATE_BASE64`、`P12_PASSWORD`、`PROVISIONING_PROFILE_BASE64`、`OPENAI_API_KEY`。私钥文件扩展名 `*.p8` / `*.p12` / `*.cer` / `*.mobileprovision` 已在 `.gitignore` 全局屏蔽。
 
 版本号在：`tripqot-android\app\build.gradle.kts` → `versionCode` / `versionName`。
 

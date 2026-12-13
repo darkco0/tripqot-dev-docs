@@ -12,7 +12,7 @@ struct VerifiedPlace: Codable, Sendable {
 }
 
 /// AI が写真から推定した地点を、ネット検索で照合する。
-/// 1) OpenRouter(ネット検索対応モデル)で照合 → 2) OpenStreetMap の地理コーディングで照合。
+/// 1) OpenAI(ネット検索対応モデル)で照合 → 2) OpenStreetMap の地理コーディングで照合。
 /// どちらも失敗した場合は nil を返し、呼び出し側は AI 推定値のまま使う。
 enum PlaceVerifier {
 
@@ -21,13 +21,13 @@ enum PlaceVerifier {
     private static let userAgent = "tripqot-app/1.0 (+https://tripqot.com)"
     private static let maxAddressLength = 120
 
-    /// OpenRouter のベース URL。`/v1/chat/completions` を後置する(二重 `/v1` 厳禁)。
+    /// OpenAI Chat Completions エンドポイント(Android 版と同一)。
     private static var endpointURL: URL {
-        URL(string: "https://openrouter.ai/api")!.appendingPathComponent("v1/chat/completions")
+        URL(string: "https://api.openai.com/v1/chat/completions")!
     }
 
-    /// 使用モデル。
-    private static let model = "google/gemini-2.5-flash"
+    /// 使用モデル(Android 版 `OPENAI_SEARCH_MODEL` 空欄時は `OPENAI_VISION_MODEL` にフォールバック)。
+    private static let model = "gpt-6-luna"
 
     /// Nominaim は 1req/s 制限があるため、呼び出しを直列化するゲート。
     private static let osmGate = NominatimGate()
@@ -35,9 +35,9 @@ enum PlaceVerifier {
     /// `web_search_options` 対応状況などの可変状態を保持するストア。
     private static let store = PlaceVerifierStore()
 
-    /// Info.plist の `OpenRouterApiKey`(空白なら nil)。
+    /// Info.plist の `OpenAIApiKey`(空白なら nil)。
     private static var apiKey: String? {
-        guard let key = Bundle.main.object(forInfoDictionaryKey: "OpenRouterApiKey") as? String else {
+        guard let key = Bundle.main.object(forInfoDictionaryKey: "OpenAIApiKey") as? String else {
             return nil
         }
         let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -50,7 +50,7 @@ enum PlaceVerifier {
         if apiKey != nil {
             byOpenAi = await verifyByOpenAi(place: place)
         }
-        // OpenRouter の照合で名称が得られなかった場合は、地理コーディング(名称検索 → 座標の逆引き)でも照合する
+        // OpenAI の照合で名称が得られなかった場合は、地理コーディング(名称検索 → 座標の逆引き)でも照合する
         var byOsm: VerifiedPlace?
         if (byOpenAi?.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             byOsm = await verifyByGeocoding(place: place)
@@ -61,12 +61,12 @@ enum PlaceVerifier {
         return byOsm ?? byOpenAi
     }
 
-    // MARK: - OpenRouter(ネット検索)
+    // MARK: - OpenAI(ネット検索)
 
     private static let systemPrompt =
         "あなたは旅行地点の情報をネット検索で照合する専門家です。指定されたJSONのみを返します。"
 
-    /// OpenRouter の照合リクエストボディを構築する。
+    /// OpenAI の照合リクエストボディを構築する。
     private static func buildOpenAiBody(place: RecognizedPlace, useWebSearch: Bool) -> [String: Any] {
         var prompt = ""
         prompt += "次の地点情報をネット検索で確認し、正しい名称・住所・国名・最寄り駅・営業時間に直してください。\n"
@@ -95,7 +95,7 @@ enum PlaceVerifier {
         return body
     }
 
-    /// OpenRouter で地点を照合する。web_search_options 未対応(400)の環境ではパラメータを外して再試行する。
+    /// OpenAI で地点を照合する。web_search_options 未対応(400)の環境ではパラメータを外して再試行する。
     private static func verifyByOpenAi(place: RecognizedPlace) async -> VerifiedPlace? {
         let webSearchSupported = await store.webSearchSupported
         let first = await postOpenAI(body: buildOpenAiBody(place: place, useWebSearch: webSearchSupported != false))
@@ -141,7 +141,7 @@ enum PlaceVerifier {
         )
     }
 
-    /// OpenRouter へ POST し (HTTPステータス, レスポンス本文) を返す。
+    /// OpenAI へ POST し (HTTPステータス, レスポンス本文) を返す。
     private static func postOpenAI(body: [String: Any]) async -> (code: Int, text: String) {
         guard let key = apiKey else { return (0, "") }
         var request = URLRequest(url: endpointURL)
@@ -150,8 +150,6 @@ enum PlaceVerifier {
         request.timeoutInterval = 90
         request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("https://tripqot.com", forHTTPHeaderField: "HTTP-Referer")
-        request.setValue("tripqot-ios", forHTTPHeaderField: "X-Title")
 
         do {
             request.httpBody = try JSONSerialization.data(withJSONObject: body)

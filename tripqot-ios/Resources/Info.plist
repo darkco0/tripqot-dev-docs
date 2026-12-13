@@ -26,8 +26,8 @@
 	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
-	<key>OpenRouterApiKey</key>
-	<string>$(OPENROUTER_API_KEY)</string>
+	<key>OpenAIApiKey</key>
+	<string>$(OPENAI_API_KEY)</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>UILaunchScreen</key>

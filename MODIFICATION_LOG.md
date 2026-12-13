@@ -3,6 +3,22 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-13 — iOS 写真→旅程生成の AI 認識を OpenRouter から OpenAI へ移行（Android 版と統一）
+
+- 版本：iOS `MARKETING_VERSION 1.0.1`（build 番号は次回 CI の `GITHUB_RUN_NUMBER`）
+- 范围：iOS（AI 認識のみ。バックエンド変更なし）
+- 现象：写真から旅程を生成する機能で、iOS 端は直接 **OpenRouter**（`https://openrouter.ai/api/v1/chat/completions`、モデル `google/gemini-2.5-flash`）を呼んでいた。Android 版は **OpenAI**（`https://api.openai.com/v1/chat/completions`、モデル `gpt-6-luna`）を使っており、両端でプロバイダ・モデル・キーが食い違っていた。
+- 原因：iOS 側の `PhotoAiRecognizer` / `PlaceVerifier` が OpenRouter 用のエンドポイント・モデル・専用ヘッダー（`HTTP-Referer` / `X-Title`）と `OPENROUTER_API_KEY` を使用していたため。
+- 内容：
+  1. **`Core/Data/PhotoAiRecognizer.swift`（地点推定・旅行小記生成）**：endpoint を `https://api.openai.com/v1/chat/completions` に、モデルを `gpt-6-luna`（Android `OPENAI_VISION_MODEL` と同一）に変更。API キーを `Info.plist` の `OpenAIApiKey`（xcconfig `OPENAI_API_KEY` 由来）から読むよう変更し、OpenRouter 専用ヘッダー（`HTTP-Referer` / `X-Title`）を削除。
+  2. **`Core/Data/PlaceVerifier.swift`（推定地点のネット検索照合）**：同上（endpoint / モデル `gpt-6-luna` / キー `OpenAIApiKey` / ヘッダー整理）。`VerifiedPlace.source` は `"openai"`。
+  3. **`Core/Network/OpenRouterNetworkService.swift` を削除**：全リポジトリ検索で呼び出し元が無い（`verifyLocationConsistency` 等すべて未使用）ことを確認したため、死コードとして削除。
+  4. **キー/設定の移行**：`Resources/Info.plist` を `OpenAIApiKey` = `$(OPENAI_API_KEY)` へ、`configs/Debug.xcconfig`・`Release.xcconfig`・`Secrets.example.xcconfig`・`.gitignore` を `OPENAI_API_KEY` へ改称。ローカル秘匿値は Git 管理外の `configs/Secrets.xcconfig`（Android `keystore.properties` と同一の OpenAI キー）に格納。
+  5. **CI へのキー注入**：GitHub Actions `ios-release.yml` の `deploy_testflight` job に「Inject OpenAI key into Secrets.xcconfig」ステップを追加（GitHub Secrets `OPENAI_API_KEY`）。Xcode Cloud 用 `ci_scripts/ci_pre_xcodebuild.sh` / `ci_post_xcodebuild.sh` も `OPENAI_API_KEY` に統一。
+  6. **ドキュメント同期**：`IOS_DEV_ENV_AND_PROCEDURE.md`・`AGENT_PROJECT_RULES.md` の `OPENROUTER_API_KEY` 表記を `OPENAI_API_KEY` へ更新。
+- 验证：全 iOS ディレクトリで OpenRouter 参照が 0 件であることを確認。iOS は `macos-26` CI の `build` job でコンパイル検証。
+- 備考：**Android 側は変更不要**（既に OpenAI + `gpt-6-luna` + 同一キー）。GitHub Secrets に `OPENAI_API_KEY` を登録しない場合、TestFlight ビルドでは認識機能が無効（`isConfigured=false`）となる。
+
 ## 2026-12-13 — iOS ダークモード時のコントラスト不具合（白文字×薄い背景で読めない）を修正
 
 - 版本：iOS `MARKETING_VERSION 1.0.1`（build 番号は次回 CI の `GITHUB_RUN_NUMBER`）

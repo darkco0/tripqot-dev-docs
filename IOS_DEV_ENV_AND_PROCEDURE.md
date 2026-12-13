@@ -28,7 +28,7 @@ tripqot_dev/
 │   ├── project.yml                  # XcodeGen 声明式工程定义（.xcodeproj 不入库）
 │   ├── App/                         # 应用入口：TripqotApp / AppDelegate / RootView
 │   ├── Core/                        # 底层设施
-│   │   ├── Network/                 # GraphQLClient / GraphQLDocuments / OpenRouter
+│   │   ├── Network/                 # GraphQLClient / GraphQLDocuments
 │   │   ├── Data/                    # Repository / 缓存 / SafeJson / 地点核对 等
 │   │   ├── Media/                   # EXIF/GPS / 视频解析（SpotVideo）
 │   │   ├── Models/                  # 数据模型
@@ -61,7 +61,7 @@ tripqot_dev/
 
 ### 3.2 本地私密配置（不入库）
 - 仓库根 `.env`：存放本地使用的 AWS / GitHub token 等（已被 `.gitignore` 忽略）。
-- `tripqot-ios/configs/Secrets.xcconfig`：本地 `OPENROUTER_API_KEY` 等（不入库）。CI 环境由 `ci_scripts/ci_pre_xcodebuild.sh` 从环境变量注入。
+- `tripqot-ios/configs/Secrets.xcconfig`：本地 `OPENAI_API_KEY` 等（不入库，与 Android `keystore.properties` 同一 OpenAI キー）。CI 环境由 GitHub Actions 从 Secrets 注入，或 Xcode Cloud 由 `ci_scripts/ci_pre_xcodebuild.sh` 从环境变量 `OPENAI_API_KEY` 注入。
 
 ### 3.3 工程定义工具（仅云端需要）
 - `xcodegen generate` 在 CI 的 `macos-26` 上执行；本地 Windows 无需（也无法）运行。

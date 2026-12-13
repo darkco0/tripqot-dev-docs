@@ -80,6 +80,16 @@ jobs:
       - name: Generate Xcode Project
         run: xcodegen generate
 
+      # 写真→旅程生成の OpenAI キーをビルドへ埋め込む（Secrets.xcconfig は Git 管理外）。
+      # GitHub Secrets に OPENAI_API_KEY を登録しておく（未登録なら空 → 認識機能は無効）。
+      - name: Inject OpenAI key into Secrets.xcconfig
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          if [ -n "$OPENAI_API_KEY" ]; then
+            printf 'OPENAI_API_KEY = %s\n' "$OPENAI_API_KEY" > configs/Secrets.xcconfig
+          fi
+
       # 証明書（Apple Distribution）と App Store 用プロファイルは
       # Fastlane の cert / sigh が API Key を使ってランナー上で自動生成する。
       # そのため事前に .p12 / .mobileprovision を用意する必要はない。

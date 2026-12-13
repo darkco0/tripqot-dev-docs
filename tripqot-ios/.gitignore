@@ -9,7 +9,7 @@ build/
 *.dSYM.zip
 *.dSYM
 
-# ローカル専用の秘匿設定（OPENROUTER_API_KEY 等）
+# ローカル専用の秘匿設定（OPENAI_API_KEY 等）
 configs/Secrets.xcconfig
 
 # 署名・配布の秘匿資産（絶対にコミットしない）

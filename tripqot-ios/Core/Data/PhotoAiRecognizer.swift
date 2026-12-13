@@ -20,10 +20,10 @@ struct RecognizedPlace: Codable, Sendable {
     var businessHourClose: String? = nil
 }
 
-/// 写真(地点ごとの複数枚)を視覚モデル(OpenRouter Chat Completions)へ送り、写っている場所を推定する。
+/// 写真(地点ごとの複数枚)を視覚モデル(OpenAI Chat Completions)へ送り、写っている場所を推定する。
 /// EXIF に GPS が無い写真でも、画像の内容から地名・住所・国・旅行小記を補完するために使う。
 ///
-/// API キーは Info.plist の `OpenRouterApiKey`(xcconfig の `OPENROUTER_API_KEY` 由来)から読む。
+/// API キーは Info.plist の `OpenAIApiKey`(xcconfig の `OPENAI_API_KEY` 由来)から読む。
 /// 未設定の場合 `isConfigured` が false となり、呼び出し側は認識をスキップする。
 enum PhotoAiRecognizer {
 
@@ -36,17 +36,17 @@ enum PhotoAiRecognizer {
     /// 一時的な通信失敗に備えた再試行回数。
     private static let maxAttempts = 2
 
-    /// OpenRouter のベース URL。`/v1/chat/completions` を後置する(二重 `/v1` 厳禁)。
+    /// OpenAI Chat Completions エンドポイント(Android 版と同一)。
     private static var endpointURL: URL {
-        URL(string: "https://openrouter.ai/api")!.appendingPathComponent("v1/chat/completions")
+        URL(string: "https://api.openai.com/v1/chat/completions")!
     }
 
-    /// 使用モデル。
-    private static let model = "google/gemini-2.5-flash"
+    /// 使用モデル(Android 版 `OPENAI_VISION_MODEL` と揃える)。
+    private static let model = "gpt-6-luna"
 
-    /// Info.plist の `OpenRouterApiKey`(空白なら nil)。
+    /// Info.plist の `OpenAIApiKey`(空白なら nil)。
     private static var apiKey: String? {
-        guard let key = Bundle.main.object(forInfoDictionaryKey: "OpenRouterApiKey") as? String else {
+        guard let key = Bundle.main.object(forInfoDictionaryKey: "OpenAIApiKey") as? String else {
             return nil
         }
         let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -216,8 +216,6 @@ enum PhotoAiRecognizer {
         request.timeoutInterval = 120
         request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("https://tripqot.com", forHTTPHeaderField: "HTTP-Referer")
-        request.setValue("tripqot-ios", forHTTPHeaderField: "X-Title")
 
         do {
             request.httpBody = try JSONSerialization.data(withJSONObject: body)

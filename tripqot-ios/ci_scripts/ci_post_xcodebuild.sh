@@ -6,7 +6,7 @@ set -e
 echo "=== Xcode Cloud: post-xcodebuild ==="
 
 # 環境変数から注入した秘密情報を破棄
-unset OPENROUTER_API_KEY 2>/dev/null || true
+unset OPENAI_API_KEY 2>/dev/null || true
 rm -f "$CI_PRIMARY_REPOSITORY_PATH/tripqot-ios/configs/Secrets.xcconfig" 2>/dev/null || true
 
 echo "=== Xcode Cloud: post-xcodebuild done ==="
