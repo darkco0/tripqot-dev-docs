@@ -3,6 +3,14 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-13 — 修正 Android `google-services.json` 包名不一致
+
+- 版本：无版本变更（仅配置）
+- 范围：Android（Firebase 配置）
+- 内容：`tripqot-android/app/google-services.json` 的 `android_client_info.package_name` 由 `app.tripqot.apk` 修正为 **`com.tripqot.apk`**，与实际 `applicationId`（`build.gradle.kts`）一致。
+- 备注：当前 Android 未引入 Firebase SDK / 未应用 `com.google.gms.google-services` 插件，该文件暂未被构建引用；本次修正为前瞻性对齐。若后续启用 Firebase 推送/分析，须在 Firebase 控制台确认已注册包名 `com.tripqot.apk` 并重新下载该文件。
+- 验证：与 `tripqot-android/app/build.gradle.kts` 的 `applicationId` 核对一致；iOS `GoogleService-Info.plist` 的 `BUNDLE_ID` 已与 `PRODUCT_BUNDLE_IDENTIFIER`(com.tripqot.app) 一致，无需修改。
+
 ## 2026-12-13 — 文档整理：三端功能对照表 + Android↔iOS 版本对照表（纳入项目规则）+ 更新原则
 
 - 版本：无版本变更（仅文档）
