@@ -1,0 +1,260 @@
+import SwiftUI
+
+/// アプリ内通知一覧画面。
+/// Android 版 `ui/NotificationsScreen.kt` の `NotificationsScreen` を SwiftUI へ移植したもの。
+/// 上部バー / 下部タブはシェル `RootView` が持つため、ここは本文のみを描画する。
+struct NotificationsView: View {
+    let app: AppState
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 8) {
+                // ---- タイトル ----
+                Text("通知")
+                    .font(.title2.bold())
+
+                if app.notificationsBusy {
+                    LoadingRow(text: "通知を読み込み中…")
+                }
+                ErrorText(message: app.notificationsError)
+
+                if app.username == nil {
+                    // 未ログイン時は以降の一覧を表示しない（Android の return@LazyColumn 相当）。
+                    Text("通知を表示するにはログインしてください。")
+                        .font(.footnote)
+                } else {
+                    if !app.notificationsBusy && app.notifications.isEmpty {
+                        Text("新しい通知はありません。")
+                            .font(.footnote)
+                    }
+
+                    ForEach(app.notifications) { n in
+                        NotificationCard(app: app, notification: n)
+                    }
+
+                    Button {
+                        Task { await app.loadNotifications() }
+                    } label: {
+                        Text("再読み込み").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(app.notificationsBusy)
+                }
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        // 先頭で下に引っ張ると通知を再読み込みする。
+        .refreshable {
+            await app.loadNotifications()
+        }
+        .task {
+            // 画面表示時に読み込み、続けて既読にする（Android の LaunchedEffect(Unit) 相当）。
+            await app.loadNotifications()
+            await app.markNotificationsRead()
+        }
+    }
+}
+
+// MARK: - 通知カード
+
+/// 通知 1 件分のカード。タップ可能な場合はタップで遷移する。
+private struct NotificationCard: View {
+    let app: AppState
+    let notification: AppNotification
+
+    var body: some View {
+        if let tap = notificationTap(notification) {
+            Button {
+                perform(tap)
+            } label: {
+                cardBody
+            }
+            .buttonStyle(.plain)
+        } else {
+            cardBody
+        }
+    }
+
+    private var cardBody: some View {
+        HStack(alignment: .top, spacing: 10) {
+            ZStack {
+                Circle()
+                    .fill(notificationColor(notification.type))
+                    .frame(width: 32, height: 32)
+                Image(systemName: notificationIcon(notification.type))
+                    .font(.system(size: 18))
+                    .foregroundStyle(.white)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(notificationTitle(notification))
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(notificationColor(notification.type))
+                Text(notificationBody(notification))
+                    .font(.subheadline)
+                let detail = notificationDetail(notification)
+                if !detail.isEmpty {
+                    Text(detail)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                Text(formatNotifiedOn(notification.notifiedOn))
+                    .font(.caption2)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.surfaceLight)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+
+    // MARK: - 遷移先の計算（Web版 user-notification.tsx と同じ）
+
+    /// 通知種別ごとの遷移先。nil ならタップ不可。
+    private func notificationTap(_ n: AppNotification) -> NotificationTap? {
+        switch n.type {
+        case "like", "quote":
+            guard let u = nonBlank(n.username), let id = nonBlank(n.tripPlanID) else { return nil }
+            return .trip(username: u, planId: id)
+        case "comment":
+            let parts = splitKey(n.fromTripPlanID)
+            guard let u = nonBlank(parts[safe: 0]), let id = nonBlank(parts[safe: 1]) else { return nil }
+            return .trip(username: u, planId: id)
+        case "bbs":
+            let parts = splitKey(n.fromTripPlanID)
+            guard let u = nonBlank(parts[safe: 0]), let id = nonBlank(parts[safe: 1]) else { return nil }
+            return .bbs(ownername: u, topicId: id, title: n.fromTripPlanName ?? "")
+        default:
+            return nil
+        }
+    }
+
+    private func perform(_ tap: NotificationTap) {
+        switch tap {
+        case .trip(let username, let planId):
+            app.navigate(.tripDetail(username: username, tripPlanID: planId, accessCode: nil))
+        case .bbs(let ownername, let topicId, let title):
+            Task { await app.openBbsTopicFromNotification(ownername: ownername, topicId: topicId, topicTitle: title) }
+        }
+    }
+}
+
+/// 通知カードのタップ先。
+private enum NotificationTap {
+    case trip(username: String, planId: String)
+    case bbs(ownername: String, topicId: String, title: String)
+}
+
+// MARK: - 通知の文言組み立て（Web版 user-notification.tsx と同じ）
+
+/// 通知の種類（短いラベル）。
+private func notificationTitle(_ n: AppNotification) -> String {
+    switch n.type {
+    case "like": return "いいね"
+    case "quote": return "引用"
+    case "comment": return "コメント"
+    case "bbs": return "掲示板"
+    default: return "通知"
+    }
+}
+
+/// 通知の本文。type と関連データから組み立てる。
+private func notificationBody(_ n: AppNotification) -> String {
+    let from = notificationFrom(n)
+    let plan = nonBlank(n.tripPlanName) ?? nonBlank(n.fromTripPlanName) ?? "旅程"
+    switch n.type {
+    case "like":
+        return "\(from) さんが「\(plan)」にいいねしました。"
+    case "quote":
+        return "\(from) さんが「\(nonBlank(n.fromTripPlanName) ?? plan)」を引用して新しい旅程を作成しました。"
+    case "comment":
+        return "\(from) さんが「\(plan)」にコメントしました。"
+    case "bbs":
+        return "\(from) さんが掲示板に投稿しました。"
+    default:
+        return "\(from) さんから「\(plan)」に関する通知があります。"
+    }
+}
+
+/// 補足の詳細（引用先の旅程名など）。quote 以外は空。
+private func notificationDetail(_ n: AppNotification) -> String {
+    if n.type != "quote" { return "" }
+    guard let quoted = nonBlank(n.tripPlanName) else { return "" }
+    return "引用先: \(quoted)"
+}
+
+private func notificationFrom(_ n: AppNotification) -> String {
+    nonBlank(n.fromDisplayName) ?? nonBlank(n.fromUsername) ?? "誰か"
+}
+
+private func notificationIcon(_ type: String?) -> String {
+    switch type {
+    case "like": return "heart.fill"
+    case "quote": return "text.quote"
+    case "comment": return "bubble.left"
+    case "bbs": return "bubble.left.and.bubble.right"
+    default: return "bell.fill"
+    }
+}
+
+private func notificationColor(_ type: String?) -> Color {
+    switch type {
+    case "like": return Color(hex: 0xE53935)
+    case "quote": return Color(hex: 0x424242)
+    case "comment": return Color(hex: 0x1E88E5)
+    case "bbs": return Color(hex: 0x1E88E5)
+    default: return Color(hex: 0x616161)
+    }
+}
+
+// MARK: - 日時整形 / 文字列補助
+
+/// AWSDateTime(ISO8601) を端末ローカルの "yyyy/MM/dd HH:mm" に整形する。
+/// パースできない場合は元の値をそのまま返す。
+private func formatNotifiedOn(_ value: String?) -> String {
+    guard let value, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return "" }
+    if let date = parseIsoDateTime(value) {
+        return notifiedOnFormatter.string(from: date)
+    }
+    return value
+}
+
+private func parseIsoDateTime(_ value: String) -> Date? {
+    let withFractional = ISO8601DateFormatter()
+    withFractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    if let date = withFractional.date(from: value) { return date }
+    let plain = ISO8601DateFormatter()
+    plain.formatOptions = [.withInternetDateTime]
+    return plain.date(from: value)
+}
+
+private let notifiedOnFormatter: DateFormatter = {
+    let f = DateFormatter()
+    f.dateFormat = "yyyy/MM/dd HH:mm"
+    f.locale = Locale(identifier: "ja_JP")
+    return f
+}()
+
+/// 空白のみの文字列を nil に正規化する（Android の `takeIf { it.isNotBlank() }` 相当）。
+private func nonBlank(_ value: String?) -> String? {
+    guard let value, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+    return value
+}
+
+/// "username:tripPlanID" 形式のキーを分割する（空要素も保持）。
+private func splitKey(_ value: String?) -> [String] {
+    guard let value else { return [] }
+    return value.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
+}
+
+private extension Array {
+    /// 範囲外なら nil を返す安全な添字アクセス（Android の `getOrNull` 相当）。
+    subscript(safe index: Int) -> Element? {
+        indices.contains(index) ? self[index] : nil
+    }
+}
+
+#Preview {
+    NotificationsView(app: AppState.shared)
+}

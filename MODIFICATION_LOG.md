@@ -3,6 +3,27 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-13 — 补齐 iOS 全部缺失画面：从 Android(Compose) 移植 14 个画面
+
+- 版本：无版本变更（iOS 功能补齐）
+- 范围：**Apple/iOS**（`tripqot-ios/Features/**` 新增 10 个文件）+ 共享支持层（前序会话已完成 5 个文件）
+- 内容：
+  1. **背景**：`App/RootView.swift` 的 `ContentHost` 分派了 18 个画面，此前 iOS 仅实现 4 个（HomeView / AccountView / LikedPlansView / CommentedPlansView），其余 14 个 struct 缺失，iOS 无法编译。
+  2. **本次新增**（逐一对照 Android `ui/*.kt` 移植，UI 文案/交互保持一致）：
+     - `Features/Trips/TripDetailView.swift`（← `TripDetailScreen.kt`）：旅程详情、翻译行、点赞/推荐/分享/引用/导出(CSV/PDF)、编辑/删除、路线卡、地点行(地图打开/视频)、评论与地点评论弹层、视频播放(YouTube/TikTok/Web 用 WKWebView，上传视频用 AVPlayer)。
+     - `Features/Trips/TripCreateView.swift`（← `TripCreateScreen.kt`）：手动作成 + 照片快速作成两种模式。
+     - `Features/Trips/TripEditView.swift`（← `TripEditScreen.kt`）：属性编辑、路线/地点增删改、照片上传与缩略图/备注、视频上传、发布(公开范围)。
+     - `Features/Bbs/BbsViews.swift`（← `BbsScreen.kt`）：`BbsHomeView`/`BbsChannelView`/`BbsTopicView`，频道/话题/投稿、发帖与回复、订阅(实时)。
+     - `Features/Notifications/NotificationsView.swift`（← `NotificationsScreen.kt`）。
+     - `Features/AiChat/AiChatView.swift`（← `AiChatScreen.kt`）：AI 顾问对话（首次问答 + 追问，Markdown 渲染）。
+     - `Features/UserPage/UserPageView.swift`（← `UserPageScreen.kt`）：他人/自己主页、统计、公开旅程。
+     - `Features/Profile/ProfileEditView.swift`（← `ProfileEditScreen.kt`）：显示名/自我介绍/SNS/头像上传。
+     - `Features/Settings/SettingsViews.swift`（← `SettingsScreens.kt`）：`SettingsView`/`NoticesView`/`FeatureRequestView`/`WithdrawalView`。
+  3. **跨端映射约定**：`@Composable(vm)` → `struct(View){ let app: AppState }`；`LazyColumn`→`ScrollView`+`LazyVStack`；`pullToRefresh`→`.refreshable`；`LaunchedEffect`→`.task(id:)`；`vm.x`→`app.x`；`Card`→`VStack`+`Theme.surfaceLight`+圆角 12；`DropdownMenu`→`Menu`；`AlertDialog`→`.alert`/`.sheet`；WebView/VideoView→WKWebView/AVPlayer；标准相册选择→PhotoKit(`GalleryPhotoPicker`，保留 EXIF GPS)。
+  4. **兼容性差异（有意）**：Android `Semaphore` 并发 → iOS 顺序 `await`；`SafeGson`→`SafeJson`。均为等价语义，非缺陷。
+- 验证：全部 14 个 struct 与 `RootView.ContentHost` 调用点签名逐一核对一致；`Features/**` 无重复顶层符号、无遗留 `TODO(iOS)` 缺失 API 标记。**编译验证经云端 GitHub Actions `macos-15` 的 `build` 任务（`workflow_dispatch` / push 触发）执行**（本机 Windows 无 Xcode）。
+- 发布：待云端 `build` 通过后，再按 task 3 走 TestFlight。
+
 ## 2026-12-12 — 修复 iOS TestFlight 三次失败：Distribution 证书已达上限（改为预置证书 .p12 固化进 CI）
 
 - 版本：无版本变更（CI / 发布配置）

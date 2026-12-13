@@ -1,0 +1,563 @@
+import SwiftUI
+
+/// 掲示板（BBS）画面群。Android 版 `ui/BbsScreen.kt` を SwiftUI へ移植したもの。
+/// `BbsHomeScreen` / `BbsChannelScreen` / `BbsTopicScreen` に対応する。
+/// 上部バー / 下部タブはシェル `RootView` が持つため、ここは本文のみを描画する。
+
+// MARK: - 定数（Android BbsScreen.kt 冒頭の const に対応）
+
+private let bbsAiName = "TripGPT"
+private let bbsMaxTopicLength = 60
+private let bbsAnonymousName = "名無しさん"
+
+/// 掲示板画像の公開 S3 バケット（Web版 NEXT_PUBLIC_BBS_FILE_URL と同じ）。
+private let bbsFileUrl = "https://tqmaterial-net.s3.ap-northeast-1.amazonaws.com/bbs/"
+
+/// 本文中の画像プレースホルダ (img://filename) を実際の S3 URL に置換する（Web版 markdown.tsx と同じ）。
+private func resolveBbsImages(_ content: String?, postId: String?) -> String? {
+    guard let content else { return nil }
+    guard let pid = postId, !pid.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        return content
+    }
+    guard let regex = try? NSRegularExpression(pattern: #"\(img://([^)]*)\)"#) else { return content }
+    let ns = content as NSString
+    var out = ""
+    var last = 0
+    for match in regex.matches(in: content, range: NSRange(location: 0, length: ns.length)) {
+        if match.range.location > last {
+            out += ns.substring(with: NSRange(location: last, length: match.range.location - last))
+        }
+        let filename = match.numberOfRanges > 1 ? ns.substring(with: match.range(at: 1)) : ""
+        out += "(\(bbsFileUrl)\(pid)/\(filename))"
+        last = match.range.location + match.range.length
+    }
+    if last < ns.length {
+        out += ns.substring(from: last)
+    }
+    return out
+}
+
+/// Web版 getBbsChannelName と同じく指定言語の名称を返す（{{ai}} は TripGPT に置換）。
+private func bbsChannelName(_ channel: BbsChannel) -> String {
+    var value = channel.displayName(language: "ja")
+    if value.isEmpty { value = channel.channelId ?? "" }
+    return value.replacingOccurrences(of: "{{ai}}", with: bbsAiName)
+}
+
+/// 投稿の表示名。空の displayName は無視して username を使う（Android の takeIf { isNotBlank } 相当）。
+private func bbsPostDisplayName(_ post: BbsPost) -> String {
+    if let dn = post.displayName, !dn.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        return dn
+    }
+    return post.username ?? ""
+}
+
+// ------------------------------------------------------------------ 掲示板トップ
+
+/// 掲示板トップ画面。Android 版 `BbsHomeScreen` に対応。
+struct BbsHomeView: View {
+    let app: AppState
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 8) {
+                Text("掲示板")
+                    .font(.title2.weight(.bold))
+                Text("tripqot の掲示板です。AI への相談もここから行えます。")
+                    .font(.footnote)
+
+                if app.bbsBusy {
+                    LoadingRow(text: "掲示板を読み込み中…")
+                }
+                ErrorText(message: app.bbsError)
+
+                if !app.bbsBusy && app.bbsTopChannels.isEmpty {
+                    Text("チャンネルがありません。")
+                        .font(.footnote)
+                }
+
+                ForEach(app.bbsTopChannels) { top in
+                    Text(bbsChannelName(top.channel))
+                        .font(.headline.weight(.bold))
+                        .padding(.top, 8)
+
+                    if top.children.isEmpty {
+                        BbsChannelRow(app: app, channel: top.channel)
+                    } else {
+                        ForEach(top.children) { child in
+                            BbsChannelRow(app: app, channel: child)
+                        }
+                    }
+                }
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .refreshable {
+            await app.loadBbsHome()
+        }
+        .task {
+            await app.loadBbsHome()
+        }
+    }
+}
+
+/// チャンネル1行。Android 版 `ChannelRow` に対応。タップでチャンネルへ遷移する。
+private struct BbsChannelRow: View {
+    let app: AppState
+    let channel: BbsChannel
+
+    var body: some View {
+        Button {
+            guard let id = channel.channelId else { return }
+            app.navigate(.bbsChannel(channelId: id, channelName: bbsChannelName(channel)))
+        } label: {
+            HStack {
+                Text(bbsChannelName(channel))
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text("\(channel.topicCount ?? 0) トピック")
+                    .font(.caption2)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity)
+            .background(Theme.surfaceLight)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// ------------------------------------------------------------------ チャンネル
+
+/// チャンネル内のトピック一覧。Android 版 `BbsChannelScreen` に対応。
+struct BbsChannelView: View {
+    let app: AppState
+    let channelId: String
+    let channelName: String
+
+    @State private var showCreate = false
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 8) {
+                // パンくずリスト（Web版の breadcrumb 相当）
+                Text("掲示板 › \(channelName)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Text(channelName)
+                    .font(.title2.weight(.bold))
+
+                // 子チャンネル一覧
+                if !app.bbsChildChannels.isEmpty {
+                    Text("サブチャンネル")
+                        .font(.caption)
+                    ForEach(app.bbsChildChannels) { child in
+                        BbsChannelRow(app: app, channel: child)
+                    }
+                    Divider()
+                }
+
+                Button {
+                    showCreate = true
+                } label: {
+                    Text("新しいトピック").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .disabled(app.username == nil)
+
+                if app.bbsTopicsBusy {
+                    LoadingRow(text: "トピックを読み込み中…")
+                }
+                ErrorText(message: app.bbsTopicsError)
+                if let message = app.bbsPostMessage {
+                    Text(message)
+                        .font(.footnote)
+                }
+
+                if !app.bbsTopicsBusy && app.bbsTopics.isEmpty {
+                    Text("トピックがありません。")
+                        .font(.footnote)
+                }
+
+                ForEach(app.bbsTopics) { topic in
+                    BbsTopicRow(app: app, channelId: channelId, topic: topic)
+                }
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .refreshable {
+            await app.loadChannelTopics(channelId: channelId)
+        }
+        .task(id: channelId) {
+            await app.loadChannelTopics(channelId: channelId)
+            await app.loadBbsChildChannels(channelId: channelId)
+        }
+        // 新規トピックをリアルタイム購読し、画面離脱時に解除する
+        .onAppear {
+            app.subscribeChannelTopics(channelId: channelId)
+        }
+        .onDisappear {
+            app.stopChannelTopicsSubscription()
+        }
+        .sheet(isPresented: $showCreate) {
+            BbsCreateTopicSheet(
+                onCreate: { title, content, askAI, anonymous in
+                    Task {
+                        await app.createBbsTopic(
+                            channelId: channelId,
+                            title: title,
+                            content: content,
+                            askAI: askAI,
+                            anonymous: anonymous
+                        )
+                    }
+                    showCreate = false
+                },
+                onDismiss: { showCreate = false }
+            )
+        }
+    }
+}
+
+/// トピック1行。Android 版 `TopicRow` に対応。タップでトピックへ遷移する。
+private struct BbsTopicRow: View {
+    let app: AppState
+    let channelId: String
+    let topic: BbsTopic
+
+    var body: some View {
+        if let ownername = topic.ownername, let topicId = topic.topicId {
+            Button {
+                app.navigate(.bbsTopic(
+                    channelId: channelId,
+                    ownername: ownername,
+                    topicId: topicId,
+                    topicTitle: topic.topic ?? ""
+                ))
+            } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .center, spacing: 4) {
+                        if topic.pinTop == true {
+                            Image(systemName: "pin.fill")
+                                .font(.caption)
+                                .accessibilityLabel("ピン留め")
+                        }
+                        Text(topic.topic ?? "(無題)")
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    Text("by \(topic.ownername ?? "")  投稿 \(topic.postCount ?? 0)")
+                        .font(.caption2)
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.surfaceLight)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+}
+
+/// 新規トピック作成フォーム。Android 版 `CreateTopicDialog` に対応。
+private struct BbsCreateTopicSheet: View {
+    let onCreate: (_ title: String, _ content: String, _ askAI: Bool, _ anonymous: Bool) -> Void
+    let onDismiss: () -> Void
+
+    @State private var title = ""
+    @State private var content = ""
+    @State private var askAI = true
+    @State private var anonymous = false
+
+    private var titleError: Bool { title.count > bbsMaxTopicLength }
+    private var canCreate: Bool {
+        !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !titleError
+            && !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("タイトル（\(bbsMaxTopicLength)文字以内）")
+                        .font(.caption)
+                    TextField("タイトル", text: $title)
+                        .textFieldStyle(.roundedBorder)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6)
+                                .stroke(titleError ? Color.red : Color.clear, lineWidth: 1)
+                        )
+
+                    Text("本文（Markdown 可）")
+                        .font(.caption)
+                    TextEditor(text: $content)
+                        .frame(minHeight: 140)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8)
+                                .stroke(Color.gray.opacity(0.35), lineWidth: 1)
+                        )
+
+                    Toggle("AI に回答させる", isOn: $askAI)
+                    Toggle("匿名で投稿", isOn: $anonymous)
+                }
+                .padding(16)
+            }
+            .navigationTitle("新しいトピック")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("キャンセル") { onDismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("作成") {
+                        onCreate(title.trimmingCharacters(in: .whitespacesAndNewlines), content, askAI, anonymous)
+                    }
+                    .disabled(!canCreate)
+                }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ トピック
+
+/// トピック内の投稿一覧。Android 版 `BbsTopicScreen` に対応。
+struct BbsTopicView: View {
+    let app: AppState
+    let channelId: String
+    let ownername: String
+    let topicId: String
+    let topicTitle: String
+
+    @State private var reply = ""
+    @State private var replyTo: BbsPost?
+    @State private var anonymous = false
+    @State private var editing: BbsPost?
+    @State private var editText = ""
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 8) {
+                // パンくずリスト（Web版の breadcrumb 相当）
+                Text("掲示板 › \(channelId)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Text(topicTitle.isEmpty ? "トピック" : topicTitle)
+                    .font(.title2.weight(.bold))
+
+                if app.bbsPostsBusy {
+                    LoadingRow(text: "投稿を読み込み中…")
+                }
+                ErrorText(message: app.bbsPostsError)
+
+                ForEach(app.bbsPosts) { post in
+                    BbsPostCard(
+                        post: post,
+                        isMine: app.username != nil && post.username == app.username,
+                        onReply: {
+                            replyTo = post
+                            reply = ""
+                        },
+                        onEdit: {
+                            editing = post
+                            editText = post.content ?? ""
+                        },
+                        onDelete: {
+                            guard let pid = post.postId else { return }
+                            Task { await app.deleteBbsPost(ownername: ownername, topicId: topicId, postId: pid) }
+                        },
+                        onReport: {
+                            guard let pid = post.postId else { return }
+                            Task { await app.reportBbsPost(ownername: post.username, postId: pid) }
+                        }
+                    )
+                }
+
+                // ---- 返信欄 ----
+                if let target = replyTo {
+                    HStack {
+                        Text("\(bbsPostDisplayName(target)) への返信")
+                            .font(.caption)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Button("解除") { replyTo = nil }
+                            .font(.footnote)
+                    }
+                }
+
+                Text(replyTo == nil ? "返信を入力（Markdown 可）" : "返信を入力")
+                    .font(.caption)
+                TextEditor(text: $reply)
+                    .frame(minHeight: 90)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(Color.gray.opacity(0.35), lineWidth: 1)
+                    )
+                    .disabled(app.username == nil)
+
+                Toggle("匿名で投稿", isOn: $anonymous)
+
+                Button {
+                    if let target = replyTo {
+                        guard let pid = target.postId else { return }
+                        let content = reply
+                        let anon = anonymous
+                        Task { await app.replyBbsPost(ownername: ownername, topicId: topicId, replyPostId: pid, content: content, anonymous: anon) }
+                    } else {
+                        let content = reply
+                        let anon = anonymous
+                        Task { await app.replyBbsTopic(ownername: ownername, topicId: topicId, channelId: channelId, content: content, anonymous: anon) }
+                    }
+                    reply = ""
+                    replyTo = nil
+                } label: {
+                    Text(app.bbsPostBusy ? "送信中…" : "返信する").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(Theme.brand)
+                .disabled(app.username == nil || reply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || app.bbsPostBusy)
+
+                if app.username == nil {
+                    Text("返信するにはログインしてください。")
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                }
+                if let message = app.bbsPostMessage {
+                    Text(message)
+                        .font(.footnote)
+                }
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .refreshable {
+            await app.loadTopicPosts(ownername: ownername, topicId: topicId)
+        }
+        .task(id: topicId) {
+            await app.loadTopicPosts(ownername: ownername, topicId: topicId)
+        }
+        // 新規投稿をリアルタイム購読し、画面離脱時に解除する
+        .onAppear {
+            app.subscribeTopicPosts(topicId: topicId)
+        }
+        .onDisappear {
+            app.stopTopicPostsSubscription()
+        }
+        .sheet(item: $editing) { target in
+            BbsEditPostSheet(
+                app: app,
+                ownername: ownername,
+                topicId: topicId,
+                postId: target.postId ?? "",
+                text: $editText,
+                onDismiss: { editing = nil }
+            )
+        }
+    }
+}
+
+/// 投稿1件のカード。Android 版 `PostCard` に対応。
+private struct BbsPostCard: View {
+    let post: BbsPost
+    let isMine: Bool
+    let onReply: () -> Void
+    let onEdit: () -> Void
+    let onDelete: () -> Void
+    let onReport: () -> Void
+
+    private var author: String {
+        if let dn = post.displayName, !dn.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return dn
+        }
+        return post.username ?? bbsAnonymousName
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .center) {
+                Text(author)
+                    .font(.caption.weight(.semibold))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if post.postId != nil {
+                    Menu {
+                        Button("返信", action: onReply)
+                        if isMine {
+                            Button("編集", action: onEdit)
+                            Button("削除", action: onDelete)
+                        } else {
+                            Button("通報", action: onReport)
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.body)
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel("メニュー")
+                    }
+                }
+            }
+            MarkdownText(
+                text: resolveBbsImages(post.content, postId: post.postId),
+                onLinkClick: { openURLString($0) }
+            )
+            Text(post.createdOn ?? "")
+                .font(.caption2)
+            if post.replyPostId != nil {
+                Text("（返信）")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            Divider()
+                .padding(.top, 4)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.surfaceLight)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+}
+
+/// 投稿の編集フォーム。Android 版 `PostCard` の編集 AlertDialog に対応。
+private struct BbsEditPostSheet: View {
+    let app: AppState
+    let ownername: String
+    let topicId: String
+    let postId: String
+    @Binding var text: String
+    let onDismiss: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                TextEditor(text: $text)
+                    .frame(minHeight: 160)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(Color.gray.opacity(0.35), lineWidth: 1)
+                    )
+                    .padding(16)
+            }
+            .navigationTitle("投稿を編集")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("キャンセル") { onDismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") {
+                        let content = text
+                        Task { await app.updateBbsPost(ownername: ownername, topicId: topicId, postId: postId, content: content) }
+                        onDismiss()
+                    }
+                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || app.bbsPostBusy)
+                }
+            }
+        }
+    }
+}
+
+#Preview {
+    BbsHomeView(app: AppState.shared)
+}
