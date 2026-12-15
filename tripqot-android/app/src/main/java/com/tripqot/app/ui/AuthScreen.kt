@@ -414,6 +414,8 @@ private fun SignInScreen(vm: AppViewModel) {
     var showReset by remember { mutableStateOf(false) }
     var passwordVisible by remember { mutableStateOf(false) }
     var newPasswordVisible by remember { mutableStateOf(false) }
+    // 新規登録時の利用規約同意(App Store 1.2: 不適切な投稿を許容しない規約への同意)
+    var agreeTerms by remember { mutableStateOf(false) }
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
 
@@ -541,9 +543,26 @@ private fun SignInScreen(vm: AppViewModel) {
             }
             Text(if (vm.authBusy) "処理中…" else "ログイン")
         }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Checkbox(checked = agreeTerms, onCheckedChange = { agreeTerms = it })
+            Column {
+                Text(
+                    text = "利用規約に同意し、不適切な投稿（誹謗中傷・わいせつ・暴力・スパム等）を行いません（新規登録時・必須）",
+                    style = MaterialTheme.typography.labelMedium,
+                )
+                Text(
+                    text = "利用規約を読む",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .clickable { openUrl(context, TERMS_URL) }
+                        .padding(vertical = 4.dp),
+                )
+            }
+        }
         OutlinedButton(
             onClick = { vm.signUp(user, password, email) },
-            enabled = !vm.authBusy,
+            enabled = !vm.authBusy && agreeTerms,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text("新規登録")
@@ -664,3 +683,6 @@ private fun SignInScreen(vm: AppViewModel) {
         }
     }
 }
+
+/** 利用規約(tripqot.com/terms) */
+const val TERMS_URL = "https://tripqot.com/terms"

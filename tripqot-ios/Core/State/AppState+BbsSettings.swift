@@ -432,7 +432,12 @@ extension AppState {
         defer { withdrawalBusy = false }
         do {
             _ = try await repo.createWithdrawalRequest(username: user)
-            withdrawalMessage = "退会リクエストを受け付けました。"
+            let done = "アカウント削除（退会）のリクエストを受け付けました。アカウントと投稿データは運営が削除します。ログアウトしました。"
+            withdrawalMessage = done
+            // 申請後はログイン状態を残さない（App Store 5.1.1(v) アカウント削除）。
+            // signOut はホームへ戻るため、結果はスナックバーにも表示する。
+            await signOut()
+            authMessage = done
         } catch is CancellationError {
             return
         } catch {

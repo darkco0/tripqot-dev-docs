@@ -99,6 +99,9 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
     var showExportMenu by remember { mutableStateOf(false) }
     var commentText by remember { mutableStateOf("") }
     var translateMenu by remember { mutableStateOf(false) }
+    var reportTarget by remember { mutableStateOf<ReportTarget?>(null) }
+    var blockTarget by remember { mutableStateOf<Pair<String, String?>?>(null) }
+    var showAdminHide by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
     LazyColumn(
@@ -122,6 +125,13 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
+            return@LazyColumn
+        }
+
+        // ブロック中ユーザーの旅程は内容を出さない
+        val planOwner = plan.username
+        if (planOwner != null && vm.isBlocked(planOwner)) {
+            item { BlockedNotice(vm, planOwner, plan.displayName) }
             return@LazyColumn
         }
 
@@ -154,6 +164,38 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
                     }
                 },
             )
+        }
+        // 他人の旅程: 通報・ブロック(App Store 1.2)
+        if (!vm.isMyPlan(plan) && !vm.isAdmin() && vm.canModerateUser(planOwner)) {
+            item {
+                ModerationLinks(
+                    onReport = {
+                        reportTarget = ReportTarget(
+                            kind = ReportKind.PLAN,
+                            title = plan.tripPlanName ?: "(無題の旅程)",
+                            ownerUsername = planOwner,
+                            ownerLabel = plan.displayName,
+                            planId = plan.tripPlanID,
+                            planName = plan.tripPlanName,
+                            url = planReportUrl(planOwner, plan.tripPlanID),
+                            excerpt = plan.description,
+                        )
+                    },
+                    onBlock = { planOwner?.let { blockTarget = it to plan.displayName } },
+                )
+            }
+        }
+        // 管理者: 通報された旅程を非公開にする
+        if (vm.isAdmin() && !vm.isMyPlan(plan) && plan.accessLevel != "private") {
+            item {
+                OutlinedButton(
+                    onClick = { showAdminHide = true },
+                    enabled = !vm.detailBusy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("非公開にする（管理者）", color = MaterialTheme.colorScheme.error)
+                }
+            }
         }
 
         val shownTags = translated?.translatedTags ?: plan.tripPlanTags
@@ -391,8 +433,15 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
         if (!vm.planCommentsBusy && vm.planComments.isEmpty()) {
             item { Text("まだコメントはありません。", style = MaterialTheme.typography.bodySmall) }
         }
-        items(vm.planComments.filter { it.deleted != true }) { post ->
-            CommentRow(post)
+        items(vm.visiblePosts(vm.planComments.filter { it.deleted != true })) { post ->
+            CommentRow(
+                post = post,
+                vm = vm,
+                onReport = {
+                    reportTarget = commentReportTarget(post, plan.username, plan.tripPlanID, plan.tripPlanName)
+                },
+                onBlock = { u -> blockTarget = u to post.displayName },
+            )
         }
         item {
             OutlinedTextField(
@@ -464,6 +513,27 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
         SpotCommentsDialog(vm)
     }
 
+    reportTarget?.let { t ->
+        ReportDialog(vm = vm, target = t, onDismiss = { reportTarget = null })
+    }
+    blockTarget?.let { (u, label) ->
+        BlockUserDialog(vm = vm, username = u, label = label, onDismiss = { blockTarget = null })
+    }
+    if (showAdminHide && plan != null) {
+        AlertDialog(
+            onDismissRequest = { showAdminHide = false },
+            title = { Text("旅程を非公開にする") },
+            text = { Text("「${plan.tripPlanName ?: "(無題の旅程)"}」を非公開にします。公開一覧・検索に表示されなくなります。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showAdminHide = false
+                    vm.adminHidePlan()
+                }) { Text("非公開にする") }
+            },
+            dismissButton = { TextButton(onClick = { showAdminHide = false }) { Text("キャンセル") } },
+        )
+    }
+
     if (showDeleteConfirm && plan != null) {
         AlertDialog(
             onDismissRequest = {
@@ -511,6 +581,13 @@ private fun SpotCommentsDialog(vm: AppViewModel) {
     var text by remember(target) { mutableStateOf("") }
     var askAI by remember(target) { mutableStateOf(false) }
     var anonymous by remember(target) { mutableStateOf(false) }
+    var spotReport by remember(target) { mutableStateOf<ReportTarget?>(null) }
+    var spotBlock by remember(target) { mutableStateOf<Pair<String, String?>?>(null) }
+
+    spotReport?.let { t -> ReportDialog(vm = vm, target = t, onDismiss = { spotReport = null }) }
+    spotBlock?.let { (u, label) ->
+        BlockUserDialog(vm = vm, username = u, label = label, onDismiss = { spotBlock = null })
+    }
 
     AlertDialog(
         onDismissRequest = { vm.closeSpotComments() },
@@ -530,7 +607,7 @@ private fun SpotCommentsDialog(vm: AppViewModel) {
                 }
                 vm.spotCommentsError?.let { ErrorText(it) }
 
-                val visible = vm.spotComments.filter { it.deleted != true }
+                val visible = vm.visiblePosts(vm.spotComments.filter { it.deleted != true })
                 if (!vm.spotCommentsBusy && visible.isEmpty()) {
                     Text("まだコメントはありません。", style = MaterialTheme.typography.bodySmall)
                 }
@@ -542,7 +619,21 @@ private fun SpotCommentsDialog(vm: AppViewModel) {
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        visible.forEach { CommentRow(it) }
+                        visible.forEach { post ->
+                            CommentRow(
+                                post = post,
+                                vm = vm,
+                                onReport = {
+                                    spotReport = commentReportTarget(
+                                        post,
+                                        vm.detailPlan?.username,
+                                        vm.detailPlan?.tripPlanID,
+                                        vm.detailPlan?.tripPlanName,
+                                    )
+                                },
+                                onBlock = { u -> spotBlock = u to post.displayName },
+                            )
+                        }
                     }
                 }
 
@@ -604,7 +695,13 @@ private fun SpotCommentsDialog(vm: AppViewModel) {
 }
 
 @Composable
-private fun CommentRow(post: BbsPost) {
+private fun CommentRow(
+    post: BbsPost,
+    vm: AppViewModel,
+    onReport: () -> Unit,
+    onBlock: (String) -> Unit,
+) {
+    val isMine = vm.username != null && post.username == vm.username
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
@@ -614,9 +711,34 @@ private fun CommentRow(post: BbsPost) {
             )
             Text(text = post.content ?: "", style = MaterialTheme.typography.bodyMedium)
             Text(text = post.createdOn ?: "", style = MaterialTheme.typography.labelSmall)
+            if (!isMine && post.postId != null) {
+                val author = post.username
+                ModerationLinks(
+                    onReport = onReport,
+                    onBlock = if (vm.canModerateUser(author)) ({ author?.let(onBlock) }) else null,
+                )
+            }
         }
     }
 }
+
+private fun commentReportTarget(
+    post: BbsPost,
+    planOwner: String?,
+    planId: String?,
+    planName: String?,
+): ReportTarget = ReportTarget(
+    kind = ReportKind.COMMENT,
+    title = (post.content ?: "").take(30).ifBlank { "コメント" },
+    ownerUsername = post.username,
+    ownerLabel = post.displayName,
+    planId = planId,
+    planName = planName,
+    postId = post.postId,
+    topicId = post.topicId,
+    url = planReportUrl(planOwner, planId),
+    excerpt = post.content,
+)
 
 /** Web版 share-button.tsx 相当。リンクのコピーと他アプリへの共有を行う。 */
 @Composable

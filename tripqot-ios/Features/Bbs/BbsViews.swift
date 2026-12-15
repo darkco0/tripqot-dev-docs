@@ -237,7 +237,7 @@ struct BbsChannelView: View {
                         .font(.footnote)
                 }
 
-                ForEach(app.bbsTopics) { topic in
+                ForEach(app.bbsTopics.filter { !app.isBlocked($0.ownername) }) { topic in
                     BbsTopicRow(app: app, channelId: channelId, topic: topic)
                 }
             }
@@ -403,6 +403,8 @@ struct BbsTopicView: View {
     @State private var anonymous = false
     @State private var editing: BbsPost?
     @State private var editText = ""
+    @State private var reportTarget: ReportTarget?
+    @State private var blockTarget: BlockTarget?
 
     var body: some View {
         ScrollView {
@@ -419,10 +421,11 @@ struct BbsTopicView: View {
                 }
                 ErrorText(message: app.bbsPostsError)
 
-                ForEach(app.bbsPosts) { post in
+                ForEach(app.visiblePosts(app.bbsPosts)) { post in
                     BbsPostCard(
                         post: post,
                         isMine: app.username != nil && post.username == app.username,
+                        canBlock: app.canModerateUser(post.username),
                         onReply: {
                             replyTo = post
                             reply = ""
@@ -436,8 +439,18 @@ struct BbsTopicView: View {
                             Task { await app.deleteBbsPost(ownername: ownername, topicId: topicId, postId: pid) }
                         },
                         onReport: {
-                            guard let pid = post.postId else { return }
-                            Task { await app.reportBbsPost(ownername: post.username, postId: pid) }
+                            reportTarget = ReportTarget(
+                                kind: .bbsPost,
+                                title: topicTitle.isEmpty ? "トピック" : topicTitle,
+                                ownerUsername: post.username,
+                                ownerLabel: post.displayName,
+                                postId: post.postId,
+                                topicId: topicId,
+                                excerpt: post.content
+                            )
+                        },
+                        onBlock: {
+                            if let u = post.username { blockTarget = BlockTarget(username: u, label: post.displayName) }
                         }
                     )
                 }
@@ -511,6 +524,8 @@ struct BbsTopicView: View {
         .onDisappear {
             app.stopTopicPostsSubscription()
         }
+        // 通報シート・ブロック確認（App Store 1.2）
+        .moderationPresenters(app: app, report: $reportTarget, block: $blockTarget)
         .sheet(item: $editing) { target in
             BbsEditPostSheet(
                 app: app,
@@ -528,10 +543,12 @@ struct BbsTopicView: View {
 private struct BbsPostCard: View {
     let post: BbsPost
     let isMine: Bool
+    let canBlock: Bool
     let onReply: () -> Void
     let onEdit: () -> Void
     let onDelete: () -> Void
     let onReport: () -> Void
+    let onBlock: () -> Void
 
     private var author: String {
         if let dn = post.displayName, !dn.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -554,6 +571,9 @@ private struct BbsPostCard: View {
                             Button("削除", action: onDelete)
                         } else {
                             Button("通報", action: onReport)
+                            if canBlock {
+                                Button("このユーザーをブロック", role: .destructive, action: onBlock)
+                            }
                         }
                     } label: {
                         Image(systemName: "ellipsis")

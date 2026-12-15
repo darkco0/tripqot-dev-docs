@@ -145,7 +145,8 @@ fun SettingsScreen(vm: AppViewModel) {
 
         SettingRow("運営からのお知らせ") { vm.navigate(AppRoute.Notices) }
         SettingRow("機能のご要望") { vm.navigate(AppRoute.FeatureRequest) }
-        SettingRow("退会") { vm.navigate(AppRoute.Withdrawal) }
+        SettingRow("ブロック中のユーザー") { vm.navigate(AppRoute.BlockedUsers) }
+        SettingRow("アカウント削除（退会）") { vm.navigate(AppRoute.Withdrawal) }
 
         HorizontalDivider()
 
@@ -294,7 +295,8 @@ fun WithdrawalScreen(vm: AppViewModel) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
-            text = "退会すると、作成した旅程やコメントなどのデータが削除されます。",
+            text = "アカウントを削除（退会）すると、アカウントと作成した旅程・コメント・掲示板投稿などのデータが削除されます。" +
+                "申請後はログアウトされ、運営が削除処理を行います。",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.error,
         )

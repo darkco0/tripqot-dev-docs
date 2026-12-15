@@ -96,7 +96,8 @@ struct SettingsView: View {
 
                 SettingRow(label: "運営からのお知らせ") { app.navigate(.notices) }
                 SettingRow(label: "機能のご要望") { app.navigate(.featureRequest) }
-                SettingRow(label: "退会") { app.navigate(.withdrawal) }
+                SettingRow(label: "ブロック中のユーザー") { app.navigate(.blockedUsers) }
+                SettingRow(label: "アカウント削除（退会）") { app.navigate(.withdrawal) }
 
                 Divider()
 
@@ -301,7 +302,7 @@ struct WithdrawalView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Text("退会すると、作成した旅程やコメントなどのデータが削除されます。")
+                Text("アカウントを削除（退会）すると、アカウントと作成した旅程・コメント・掲示板投稿などのデータが削除されます。申請後はログアウトされ、運営が削除処理を行います。")
                     .font(.body)
                     .foregroundStyle(.red)
 

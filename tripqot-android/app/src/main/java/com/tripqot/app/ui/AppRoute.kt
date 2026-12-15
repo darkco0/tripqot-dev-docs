@@ -64,4 +64,7 @@ sealed class AppRoute {
 
     /** 退会リクエスト */
     object Withdrawal : AppRoute()
+
+    /** ブロック中のユーザー一覧 */
+    object BlockedUsers : AppRoute()
 }

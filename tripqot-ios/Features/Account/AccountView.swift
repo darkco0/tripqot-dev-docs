@@ -274,6 +274,8 @@ private struct AccountSignInContent: View {
     @State private var code = ""
     @State private var newPassword = ""
     @State private var showReset = false
+    /// 新規登録時の利用規約同意（App Store 1.2: 不適切な投稿を許容しない規約への同意）
+    @State private var agreeTerms = false
 
     var body: some View {
         GeometryReader { geo in
@@ -325,13 +327,23 @@ private struct AccountSignInContent: View {
                     .tint(Theme.brand)
                     .disabled(app.authBusy)
 
+                    Toggle(isOn: $agreeTerms) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("利用規約に同意し、不適切な投稿（誹謗中傷・わいせつ・暴力・スパム等）を行いません（新規登録時・必須）")
+                                .font(.caption)
+                            Link("利用規約を読む", destination: URL(string: "https://tripqot.com/terms")!)
+                                .font(.caption)
+                        }
+                    }
+                    .toggleStyle(.switch)
+
                     Button {
                         Task { await app.signUp(user: user, password: password, email: email) }
                     } label: {
                         Text("新規登録").frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.bordered)
-                    .disabled(app.authBusy)
+                    .disabled(app.authBusy || !agreeTerms)
 
                     if app.needConfirm && !showReset {
                         TextField("確認コード", text: $code)

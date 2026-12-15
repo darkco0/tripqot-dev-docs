@@ -18,6 +18,9 @@ struct TripDetailView: View {
     @State private var showDeleteConfirm = false
     @State private var commentText = ""
     @State private var activityItem: ActivityShareItem?
+    @State private var reportTarget: ReportTarget?
+    @State private var blockTarget: BlockTarget?
+    @State private var showAdminHide = false
 
     var body: some View {
         ScrollView {
@@ -29,7 +32,12 @@ struct TripDetailView: View {
                 ErrorText(message: app.detailMessage)
 
                 if let plan = app.detailPlan {
-                    content(plan)
+                    // ブロック中ユーザーの旅程は内容を出さない
+                    if let owner = plan.username, app.isBlocked(owner) {
+                        BlockedNoticeView(app: app, username: owner, label: plan.displayName)
+                    } else {
+                        content(plan)
+                    }
                 } else {
                     Text("旅程が見つかりません。").font(.footnote)
                 }
@@ -78,6 +86,15 @@ struct TripDetailView: View {
         .sheet(item: $activityItem) { item in
             ActivityShareSheet(items: item.items)
         }
+        // 通報シート・ブロック確認（App Store 1.2）
+        .moderationPresenters(app: app, report: $reportTarget, block: $blockTarget)
+        // 管理者: 非公開化の確認
+        .alert("旅程を非公開にする", isPresented: $showAdminHide) {
+            Button("非公開にする", role: .destructive) { app.adminHidePlan() }
+            Button("キャンセル", role: .cancel) {}
+        } message: {
+            Text("「\(app.detailPlan?.tripPlanName ?? "(無題の旅程)")」を非公開にします。公開一覧・検索に表示されなくなります。")
+        }
         // 削除確認
         .alert("旅程を削除", isPresented: $showDeleteConfirm) {
             Button("削除", role: .destructive) {
@@ -122,6 +139,38 @@ struct TripDetailView: View {
                     app.navigate(.userPage(username: u))
                 }
             }
+
+        // 他人の旅程: 通報・ブロック（App Store 1.2）
+        if !app.isMyPlan(plan) && !app.isAdmin && app.canModerateUser(plan.username) {
+            ModerationLinks(
+                onReport: {
+                    reportTarget = ReportTarget(
+                        kind: .plan,
+                        title: plan.tripPlanName ?? "(無題の旅程)",
+                        ownerUsername: plan.username,
+                        ownerLabel: plan.displayName,
+                        planId: plan.tripPlanID,
+                        planName: plan.tripPlanName,
+                        url: planReportUrl(owner: plan.username, planId: plan.tripPlanID),
+                        excerpt: plan.description
+                    )
+                },
+                onBlock: {
+                    if let u = plan.username { blockTarget = BlockTarget(username: u, label: plan.displayName) }
+                }
+            )
+        }
+        // 管理者: 通報された旅程を非公開にする
+        if app.isAdmin && !app.isMyPlan(plan) && plan.accessLevel != "private" {
+            Button {
+                showAdminHide = true
+            } label: {
+                Text("非公開にする（管理者）").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .tint(.red)
+            .disabled(app.detailBusy)
+        }
 
         // タグ（翻訳があれば翻訳タグを優先）
         let shownTags = app.translatedPlan?.translatedTags ?? plan.tripPlanTags
@@ -225,8 +274,17 @@ struct TripDetailView: View {
         if !app.planCommentsBusy && app.planComments.isEmpty {
             Text("まだコメントはありません。").font(.footnote)
         }
-        ForEach(app.planComments.filter { $0.deleted != true }) { post in
-            CommentRow(post: post)
+        ForEach(app.visiblePosts(app.planComments.filter { $0.deleted != true })) { post in
+            CommentRow(
+                app: app,
+                post: post,
+                onReport: {
+                    reportTarget = commentReportTarget(
+                        post, planOwner: plan.username, planId: plan.tripPlanID, planName: plan.tripPlanName
+                    )
+                },
+                onBlock: { u in blockTarget = BlockTarget(username: u, label: post.displayName) }
+            )
         }
 
         TextField("コメントを入力", text: $commentText, axis: .vertical)
@@ -657,20 +715,54 @@ private struct VideoPlayTarget: Identifiable {
 // MARK: - コメント1件
 
 private struct CommentRow: View {
+    let app: AppState
     let post: BbsPost
+    let onReport: () -> Void
+    let onBlock: (String) -> Void
+
+    /// 投稿者をブロックできる場合のみ「ブロック」を出す（自分・匿名投稿は対象外）。
+    private var blockAction: (() -> Void)? {
+        guard let author = post.username, app.canModerateUser(author) else { return nil }
+        let action = onBlock
+        return { action(author) }
+    }
 
     var body: some View {
+        let isMine = app.username != nil && post.username == app.username
         VStack(alignment: .leading, spacing: 4) {
             Text(post.displayName?.takeIfNotBlank ?? post.username ?? "")
                 .font(.caption.weight(.semibold))
             Text(post.content ?? "").font(.footnote)
             Text(post.createdOn ?? "").font(.caption2).foregroundStyle(.secondary)
+            if !isMine && post.postId != nil {
+                ModerationLinks(onReport: onReport, onBlock: blockAction)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
         .background(Theme.surfaceLight)
         .clipShape(RoundedRectangle(cornerRadius: 8))
     }
+}
+
+/// コメントの通報対象を作る。
+private func commentReportTarget(
+    _ post: BbsPost, planOwner: String?, planId: String?, planName: String?
+) -> ReportTarget {
+    let content = post.content ?? ""
+    let head = String(content.prefix(30))
+    return ReportTarget(
+        kind: .comment,
+        title: head.isEmpty ? "コメント" : head,
+        ownerUsername: post.username,
+        ownerLabel: post.displayName,
+        planId: planId,
+        planName: planName,
+        postId: post.postId,
+        topicId: post.topicId,
+        url: planReportUrl(owner: planOwner, planId: planId),
+        excerpt: post.content
+    )
 }
 
 // MARK: - 地点コメント & AI 質問ダイアログ
@@ -682,11 +774,13 @@ private struct SpotCommentsSheet: View {
     @State private var text = ""
     @State private var askAI = false
     @State private var anonymous = false
+    @State private var reportTarget: ReportTarget?
+    @State private var blockTarget: BlockTarget?
 
     var body: some View {
         // 地点名が空なら "地点" とする
         let title = target.spotName.trimmed.isEmpty ? "地点" : target.spotName
-        let visible = app.spotComments.filter { $0.deleted != true }
+        let visible = app.visiblePosts(app.spotComments.filter { $0.deleted != true })
 
         VStack(alignment: .leading, spacing: 8) {
             HStack {
@@ -708,7 +802,19 @@ private struct SpotCommentsSheet: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 8) {
                         ForEach(visible) { post in
-                            CommentRow(post: post)
+                            CommentRow(
+                                app: app,
+                                post: post,
+                                onReport: {
+                                    reportTarget = commentReportTarget(
+                                        post,
+                                        planOwner: app.detailPlan?.username,
+                                        planId: app.detailPlan?.tripPlanID,
+                                        planName: app.detailPlan?.tripPlanName
+                                    )
+                                },
+                                onBlock: { u in blockTarget = BlockTarget(username: u, label: post.displayName) }
+                            )
                         }
                     }
                 }
@@ -750,6 +856,7 @@ private struct SpotCommentsSheet: View {
             }
         }
         .padding(16)
+        .moderationPresenters(app: app, report: $reportTarget, block: $blockTarget)
     }
 
     private var buttonTitle: String {

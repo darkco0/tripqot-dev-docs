@@ -25,6 +25,7 @@ import com.tripqot.app.data.GraphQLDocuments
 import com.tripqot.app.data.JapanRegions
 import com.tripqot.app.data.PhotoAiRecognizer
 import com.tripqot.app.data.PlaceVerifier
+import com.tripqot.app.data.ModerationStore
 import com.tripqot.app.data.PlansCache
 import com.tripqot.app.data.TripLocalCache
 import com.tripqot.app.data.RakutenHotels
@@ -3846,7 +3847,10 @@ class AppViewModel : ViewModel() {
         viewModelScope.launch {
             try {
                 repo.createWithdrawalRequest(user)
-                withdrawalMessage = "退会リクエストを受け付けました。"
+                withdrawalMessage =
+                    "アカウント削除（退会）のリクエストを受け付けました。アカウントと投稿データは運営が削除します。ログアウトしました。"
+                // 申請後はログイン状態を残さない(App Store 5.1.1(v) アカウント削除)
+                signOut()
             } catch (e: Exception) {
                 withdrawalMessage = e.message ?: "送信に失敗しました"
             } finally {
@@ -3971,19 +3975,163 @@ class AppViewModel : ViewModel() {
         }
     }
 
-    /** 投稿を通報する(Web版 reportInappropriate) */
-    fun reportBbsPost(ownername: String?, postId: String) {
-        val owner = ownername ?: return
-        bbsPostBusy = true
-        bbsPostMessage = null
+    // ------------------------------------------------ 通報・ブロック(App Store 1.2 対応)
+    // 通報 = 運営(admin)へのメッセージ。既存の createUserRequest(機能要望と同じ受付)へ
+    //        abstract「【通報】…」で送る。運営は内容を確認し、旅程を非公開にする。
+    // ブロック = 端末内のリスト(ModerationStore)。該当ユーザーの旅程・コメント・掲示板投稿を非表示にする。
+
+    /** ブロック中ユーザー(username → 表示名) */
+    var blockedUsers by mutableStateOf(ModerationStore.loadBlockedUsers(TripqotApplication.instance))
+        private set
+
+    /** 通報して非表示にしたコンテンツのキー */
+    var hiddenContent by mutableStateOf(ModerationStore.loadHiddenContent(TripqotApplication.instance))
+        private set
+
+    var reportBusy by mutableStateOf(false)
+        private set
+
+    fun isBlocked(user: String?): Boolean = !user.isNullOrBlank() && blockedUsers.containsKey(user)
+
+    /** ブロック・通報で非表示にした旅程を除く */
+    fun visiblePlans(list: List<TripPlanOverview>): List<TripPlanOverview> =
+        list.filterNot {
+            isBlocked(it.username) || hiddenContent.contains(ModerationStore.planKey(it.username, it.tripPlanID))
+        }
+
+    /** ブロック・通報で非表示にしたコメント/掲示板投稿を除く */
+    fun visiblePosts(list: List<BbsPost>): List<BbsPost> =
+        list.filterNot {
+            isBlocked(it.username) || (it.postId != null && hiddenContent.contains(ModerationStore.postKey(it.postId)))
+        }
+
+    fun isPlanHidden(owner: String?, planId: String?): Boolean =
+        hiddenContent.contains(ModerationStore.planKey(owner, planId))
+
+    /** ブロック/通報の対象にできるユーザーか(自分・未ログインの匿名投稿は除く) */
+    fun canModerateUser(user: String?): Boolean = !user.isNullOrBlank() && user != username
+
+    fun blockUser(user: String, label: String? = null) {
+        if (!canModerateUser(user)) return
+        blockedUsers = blockedUsers + (user to (label?.takeIf { it.isNotBlank() } ?: user))
+        ModerationStore.saveBlockedUsers(TripqotApplication.instance, blockedUsers)
+    }
+
+    fun unblockUser(user: String) {
+        blockedUsers = blockedUsers - user
+        ModerationStore.saveBlockedUsers(TripqotApplication.instance, blockedUsers)
+    }
+
+    private fun hideContent(key: String) {
+        hiddenContent = hiddenContent + key
+        ModerationStore.saveHiddenContent(TripqotApplication.instance, hiddenContent)
+    }
+
+    /**
+     * 通報を運営へ送る。成功時は通報したコンテンツを端末で非表示にし、alsoBlock なら投稿者もブロックする。
+     * 掲示板投稿は従来の reportInappropriate(InapproReport)にも記録する。
+     */
+    fun submitReport(
+        target: ReportTarget,
+        reason: String,
+        detail: String,
+        alsoBlock: Boolean,
+        onResult: (ok: Boolean, message: String) -> Unit,
+    ) {
+        val reporter = username ?: run { onResult(false, "通報するにはログインしてください"); return }
+        if (reportBusy) return
+        reportBusy = true
         viewModelScope.launch {
             try {
-                repo.reportInappropriate(ownername = owner, postId = postId)
-                bbsPostMessage = "通報しました。ご協力ありがとうございます。"
+                val body = buildString {
+                    appendLine("種別: ${target.kind.label}")
+                    appendLine("対象ユーザー: ${target.ownerUsername ?: "(匿名)"}${target.ownerLabel?.let { " ($it)" } ?: ""}")
+                    target.planId?.let { appendLine("旅程ID: $it") }
+                    target.planName?.let { appendLine("旅程名: $it") }
+                    target.postId?.let { appendLine("投稿ID: $it") }
+                    target.topicId?.let { appendLine("トピックID: $it") }
+                    target.url?.let { appendLine("URL: $it") }
+                    appendLine("理由: $reason")
+                    if (detail.isNotBlank()) appendLine("詳細: ${detail.trim()}")
+                    target.excerpt?.takeIf { it.isNotBlank() }?.let { appendLine("抜粋: ${it.take(300)}") }
+                    appendLine("通報者: $reporter")
+                    append("送信元: Android")
+                }
+                repo.createUserRequest(
+                    mapOf(
+                        "username" to reporter,
+                        "requestID" to repo.newId(),
+                        "abstract" to "【通報】${target.kind.label}: ${target.title}".take(100),
+                        "detail" to body,
+                    ),
+                )
+                if (target.kind == ReportKind.BBS_POST && target.postId != null && target.ownerUsername != null) {
+                    runCatching { repo.reportInappropriate(ownername = target.ownerUsername, postId = target.postId) }
+                }
+                when (target.kind) {
+                    ReportKind.PLAN -> hideContent(ModerationStore.planKey(target.ownerUsername, target.planId))
+                    ReportKind.COMMENT, ReportKind.BBS_POST -> target.postId?.let { hideContent(ModerationStore.postKey(it)) }
+                    ReportKind.USER -> Unit
+                }
+                val ownerName = target.ownerUsername
+                if ((alsoBlock || target.kind == ReportKind.USER) && ownerName != null) {
+                    blockUser(ownerName, target.ownerLabel)
+                }
+                onResult(true, "通報を受け付けました。運営が内容を確認し、規約違反の投稿は非公開にします。")
             } catch (e: Exception) {
-                bbsPostMessage = e.message ?: "通報に失敗しました"
+                onResult(false, e.message ?: "通報に失敗しました")
             } finally {
-                bbsPostBusy = false
+                reportBusy = false
+            }
+        }
+    }
+
+    /** 管理者: 通報された旅程を非公開にする */
+    fun adminHidePlan() {
+        val plan = detailPlan ?: return
+        if (!isAdmin()) {
+            detailMessage = "管理者のみ実行できます"
+            return
+        }
+        val owner = plan.username ?: return
+        val planId = plan.tripPlanID ?: return
+        detailBusy = true
+        viewModelScope.launch {
+            try {
+                // 管理者が他人の旅程を更新できる updateUserTripPlan(おすすめ設定と同じ経路)で accessLevel を変更。
+                // 受け付けられない場合は updateTripPlan で再試行する。
+                val updated = (try {
+                    repo.updateUserTripPlan(
+                        username = owner,
+                        tripPlanID = planId,
+                        accessCode = detailAccessCode,
+                        type = UPTYPE_ATTR_UPD,
+                        attributes = mapOf("accessLevel" to "private"),
+                    )
+                } catch (e: Exception) {
+                    Log.w("tripqot.admin", "updateUserTripPlan(accessLevel) failed, retry updateTripPlan", e)
+                    null
+                })?.takeIf { it.accessLevel == "private" }
+                    ?: repo.updateTripPlan(
+                        mapOf(
+                            "username" to owner,
+                            "tripPlanID" to planId,
+                            "accessLevel" to "private",
+                            "searchString" to "",
+                        ),
+                    )
+                    ?: throw IllegalStateException("非公開への変更に失敗しました")
+                detailPlan = updated
+                persistDetailCache(updated)
+                plans = plans.filterNot { it.username == owner && it.tripPlanID == planId }
+                recommendPlans = recommendPlans.filterNot { it.username == owner && it.tripPlanID == planId }
+                searchResults = searchResults.filterNot { it.username == owner && it.tripPlanID == planId }
+                persistPlansCache()
+                detailMessage = "旅程を非公開にしました"
+            } catch (e: Exception) {
+                detailMessage = e.message ?: "非公開への変更に失敗しました"
+            } finally {
+                detailBusy = false
             }
         }
     }

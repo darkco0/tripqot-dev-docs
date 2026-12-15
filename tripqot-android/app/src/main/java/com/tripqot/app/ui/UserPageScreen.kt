@@ -17,6 +17,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,6 +33,26 @@ fun UserPageScreen(vm: AppViewModel, route: AppRoute.UserPage) {
     LaunchedEffect(route) { vm.openUserPage(route.username) }
 
     val user = vm.userPageUser
+    var showReport by remember { mutableStateOf(false) }
+    var showBlock by remember { mutableStateOf(false) }
+    val blocked = vm.isBlocked(route.username)
+
+    if (showReport) {
+        ReportDialog(
+            vm = vm,
+            target = ReportTarget(
+                kind = ReportKind.USER,
+                title = user?.displayName?.takeIf { it.isNotBlank() } ?: route.username,
+                ownerUsername = route.username,
+                ownerLabel = user?.displayName,
+                excerpt = user?.introduction,
+            ),
+            onDismiss = { showReport = false },
+        )
+    }
+    if (showBlock) {
+        BlockUserDialog(vm, route.username, user?.displayName, onDismiss = { showBlock = false })
+    }
 
     Column(
         modifier = Modifier
@@ -45,6 +69,11 @@ fun UserPageScreen(vm: AppViewModel, route: AppRoute.UserPage) {
         vm.userPageError?.let { ErrorText(it) }
 
         if (user == null) return@Column
+
+        if (blocked) {
+            BlockedNotice(vm, route.username, user.displayName)
+            return@Column
+        }
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -78,6 +107,10 @@ fun UserPageScreen(vm: AppViewModel, route: AppRoute.UserPage) {
             Text(text = links, style = MaterialTheme.typography.bodySmall)
         }
 
+        if (vm.canModerateUser(route.username) && !vm.isAdmin()) {
+            ModerationLinks(onReport = { showReport = true }, onBlock = { showBlock = true })
+        }
+
         StatisticsCard(vm)
 
         Text(
@@ -91,7 +124,7 @@ fun UserPageScreen(vm: AppViewModel, route: AppRoute.UserPage) {
                 style = MaterialTheme.typography.bodySmall,
             )
         }
-        vm.userPagePlans.forEach { plan ->
+        vm.visiblePlans(vm.userPagePlans).forEach { plan ->
             Card(
                 modifier = Modifier
                     .fillMaxWidth()

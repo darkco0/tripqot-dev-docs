@@ -293,6 +293,13 @@ final class AppState {
     var profileEditBusy = false
     var profileEditMessage: String?
 
+    // ---- 通報・ブロック（App Store 1.2 / AppState+Moderation.swift） ----
+    /// ブロック中ユーザー（username → 表示名）。端末内に保存。
+    var blockedUsers: [String: String] = ModerationStore.loadBlockedUsers()
+    /// 通報して非表示にしたコンテンツのキー。
+    var hiddenContent: Set<String> = ModerationStore.loadHiddenContent()
+    var reportBusy = false
+
     // ---- BBS リアルタイム購読 ----
     var topicPostsSubscriptionTask: Task<Void, Never>?
     var channelTopicsSubscriptionTask: Task<Void, Never>?

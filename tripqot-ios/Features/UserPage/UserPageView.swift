@@ -8,6 +8,9 @@ struct UserPageView: View {
     let app: AppState
     let username: String
 
+    @State private var reportTarget: ReportTarget?
+    @State private var blockTarget: BlockTarget?
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
@@ -16,12 +19,31 @@ struct UserPageView: View {
                 }
                 ErrorText(message: app.userPageError)
 
-                if let user = app.userPageUser {
+                if let user = app.userPageUser, app.isBlocked(username) {
+                    BlockedNoticeView(app: app, username: username, label: user.displayName)
+                } else if let user = app.userPageUser {
                     UserPageHeader(app: app, user: user)
 
                     if let links = userSnsLinks(user) {
                         Text(links)
                             .font(.footnote)
+                    }
+
+                    // 他人のページ: 通報・ブロック（App Store 1.2）
+                    if app.canModerateUser(username) && !app.isAdmin {
+                        ModerationLinks(
+                            onReport: {
+                                let name = user.displayName.flatMap { $0.isEmpty ? nil : $0 } ?? username
+                                reportTarget = ReportTarget(
+                                    kind: .user,
+                                    title: name,
+                                    ownerUsername: username,
+                                    ownerLabel: user.displayName,
+                                    excerpt: user.introduction
+                                )
+                            },
+                            onBlock: { blockTarget = BlockTarget(username: username, label: user.displayName) }
+                        )
                     }
 
                     UserPageStatisticsCard(statistics: app.userPageStatistics)
@@ -34,7 +56,7 @@ struct UserPageView: View {
                             .font(.footnote)
                     }
 
-                    ForEach(app.userPagePlans) { plan in
+                    ForEach(app.visiblePlans(app.userPagePlans)) { plan in
                         PlanOverviewCard(app: app, plan: plan)
                     }
                 }
@@ -49,6 +71,7 @@ struct UserPageView: View {
         .task(id: username) {
             app.openUserPage(username: username)
         }
+        .moderationPresenters(app: app, report: $reportTarget, block: $blockTarget)
     }
 }
 

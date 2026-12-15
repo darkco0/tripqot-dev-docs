@@ -29,7 +29,8 @@
 | 揭板话题 | `/[username]/bbs/[topic]` | `ui/BbsScreen.kt`(BbsTopicScreen) | `BbsViews.swift` | 三端已实现 |
 | 搜索 | `/search` | `ui/HomeScreen.kt`（搜索框） | `HomeView.swift`（搜索框） | 三端已实现 |
 | 联系/运营通知 | `/contact` | `ui/SettingsScreens.kt`(NoticesScreen) | `SettingsViews.swift`(NoticesView) | 三端已实现 |
-| 退会 | `/withdrawal` | `ui/SettingsScreens.kt`(WithdrawalScreen) | `SettingsViews.swift`(WithdrawalView) | 三端已实现（退会リクエスト送信） |
+| 退会 | `/withdrawal` | `ui/SettingsScreens.kt`(WithdrawalScreen) | `SettingsViews.swift`(WithdrawalView) | 三端已实现（退会リクエスト送信）。Android/iOS は「アカウント削除（退会）」表記、申請後に自動ログアウト |
+| 通報・ブロック（App Store 1.2） | Web は掲示板の通報のみ | `ui/ModerationUi.kt` + `AppViewModel.submitReport()`/`blockUser()`/`adminHidePlan()` + `data/ModerationStore.kt` | `Features/Moderation/ModerationViews.swift` + `AppState+Moderation.swift` + `Core/Data/ModerationStore.swift` | Android/iOS のみ（Web は bug 修正のみの方針で対象外）。旅程・コメント・掲示板投稿・ユーザーを通報（`createUserRequest`「【通報】」）、ブロックは端末内保存、admin は旅程詳細で「非公開にする」 |
 | 设置 | 无独立页 | `ui/SettingsScreens.kt`(SettingsScreen) | `SettingsViews.swift`(SettingsView) | Android/iOS 已实现 |
 | 积分历史 | `/settings/points_history` | 无 | 无 | 三端均未实现（开发中） |
 | Trip-GPT（AI） | `/trip-gpt` → `/bbs/ai` | `ui/AiChatScreen.kt` | `AiChatView.swift` | 三端已接入（`newAIBbs` 流程） |
@@ -128,7 +129,7 @@
 | 返回/回复（回帖） | 有 | `BbsTopicScreen` | `BbsViews.swift`(BbsTopicView) | 三端已实现 |
 | 对单个投稿回复（replyPostId） | 有 | `BbsTopicScreen`(返信メニュー) + `AppViewModel.replyBbsPost()` | `BbsPostCard`(返信メニュー) + `AppState.replyBbsPost()` | 三端已实现 |
 | 投稿编辑/删除 | 有 | `BbsTopicScreen`(編集/削除メニュー) + `AppViewModel.updateBbsPost()`/`deleteBbsPost()` | `BbsPostCard`(編集/削除メニュー) + `AppState.updateBbsPost()`/`deleteBbsPost()` | 三端已实现（本人のみ編集削除） |
-| 投稿举报 | `reportInappropriate` | `BbsTopicScreen`(通報メニュー) + `AppViewModel.reportBbsPost()` | `BbsPostCard`(通報メニュー) + `AppState.reportBbsPost()` | 三端已实现 |
+| 投稿举报 | `reportInappropriate` | `BbsTopicScreen`(通報/ブロックメニュー) + `AppViewModel.submitReport()` | `BbsPostCard`(通報/ブロックメニュー) + `AppState.submitReport()` | 三端已实现（Android/iOS は通報ダイアログ化：`createUserRequest` + 従来の `reportInappropriate` を両方記録） |
 | 匿名投稿 | 有 | `CreateTopicDialog`/`BbsTopicScreen` の匿名スイッチ | `BbsCreateTopicSheet`/`BbsTopicView` の匿名スイッチ | 三端已实现 |
 | AI 频道 / AI 回答 | `create-aitheme.tsx` + `aiPostBbs` | 新建话题含「AI 回答」开关 | `BbsCreateTopicSheet`「AI 回答」开关（`bbsAiName="TripGPT"`） | 部分实现 |
 | 实时订阅更新 | 有 | `BbsScreen.kt`(BbsTopicScreen/BbsChannelScreen の `DisposableEffect`) + `AppViewModel.subscribeTopicPosts()`/`subscribeChannelTopics()` | `BbsViews.swift` + `AppState.subscribeTopicPosts()`/`subscribeChannelTopics()`（`GraphQLClient.subscribe` + `AmplifyAsyncThrowingSequence`） | 三端已实现（`onCreateBbsPost`/`onCreateBbsTopic` 購読→一覧自動追記、離脱時 `cancel()`） |
@@ -161,7 +162,7 @@
 | 其他服务介绍（EtcService） | `etc-service.tsx` | 无 | 无 | 已移除（第 7 版：PR バナーは表示しない） |
 | 功能建议/咨询表单 | `feature-request.tsx` | `ui/SettingsScreens.kt`(FeatureRequestScreen) + `AppViewModel.sendFeatureRequest()` | `SettingsViews.swift`(FeatureRequestView) + `AppState.sendFeatureRequest()` | 三端已实现 |
 | 设置画面 | 无独立页 | `ui/SettingsScreens.kt`(SettingsScreen) | `SettingsViews.swift`(SettingsView) | Android/iOS 已实现 |
-| 举报功能 | `reportInappropriate` | `BbsTopicScreen`(通報) + `AppViewModel.reportBbsPost()` | `BbsViews.swift`(通報) + `AppState.reportBbsPost()` | 三端已实现 |
+| 举报功能 | `reportInappropriate` | `ModerationUi.kt`(ReportDialog) + `AppViewModel.submitReport()` | `ModerationViews.swift`(ReportSheet) + `AppState.submitReport()` | Web=掲示板のみ／Android・iOS=旅程・コメント・掲示板投稿・ユーザー |
 
 ---
 

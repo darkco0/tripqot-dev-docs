@@ -295,7 +295,7 @@ fun BbsChannelScreen(vm: AppViewModel, route: AppRoute.BbsChannel) {
             item { Text("トピックがありません。", style = MaterialTheme.typography.bodySmall) }
         }
 
-        items(vm.bbsTopics) { topic ->
+        items(vm.bbsTopics.filterNot { vm.isBlocked(it.ownername) }) { topic ->
             TopicRow(vm, route.channelId, topic)
         }
     }
@@ -435,6 +435,13 @@ fun BbsTopicScreen(vm: AppViewModel, route: AppRoute.BbsTopic) {
     var anonymous by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<BbsPost?>(null) }
     var editText by remember { mutableStateOf("") }
+    var reportTarget by remember { mutableStateOf<ReportTarget?>(null) }
+    var blockTarget by remember { mutableStateOf<Pair<String, String?>?>(null) }
+
+    reportTarget?.let { t -> ReportDialog(vm = vm, target = t, onDismiss = { reportTarget = null }) }
+    blockTarget?.let { (u, label) ->
+        BlockUserDialog(vm = vm, username = u, label = label, onDismiss = { blockTarget = null })
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -462,10 +469,11 @@ fun BbsTopicScreen(vm: AppViewModel, route: AppRoute.BbsTopic) {
         if (vm.bbsPostsBusy) item { LoadingRow("投稿を読み込み中…") }
         vm.bbsPostsError?.let { item { ErrorText(it) } }
 
-        items(vm.bbsPosts) { post ->
+        items(vm.visiblePosts(vm.bbsPosts)) { post ->
             PostCard(
                 post = post,
                 isMine = vm.username != null && post.username == vm.username,
+                canBlock = vm.canModerateUser(post.username),
                 onReply = {
                     replyTo = post
                     reply = ""
@@ -476,8 +484,17 @@ fun BbsTopicScreen(vm: AppViewModel, route: AppRoute.BbsTopic) {
                 },
                 onDelete = { post.postId?.let { vm.deleteBbsPost(route.ownername, route.topicId, it) } },
                 onReport = {
-                    post.postId?.let { vm.reportBbsPost(post.username, it) }
+                    reportTarget = ReportTarget(
+                        kind = ReportKind.BBS_POST,
+                        title = route.topicTitle.ifBlank { "トピック" },
+                        ownerUsername = post.username,
+                        ownerLabel = post.displayName,
+                        postId = post.postId,
+                        topicId = route.topicId,
+                        excerpt = post.content,
+                    )
                 },
+                onBlock = { post.username?.let { blockTarget = it to post.displayName } },
             )
         }
 
@@ -579,10 +596,12 @@ fun BbsTopicScreen(vm: AppViewModel, route: AppRoute.BbsTopic) {
 private fun PostCard(
     post: BbsPost,
     isMine: Boolean,
+    canBlock: Boolean,
     onReply: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onReport: () -> Unit,
+    onBlock: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -626,6 +645,12 @@ private fun PostCard(
                                 text = { Text("通報") },
                                 onClick = { menu = false; onReport() },
                             )
+                            if (canBlock) {
+                                DropdownMenuItem(
+                                    text = { Text("このユーザーをブロック") },
+                                    onClick = { menu = false; onBlock() },
+                                )
+                            }
                         }
                     }
                 }

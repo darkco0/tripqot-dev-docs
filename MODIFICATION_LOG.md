@@ -3,6 +3,24 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-15 — App Store 審査対応：アカウント削除・通報・ブロック機能を追加（Android / iOS 双端同步）
+
+- 版本：Android `versionName 1.1.6` のまま（コード変更・次回発版で `versionCode`/`versionName` を bump）／ iOS `MARKETING_VERSION 1.0.1`（build 番号は次回 CI の `GITHUB_RUN_NUMBER`）
+- 范围：Android + iOS（**バックエンド変更なし**。`app/` リポジトリはこの端末に無いため既存 API のみで実装。Web は「bug 修正のみ」方針のため対象外）
+- 背景：App Store ガイドライン 5.1.1(v)（アプリ内アカウント削除）と 1.2（UGC の通報・ブロック・利用規約同意）への対応。
+- 内容：
+  1. **アカウント削除（退会）**：設定の項目名を「退会」→「**アカウント削除（退会）**」に変更し、削除対象（アカウント・旅程・コメント・掲示板投稿）を明記。`createWithdrawalRequest` 送信成功後に**自動ログアウト**（iOS はホームへ戻るためスナックバーにも結果表示）。
+  2. **通報**：旅程詳細（他人の旅程）／旅程コメント／地点コメント／掲示板投稿／ユーザーページに「通報」を追加。理由（スパム・宣伝／性的・暴力的な内容／誹謗中傷・嫌がらせ／個人情報・権利侵害／その他）＋詳細を入力し、**既存の `createUserRequest`（機能要望と同じ受付 = UserRequest テーブル）へ abstract「【通報】<種別>: <見出し>」で運営宛てに送信**。detail に種別・対象ユーザー・旅程ID/投稿ID/トピックID・URL・理由・抜粋・通報者・送信元 OS を記載。掲示板投稿は従来の `reportInappropriate`（InapproReport）にも記録。通報したコンテンツは通報者の端末で即時非表示。任意で同時ブロック可。
+  3. **ブロック**：旅程詳細／コメント／掲示板投稿メニュー／ユーザーページから投稿者をブロック。ブロック中ユーザーの旅程（ホーム・おすすめ・検索・ユーザーページ・いいね一覧）・コメント・掲示板トピック/投稿を非表示。旅程詳細・ユーザーページは「ブロック中」案内＋解除ボタンを表示。設定に「**ブロック中のユーザー**」一覧（解除可）を追加。保存先は端末内（Android `SharedPreferences` `tripqot_moderation` / iOS `UserDefaults`）。
+  4. **管理者の非公開化**：admin ログイン時、他人の旅程詳細に「**非公開にする（管理者）**」ボタン。`updateUserTripPlan(type=8 ATTR_UPD, attributes={accessLevel:"private"})`（おすすめ設定と同じ経路）で変更し、受け付けられない場合は `updateTripPlan(accessLevel=private, searchString="")` で再試行。成功時は端末の一覧キャッシュからも除去。
+  5. **利用規約同意**：新規登録に「利用規約に同意し、不適切な投稿を行いません」チェック（必須）と `https://tripqot.com/terms` リンクを追加。
+  6. 新規ファイル：Android `data/ModerationStore.kt`・`ui/ModerationUi.kt`、iOS `Core/Data/ModerationStore.swift`・`Core/State/AppState+Moderation.swift`・`Features/Moderation/ModerationViews.swift`。ルート `BlockedUsers` / `.blockedUsers` を追加。
+- 验证：**未コンパイル**（この端末に Android SDK が無く、iOS は Windows のため）。Android は `gradlew :app:compileDebugKotlin`、iOS は `macos-26` CI の `build` job で要確認。
+- 要確認（dev 環境で実機確認すること）：
+  - admin の「非公開にする」：`UserTripPlanInput` が `accessLevel` を受け付けるか／`updateTripPlan` が admin に許可されるか（バックエンドのソースを確認できていない）。公開一覧のキャッシュ（`refreshPlanCache`）に残らないか。
+  - 運営が UserRequest（機能要望と同じ受付）で「【通報】」を受信できること、対応期限の運用（App Review は迅速な対応を求める）。
+  - `https://tripqot.com/terms` に「不適切な投稿を許容しない」旨の条項があること。
+
 ## 2026-12-13 — tripqot.com 主页：「ポイント獲得」の説明を AI 思い出整理・旅程自動生成に差し替え
 
 - 版本：无代码变更（网站 LP）
