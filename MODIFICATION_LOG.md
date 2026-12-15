@@ -3,6 +3,21 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-15 — バグ修正：新規登録後の遷移・退会申請・管理者による非公開化（ブロック）（Android / iOS / バックエンド）
+
+- 版本：Android `versionName 1.1.7` のまま（コード変更・次回発版で bump）／ iOS `MARKETING_VERSION 1.0.2`（build 番号は次回 CI の `GITHUB_RUN_NUMBER`）
+- 范围：**Android + iOS + バックエンド（app/）**。Web は「bug 修正のみ」方針のため対象外。
+- 内容：
+  1. **新規登録後に会員画面へ遷移しない（bug）**：`signUp` の結果 `isSignUpComplete`（自動確認 / SKIP_CONFIRM）を判定し、真なら確認コード入力を挟まず `signInAfterRegistration` → 会員画面へ。未完了時のみ「確認コードを入力」へ。さらに `signIn` / `signInAfterRegistration` の先頭で `ensureCurrentUserProfile()` を呼び、Cognito にユーザーがいても DynamoDB の User レコードが無い場合に `getUserStatistics` 等が「ユーザが存在しません」で失敗しないよう作成を保証。iOS [`AppState.swift`](tripqot-ios/Core/State/AppState.swift) / Android [`AppViewModel.kt`](tripqot-android/app/src/main/java/com/tripqot/app/ui/AppViewModel.kt)。
+  2. **退会申請がエラーで失敗する（bug）**：`createWithdrawalRequest` の選択フィールドから存在しない `requestID` を削除（`{ username }` のみ）。iOS [`GraphQLDocuments.swift`](tripqot-ios/Core/Network/GraphQLDocuments.swift) / Android [`GraphQLDocuments.kt`](tripqot-android/app/src/main/java/com/tripqot/app/data/GraphQLDocuments.kt)。申請成功後は**自動ログアウト**（iOS `signOut()` / Android `signOut()`）。バックエンド [`withdrawUser`](app/amplify/backend/function/withdrawUser/src/index.js) は既存のまま「**ユーザーを削除せず** Cognito `adminDisableUser` で無効化し、公開旅程を非公開化」——要件どおり（変更なし）。
+  3. **ブロックを管理者（admin）操作へ変更 + 作者へ通知**：
+     - バックエンド [`updateUserTripPlan`](app/amplify/backend/function/updateUserTripPlan/src/index.js) に管理者専用 `TYPE.adminHide=13` を追加（`permCheck` を `ctgrAdd/ctgrDel` と同様に admin 限定、`updatedOn=false`、`accessLevel="private"`）。非公開化成功後に `NotificationFromApp` へ `type:"block"` 通知を書き込み。env（`API_TRIPQOTAPP_NOTIFICATIONFROMAPPTABLE_NAME/_ARN`）と IAM（NotificationFromAppTable への Put/Query 等）を cloudformation-template に追加。
+     - [`listNotificationsFromApp`](app/amplify/backend/function/listNotificationsFromApp/src/index.js) に `type==="block"` の取得分岐（旅程名を付与）を追加。
+     - 端末側は「**屏蔽/ブロック**」ボタンを**旅程詳細のみ**に集約し、`admin` かつ旅程が非公開でない場合のみ表示（ラベル「非公開」→ `updateUserTripPlan(type=13)`）。掲示板・コメント・ユーザーページは**通報のみ**（ブロックボタン廃止）。iOS [`TripDetailView.swift`](tripqot-ios/Features/Trips/TripDetailView.swift)・[`BbsViews.swift`](tripqot-ios/Features/Bbs/BbsViews.swift)・[`UserPageView.swift`](tripqot-ios/Features/UserPage/UserPageView.swift)・[`ModerationViews.swift`](tripqot-ios/Features/Moderation/ModerationViews.swift) / Android [`TripDetailScreen.kt`](tripqot-android/app/src/main/java/com/tripqot/app/ui/TripDetailScreen.kt)・[`BbsScreen.kt`](tripqot-android/app/src/main/java/com/tripqot/app/ui/BbsScreen.kt)・[`UserPageScreen.kt`](tripqot-android/app/src/main/java/com/tripqot/app/ui/UserPageScreen.kt)・[`ModerationUi.kt`](tripqot-android/app/src/main/java/com/tripqot/app/ui/ModerationUi.kt)・[`AppViewModel.kt`](tripqot-android/app/src/main/java/com/tripqot/app/ui/AppViewModel.kt)。
+     - 通知ページに `block` 種別の表示（タイトル「運営からのお知らせ」/本文「運営により「◯◯」が非公開にされました。」/🔒アイコン/タップで該当旅程へ）を追加。iOS [`NotificationsView.swift`](tripqot-ios/Features/Notifications/NotificationsView.swift) / Android [`NotificationsScreen.kt`](tripqot-android/app/src/main/java/com/tripqot/app/ui/NotificationsScreen.kt)。
+- 验证：Android は離 Drive 作業区 `C:\Users\huang\build-tripqot` に同期後 `gradlew :app:compileReleaseKotlin` → **BUILD SUCCESSFUL**。iOS は `ios-release.yml` の `build` job（`macos-26`）で確認。バックエンドは `app/` の `prod`→`main` プッシュで Amplify デプロイ。
+- 备注：admin は `username == "admin"` のアカウント。
+
 ## 2026-12-15 — 発版：Android 1.1.7 を Play alpha へ、iOS 1.0.2 を TestFlight へ
 
 - 版本：Android `versionCode 27` / `versionName 1.1.7`（`tripqot-android\app\build.gradle.kts`）／ iOS `MARKETING_VERSION 1.0.2`（build 48、`tripqot-ios\project.yml`）

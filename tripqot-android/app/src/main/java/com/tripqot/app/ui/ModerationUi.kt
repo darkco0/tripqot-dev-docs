@@ -243,6 +243,7 @@ fun BlockedUsersScreen(vm: AppViewModel) {
 fun ModerationLinks(
     onReport: () -> Unit,
     onBlock: (() -> Unit)?,
+    blockLabel: String = "ブロック",
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(
@@ -253,7 +254,7 @@ fun ModerationLinks(
         )
         if (onBlock != null) {
             Text(
-                "ブロック",
+                blockLabel,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.clickable(onClick = onBlock).padding(vertical = 6.dp),

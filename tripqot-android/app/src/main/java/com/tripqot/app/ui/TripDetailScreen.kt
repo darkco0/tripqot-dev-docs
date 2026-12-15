@@ -100,7 +100,6 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
     var commentText by remember { mutableStateOf("") }
     var translateMenu by remember { mutableStateOf(false) }
     var reportTarget by remember { mutableStateOf<ReportTarget?>(null) }
-    var blockTarget by remember { mutableStateOf<Pair<String, String?>?>(null) }
     var showAdminHide by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
@@ -165,8 +164,9 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
                 },
             )
         }
-        // 他人の旅程: 通報・ブロック(App Store 1.2)
-        if (!vm.isMyPlan(plan) && !vm.isAdmin() && vm.canModerateUser(planOwner)) {
+        // 他人の旅程: 通報(一般ユーザー)／通報・非公開(管理者)
+        // 一般ユーザーには「ブロック」ボタンを出さない。管理者のみ、旅程を非公開化できる。
+        if (!vm.isMyPlan(plan) && vm.canModerateUser(planOwner)) {
             item {
                 ModerationLinks(
                     onReport = {
@@ -181,20 +181,13 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
                             excerpt = plan.description,
                         )
                     },
-                    onBlock = { planOwner?.let { blockTarget = it to plan.displayName } },
+                    onBlock = if (vm.isAdmin() && plan.accessLevel != "private") {
+                        { showAdminHide = true }
+                    } else {
+                        null
+                    },
+                    blockLabel = "非公開",
                 )
-            }
-        }
-        // 管理者: 通報された旅程を非公開にする
-        if (vm.isAdmin() && !vm.isMyPlan(plan) && plan.accessLevel != "private") {
-            item {
-                OutlinedButton(
-                    onClick = { showAdminHide = true },
-                    enabled = !vm.detailBusy,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("非公開にする（管理者）", color = MaterialTheme.colorScheme.error)
-                }
             }
         }
 
@@ -440,7 +433,6 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
                 onReport = {
                     reportTarget = commentReportTarget(post, plan.username, plan.tripPlanID, plan.tripPlanName)
                 },
-                onBlock = { u -> blockTarget = u to post.displayName },
             )
         }
         item {
@@ -516,9 +508,6 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
     reportTarget?.let { t ->
         ReportDialog(vm = vm, target = t, onDismiss = { reportTarget = null })
     }
-    blockTarget?.let { (u, label) ->
-        BlockUserDialog(vm = vm, username = u, label = label, onDismiss = { blockTarget = null })
-    }
     if (showAdminHide && plan != null) {
         AlertDialog(
             onDismissRequest = { showAdminHide = false },
@@ -582,12 +571,8 @@ private fun SpotCommentsDialog(vm: AppViewModel) {
     var askAI by remember(target) { mutableStateOf(false) }
     var anonymous by remember(target) { mutableStateOf(false) }
     var spotReport by remember(target) { mutableStateOf<ReportTarget?>(null) }
-    var spotBlock by remember(target) { mutableStateOf<Pair<String, String?>?>(null) }
 
     spotReport?.let { t -> ReportDialog(vm = vm, target = t, onDismiss = { spotReport = null }) }
-    spotBlock?.let { (u, label) ->
-        BlockUserDialog(vm = vm, username = u, label = label, onDismiss = { spotBlock = null })
-    }
 
     AlertDialog(
         onDismissRequest = { vm.closeSpotComments() },
@@ -631,7 +616,6 @@ private fun SpotCommentsDialog(vm: AppViewModel) {
                                         vm.detailPlan?.tripPlanName,
                                     )
                                 },
-                                onBlock = { u -> spotBlock = u to post.displayName },
                             )
                         }
                     }
@@ -699,7 +683,6 @@ private fun CommentRow(
     post: BbsPost,
     vm: AppViewModel,
     onReport: () -> Unit,
-    onBlock: (String) -> Unit,
 ) {
     val isMine = vm.username != null && post.username == vm.username
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -712,11 +695,8 @@ private fun CommentRow(
             Text(text = post.content ?: "", style = MaterialTheme.typography.bodyMedium)
             Text(text = post.createdOn ?: "", style = MaterialTheme.typography.labelSmall)
             if (!isMine && post.postId != null) {
-                val author = post.username
-                ModerationLinks(
-                    onReport = onReport,
-                    onBlock = if (vm.canModerateUser(author)) ({ author?.let(onBlock) }) else null,
-                )
+                // コメントは通報のみ。ブロック(非公開化)は旅程詳細でのみ管理者が行う。
+                ModerationLinks(onReport = onReport, onBlock = null)
             }
         }
     }

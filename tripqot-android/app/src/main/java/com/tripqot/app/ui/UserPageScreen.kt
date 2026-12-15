@@ -34,7 +34,6 @@ fun UserPageScreen(vm: AppViewModel, route: AppRoute.UserPage) {
 
     val user = vm.userPageUser
     var showReport by remember { mutableStateOf(false) }
-    var showBlock by remember { mutableStateOf(false) }
     val blocked = vm.isBlocked(route.username)
 
     if (showReport) {
@@ -49,9 +48,6 @@ fun UserPageScreen(vm: AppViewModel, route: AppRoute.UserPage) {
             ),
             onDismiss = { showReport = false },
         )
-    }
-    if (showBlock) {
-        BlockUserDialog(vm, route.username, user?.displayName, onDismiss = { showBlock = false })
     }
 
     Column(
@@ -107,8 +103,9 @@ fun UserPageScreen(vm: AppViewModel, route: AppRoute.UserPage) {
             Text(text = links, style = MaterialTheme.typography.bodySmall)
         }
 
+        // ユーザーページは通報のみ。ブロック(非公開化)は旅程詳細でのみ管理者が行う。
         if (vm.canModerateUser(route.username) && !vm.isAdmin()) {
-            ModerationLinks(onReport = { showReport = true }, onBlock = { showBlock = true })
+            ModerationLinks(onReport = { showReport = true }, onBlock = null)
         }
 
         StatisticsCard(vm)

@@ -483,6 +483,8 @@ class AppViewModel : ViewModel() {
                     pendingPasswordSave = name to pass
                     authMessage = "ログインしました"
                     needConfirm = false
+                    // DynamoDB の User レコードが無いアカウントでも失敗しないよう、先に作成を保証する。
+                    ensureCurrentUserProfile()
                     loadPlans()
                     loadProfile()
                 } else {
@@ -4098,29 +4100,17 @@ class AppViewModel : ViewModel() {
         detailBusy = true
         viewModelScope.launch {
             try {
-                // 管理者が他人の旅程を更新できる updateUserTripPlan(おすすめ設定と同じ経路)で accessLevel を変更。
-                // 受け付けられない場合は updateTripPlan で再試行する。
-                val updated = (try {
-                    repo.updateUserTripPlan(
-                        username = owner,
-                        tripPlanID = planId,
-                        accessCode = detailAccessCode,
-                        type = UPTYPE_ATTR_UPD,
-                        attributes = mapOf("accessLevel" to "private"),
-                    )
-                } catch (e: Exception) {
-                    Log.w("tripqot.admin", "updateUserTripPlan(accessLevel) failed, retry updateTripPlan", e)
-                    null
-                })?.takeIf { it.accessLevel == "private" }
-                    ?: repo.updateTripPlan(
-                        mapOf(
-                            "username" to owner,
-                            "tripPlanID" to planId,
-                            "accessLevel" to "private",
-                            "searchString" to "",
-                        ),
-                    )
-                    ?: throw IllegalStateException("非公開への変更に失敗しました")
+                // 管理者専用の updateUserTripPlan(type=13) で旅程を非公開化し、作者へ通知する。
+                val updated = repo.updateUserTripPlan(
+                    username = owner,
+                    tripPlanID = planId,
+                    accessCode = detailAccessCode,
+                    type = UPTYPE_ADMIN_HIDE,
+                    attributes = null,
+                ) ?: throw IllegalStateException("非公開への変更に失敗しました")
+                if (updated.accessLevel != "private") {
+                    throw IllegalStateException("非公開への変更に失敗しました")
+                }
                 detailPlan = updated
                 persistDetailCache(updated)
                 plans = plans.filterNot { it.username == owner && it.tripPlanID == planId }
@@ -4400,6 +4390,8 @@ class AppViewModel : ViewModel() {
         const val UPTYPE_END = 9
         const val UPTYPE_CTGR_ADD = 11
         const val UPTYPE_CTGR_DEL = 12
+        /** 管理者による旅程の非公開化(作者へ通知)。バックエンド updateUserTripPlan の TYPE.adminHide と同一 */
+        const val UPTYPE_ADMIN_HIDE = 13
 
         /** Web版 Constant.ts の MAX_SPOT_NAME_LENGTH と同じ値 */
         const val MAX_SPOT_NAME_LENGTH = 30

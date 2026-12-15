@@ -404,7 +404,6 @@ struct BbsTopicView: View {
     @State private var editing: BbsPost?
     @State private var editText = ""
     @State private var reportTarget: ReportTarget?
-    @State private var blockTarget: BlockTarget?
 
     var body: some View {
         ScrollView {
@@ -425,7 +424,6 @@ struct BbsTopicView: View {
                     BbsPostCard(
                         post: post,
                         isMine: app.username != nil && post.username == app.username,
-                        canBlock: app.canModerateUser(post.username),
                         onReply: {
                             replyTo = post
                             reply = ""
@@ -448,9 +446,6 @@ struct BbsTopicView: View {
                                 topicId: topicId,
                                 excerpt: post.content
                             )
-                        },
-                        onBlock: {
-                            if let u = post.username { blockTarget = BlockTarget(username: u, label: post.displayName) }
                         }
                     )
                 }
@@ -525,7 +520,7 @@ struct BbsTopicView: View {
             app.stopTopicPostsSubscription()
         }
         // 通報シート・ブロック確認（App Store 1.2）
-        .moderationPresenters(app: app, report: $reportTarget, block: $blockTarget)
+        .moderationPresenters(app: app, report: $reportTarget)
         .sheet(item: $editing) { target in
             BbsEditPostSheet(
                 app: app,
@@ -543,12 +538,10 @@ struct BbsTopicView: View {
 private struct BbsPostCard: View {
     let post: BbsPost
     let isMine: Bool
-    let canBlock: Bool
     let onReply: () -> Void
     let onEdit: () -> Void
     let onDelete: () -> Void
     let onReport: () -> Void
-    let onBlock: () -> Void
 
     private var author: String {
         if let dn = post.displayName, !dn.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -571,9 +564,6 @@ private struct BbsPostCard: View {
                             Button("削除", action: onDelete)
                         } else {
                             Button("通報", action: onReport)
-                            if canBlock {
-                                Button("このユーザーをブロック", role: .destructive, action: onBlock)
-                            }
                         }
                     } label: {
                         Image(systemName: "ellipsis")

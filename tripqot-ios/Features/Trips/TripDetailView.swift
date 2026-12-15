@@ -19,7 +19,6 @@ struct TripDetailView: View {
     @State private var commentText = ""
     @State private var activityItem: ActivityShareItem?
     @State private var reportTarget: ReportTarget?
-    @State private var blockTarget: BlockTarget?
     @State private var showAdminHide = false
 
     var body: some View {
@@ -87,7 +86,7 @@ struct TripDetailView: View {
             ActivityShareSheet(items: item.items)
         }
         // 通報シート・ブロック確認（App Store 1.2）
-        .moderationPresenters(app: app, report: $reportTarget, block: $blockTarget)
+        .moderationPresenters(app: app, report: $reportTarget)
         // 管理者: 非公開化の確認
         .alert("旅程を非公開にする", isPresented: $showAdminHide) {
             Button("非公開にする", role: .destructive) { app.adminHidePlan() }
@@ -140,8 +139,9 @@ struct TripDetailView: View {
                 }
             }
 
-        // 他人の旅程: 通報・ブロック（App Store 1.2）
-        if !app.isMyPlan(plan) && !app.isAdmin && app.canModerateUser(plan.username) {
+        // 他人の旅程: 通報（一般ユーザー）／通報・屏蔽（管理者）
+        // 一般ユーザーには「屏蔽」ボタンを出さない。管理者のみ、旅程を非公開化できる。
+        if !app.isMyPlan(plan) && app.canModerateUser(plan.username) {
             ModerationLinks(
                 onReport: {
                     reportTarget = ReportTarget(
@@ -155,21 +155,11 @@ struct TripDetailView: View {
                         excerpt: plan.description
                     )
                 },
-                onBlock: {
-                    if let u = plan.username { blockTarget = BlockTarget(username: u, label: plan.displayName) }
-                }
+                onBlock: app.isAdmin && plan.accessLevel != "private"
+                    ? { showAdminHide = true }
+                    : nil,
+                blockLabel: "非公開"
             )
-        }
-        // 管理者: 通報された旅程を非公開にする
-        if app.isAdmin && !app.isMyPlan(plan) && plan.accessLevel != "private" {
-            Button {
-                showAdminHide = true
-            } label: {
-                Text("非公開にする（管理者）").frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.bordered)
-            .tint(.red)
-            .disabled(app.detailBusy)
         }
 
         // タグ（翻訳があれば翻訳タグを優先）
@@ -282,8 +272,7 @@ struct TripDetailView: View {
                     reportTarget = commentReportTarget(
                         post, planOwner: plan.username, planId: plan.tripPlanID, planName: plan.tripPlanName
                     )
-                },
-                onBlock: { u in blockTarget = BlockTarget(username: u, label: post.displayName) }
+                }
             )
         }
 
@@ -718,14 +707,6 @@ private struct CommentRow: View {
     let app: AppState
     let post: BbsPost
     let onReport: () -> Void
-    let onBlock: (String) -> Void
-
-    /// 投稿者をブロックできる場合のみ「ブロック」を出す（自分・匿名投稿は対象外）。
-    private var blockAction: (() -> Void)? {
-        guard let author = post.username, app.canModerateUser(author) else { return nil }
-        let action = onBlock
-        return { action(author) }
-    }
 
     var body: some View {
         let isMine = app.username != nil && post.username == app.username
@@ -735,7 +716,8 @@ private struct CommentRow: View {
             Text(post.content ?? "").font(.footnote)
             Text(post.createdOn ?? "").font(.caption2).foregroundStyle(.secondary)
             if !isMine && post.postId != nil {
-                ModerationLinks(onReport: onReport, onBlock: blockAction)
+                // コメントは通報のみ。ブロック(非公開化)は旅程詳細でのみ管理者が行う。
+                ModerationLinks(onReport: onReport, onBlock: nil)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -775,7 +757,6 @@ private struct SpotCommentsSheet: View {
     @State private var askAI = false
     @State private var anonymous = false
     @State private var reportTarget: ReportTarget?
-    @State private var blockTarget: BlockTarget?
 
     var body: some View {
         // 地点名が空なら "地点" とする
@@ -812,8 +793,7 @@ private struct SpotCommentsSheet: View {
                                         planId: app.detailPlan?.tripPlanID,
                                         planName: app.detailPlan?.tripPlanName
                                     )
-                                },
-                                onBlock: { u in blockTarget = BlockTarget(username: u, label: post.displayName) }
+                                }
                             )
                         }
                     }
@@ -856,7 +836,7 @@ private struct SpotCommentsSheet: View {
             }
         }
         .padding(16)
-        .moderationPresenters(app: app, report: $reportTarget, block: $blockTarget)
+        .moderationPresenters(app: app, report: $reportTarget)
     }
 
     private var buttonTitle: String {

@@ -456,7 +456,7 @@ object GraphQLDocuments {
     /** 退会リクエスト(Web版 /withdrawal) */
     val CREATE_WITHDRAWAL_REQUEST = """
         mutation CreateWithdrawalRequest(${'$'}input: CreateWithdrawalRequestInput!) {
-          createWithdrawalRequest(input: ${'$'}input) { username requestID }
+          createWithdrawalRequest(input: ${'$'}input) { username }
         }
     """.trimIndent()
 

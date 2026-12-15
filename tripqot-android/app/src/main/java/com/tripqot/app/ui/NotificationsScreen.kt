@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FormatQuote
 import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -113,6 +114,12 @@ private fun NotificationCard(n: AppNotification, vm: AppViewModel) {
                 ({ vm.openBbsTopicFromNotification(u, id, n.fromTripPlanName ?: "") })
             } else null
         }
+        "block" -> {
+            // 運営による非公開化。自分の旅程(非公開)の詳細へ遷移する。
+            val u = n.username?.takeIf { it.isNotBlank() }
+            val id = n.tripPlanID?.takeIf { it.isNotBlank() }
+            if (u != null && id != null) ({ vm.navigate(AppRoute.TripDetail(u, id)) }) else null
+        }
         else -> null
     }
     Card(
@@ -172,6 +179,7 @@ private fun notificationTitle(n: AppNotification): String = when (n.type) {
     "quote" -> "引用"
     "comment" -> "コメント"
     "bbs" -> "掲示板"
+    "block" -> "運営からのお知らせ"
     else -> "通知"
 }
 
@@ -186,6 +194,7 @@ private fun notificationBody(n: AppNotification): String {
         "quote" -> "$from さんが「${n.fromTripPlanName?.takeIf { it.isNotBlank() } ?: plan}」を引用して新しい旅程を作成しました。"
         "comment" -> "$from さんが「$plan」にコメントしました。"
         "bbs" -> "$from さんが掲示板に投稿しました。"
+        "block" -> "運営により「$plan」が非公開にされました。"
         else -> "$from さんから「$plan」に関する通知があります。"
     }
 }
@@ -207,6 +216,7 @@ private fun notificationIcon(type: String?): ImageVector = when (type) {
     "quote" -> Icons.Filled.FormatQuote
     "comment" -> Icons.Filled.ChatBubbleOutline
     "bbs" -> Icons.Filled.Forum
+    "block" -> Icons.Filled.Lock
     else -> Icons.Filled.Notifications
 }
 
@@ -215,6 +225,7 @@ private fun notificationColor(type: String?): Color = when (type) {
     "quote" -> Color(0xFF424242)
     "comment" -> Color(0xFF1E88E5)
     "bbs" -> Color(0xFF1E88E5)
+    "block" -> Color(0xFFE53935)
     else -> Color(0xFF616161)
 }
 

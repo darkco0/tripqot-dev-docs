@@ -439,7 +439,7 @@ enum GraphQLDocuments {
     /// 退会リクエスト(Web版 /withdrawal)
     static let createWithdrawalRequest = """
     mutation CreateWithdrawalRequest($input: CreateWithdrawalRequestInput!) {
-      createWithdrawalRequest(input: $input) { username requestID }
+      createWithdrawalRequest(input: $input) { username }
     }
     """
 

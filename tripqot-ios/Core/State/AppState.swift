@@ -357,6 +357,8 @@ final class AppState {
     static let uptypeEnd = 9
     static let uptypeCtgrAdd = 11
     static let uptypeCtgrDel = 12
+    /// 管理者による旅程の非公開化（作者へ通知）。バックエンド updateUserTripPlan の TYPE.adminHide と同一。
+    static let uptypeAdminHide = 13
 
     // MARK: - 認証
 
@@ -396,6 +398,9 @@ final class AppState {
                 username = (try? await Amplify.Auth.getCurrentUser().username)
                 needConfirm = false
                 pendingPasswordSave = (name, pass)
+                // Cognito にユーザーがいても DynamoDB の User レコードが無い場合がある。
+                // getUserStatistics 等が「ユーザが存在しません」で失敗しないよう、先に作成を保証する。
+                await ensureCurrentUserProfile()
                 await loadProfile()
             } else {
                 needConfirm = true
@@ -421,8 +426,14 @@ final class AppState {
         defer { authBusy = false }
         do {
             let options = AuthSignUpRequest.Options(userAttributes: [AuthUserAttribute(.email, value: mail)])
-            _ = try await Amplify.Auth.signUp(username: name, password: pass, options: options)
-            needConfirm = true
+            let result = try await Amplify.Auth.signUp(username: name, password: pass, options: options)
+            if result.isSignUpComplete {
+                // 自動確認(SKIP_CONFIRM)の場合、確認コード入力は不要でそのままログインして会員画面へ。
+                await signInAfterRegistration(name: name, password: pass)
+            } else {
+                needConfirm = true
+                authMessage = "確認コードをメールに送信しました。メールを確認してコードを入力してください。"
+            }
         } catch {
             authMessage = friendlyAuthError(error)
         }
@@ -455,6 +466,8 @@ final class AppState {
             if result.isSignedIn {
                 username = (try? await Amplify.Auth.getCurrentUser().username)
                 pendingPasswordSave = (name, password)
+                // 新規登録直後は DynamoDB の User レコードが未作成のため、先に作成を保証する。
+                await ensureCurrentUserProfile()
                 await loadProfile()
             }
         } catch {

@@ -155,7 +155,7 @@ extension AppState {
         }
     }
 
-    /// 管理者: 通報された旅程を非公開にする。
+    /// 管理者: 通報された旅程を非公開にする（作者へ運営からの通知も送る）。
     func adminHidePlan() {
         guard let plan = detailPlan else { return }
         guard isAdmin else {
@@ -169,36 +169,20 @@ extension AppState {
             guard let self else { return }
             defer { self.detailBusy = false }
             do {
-                // 管理者が他人の旅程を更新できる updateUserTripPlan（おすすめ設定と同じ経路）で accessLevel を変更。
-                // 受け付けられない場合は updateTripPlan で再試行する。
-                var updated: TripPlan?
-                do {
-                    updated = try await self.repo.updateUserTripPlan(
-                        username: owner,
-                        tripPlanID: planId,
-                        accessCode: accessCode,
-                        type: AppState.uptypeAttrUpd,
-                        attributes: ["accessLevel": "private"]
-                    )
-                } catch is CancellationError {
-                    return
-                } catch {
-                    updated = nil
-                }
-                if updated?.accessLevel != "private" {
-                    updated = try await self.repo.updateTripPlan(input: [
-                        "username": owner,
-                        "tripPlanID": planId,
-                        "accessLevel": "private",
-                        "searchString": "",
-                    ])
-                }
-                guard let result = updated else {
+                // 管理者専用の updateUserTripPlan(type=13) で非公開化する。
+                // バックエンド側で accessLevel=private への変更と作者への通知をまとめて行う。
+                guard let updated = try await self.repo.updateUserTripPlan(
+                    username: owner,
+                    tripPlanID: planId,
+                    accessCode: accessCode,
+                    type: AppState.uptypeAdminHide,
+                    attributes: nil
+                ), updated.accessLevel == "private" else {
                     self.detailMessage = "非公開への変更に失敗しました"
                     return
                 }
-                self.detailPlan = result
-                self.persistDetailCache(plan: result)
+                self.detailPlan = updated
+                self.persistDetailCache(plan: updated)
                 let isTarget: (TripPlanOverview) -> Bool = { $0.username == owner && $0.tripPlanID == planId }
                 self.plans.removeAll(where: isTarget)
                 self.recommendPlans.removeAll(where: isTarget)

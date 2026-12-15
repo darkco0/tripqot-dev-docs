@@ -95,10 +95,11 @@ struct ReportSheet: View {
 
 extension View {
     /// 通報シートとブロック確認アラートをまとめて付ける。
+    /// ブロック(非公開化)は旅程詳細でのみ管理者が行うため、block は既定で未指定(常に nil)。
     func moderationPresenters(
         app: AppState,
         report: Binding<ReportTarget?>,
-        block: Binding<BlockTarget?>
+        block: Binding<BlockTarget?> = .constant(nil)
     ) -> some View {
         modifier(ModerationPresenters(app: app, report: report, block: block))
     }
@@ -144,16 +145,18 @@ private struct ModerationPresenters: ViewModifier {
 
 // MARK: - 部品
 
-/// 投稿者名の近くに置く「通報」「ブロック」リンク。
+/// 投稿者名の近くに置く「通報」「ブロック/屏蔽」リンク。
 struct ModerationLinks: View {
     let onReport: () -> Void
     let onBlock: (() -> Void)?
+    /// ブロックボタンのラベル。管理者の旅程非公開化では「非公開」を渡す。
+    var blockLabel: String = "ブロック"
 
     var body: some View {
         HStack(spacing: 16) {
             Button("通報", action: onReport)
             if let onBlock {
-                Button("ブロック", action: onBlock)
+                Button(blockLabel, action: onBlock)
             }
         }
         .font(.caption)

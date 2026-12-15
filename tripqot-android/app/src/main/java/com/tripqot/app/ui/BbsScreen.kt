@@ -436,12 +436,8 @@ fun BbsTopicScreen(vm: AppViewModel, route: AppRoute.BbsTopic) {
     var editing by remember { mutableStateOf<BbsPost?>(null) }
     var editText by remember { mutableStateOf("") }
     var reportTarget by remember { mutableStateOf<ReportTarget?>(null) }
-    var blockTarget by remember { mutableStateOf<Pair<String, String?>?>(null) }
 
     reportTarget?.let { t -> ReportDialog(vm = vm, target = t, onDismiss = { reportTarget = null }) }
-    blockTarget?.let { (u, label) ->
-        BlockUserDialog(vm = vm, username = u, label = label, onDismiss = { blockTarget = null })
-    }
 
     LazyColumn(
         modifier = Modifier
@@ -473,7 +469,6 @@ fun BbsTopicScreen(vm: AppViewModel, route: AppRoute.BbsTopic) {
             PostCard(
                 post = post,
                 isMine = vm.username != null && post.username == vm.username,
-                canBlock = vm.canModerateUser(post.username),
                 onReply = {
                     replyTo = post
                     reply = ""
@@ -494,7 +489,6 @@ fun BbsTopicScreen(vm: AppViewModel, route: AppRoute.BbsTopic) {
                         excerpt = post.content,
                     )
                 },
-                onBlock = { post.username?.let { blockTarget = it to post.displayName } },
             )
         }
 
@@ -596,12 +590,10 @@ fun BbsTopicScreen(vm: AppViewModel, route: AppRoute.BbsTopic) {
 private fun PostCard(
     post: BbsPost,
     isMine: Boolean,
-    canBlock: Boolean,
     onReply: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onReport: () -> Unit,
-    onBlock: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -645,12 +637,6 @@ private fun PostCard(
                                 text = { Text("通報") },
                                 onClick = { menu = false; onReport() },
                             )
-                            if (canBlock) {
-                                DropdownMenuItem(
-                                    text = { Text("このユーザーをブロック") },
-                                    onClick = { menu = false; onBlock() },
-                                )
-                            }
                         }
                     }
                 }

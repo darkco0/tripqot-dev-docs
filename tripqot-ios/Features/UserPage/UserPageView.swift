@@ -9,7 +9,6 @@ struct UserPageView: View {
     let username: String
 
     @State private var reportTarget: ReportTarget?
-    @State private var blockTarget: BlockTarget?
 
     var body: some View {
         ScrollView {
@@ -29,7 +28,7 @@ struct UserPageView: View {
                             .font(.footnote)
                     }
 
-                    // 他人のページ: 通報・ブロック（App Store 1.2）
+                    // 他人のページ: 通報のみ（ブロック(非公開化)は旅程詳細でのみ管理者が行う）
                     if app.canModerateUser(username) && !app.isAdmin {
                         ModerationLinks(
                             onReport: {
@@ -42,7 +41,7 @@ struct UserPageView: View {
                                     excerpt: user.introduction
                                 )
                             },
-                            onBlock: { blockTarget = BlockTarget(username: username, label: user.displayName) }
+                            onBlock: nil
                         )
                     }
 
@@ -71,7 +70,7 @@ struct UserPageView: View {
         .task(id: username) {
             app.openUserPage(username: username)
         }
-        .moderationPresenters(app: app, report: $reportTarget, block: $blockTarget)
+        .moderationPresenters(app: app, report: $reportTarget)
     }
 }
 
