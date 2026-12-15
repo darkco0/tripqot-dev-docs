@@ -34,8 +34,8 @@
 
 | 端 | 版本号来源 | 当前版本 | 构建 / 轨道 | 更新日期 |
 |---|---|---|---|---|
-| **Android（APK）** | `tripqot-android\app\build.gradle.kts` → `versionCode` / `versionName` | `versionCode 26` / `versionName 1.1.6` | Play：alpha(closed testing) → production；网站 APK `tripqot.com/apk/tripqot.apk` | 2026-12-13 |
-| **iOS（App）** | `tripqot-ios\project.yml` → `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` | `MARKETING_VERSION 1.0.1` / `build 45`（CI run #45，已提交 App Store 审核） | App Store Connect / TestFlight（`com.tripqot.app`） | 2026-12-13 |
+| **Android（APK）** | `tripqot-android\app\build.gradle.kts` → `versionCode` / `versionName` | `versionCode 27` / `versionName 1.1.7` | Play：alpha(closed testing) 已上传（`completed`）→ production；网站 APK `tripqot.com/apk/tripqot.apk` | 2026-12-15 |
+| **iOS（App）** | `tripqot-ios\project.yml` → `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` | `MARKETING_VERSION 1.0.2` / `build 48`（CI run #48，已上传 TestFlight） | App Store Connect / TestFlight（`com.tripqot.app`） | 2026-12-15 |
 
 **规则：**
 1. 任一端发版时，**先更新上表对应行**（版本号、构建号、日期），再确认另一端是否需要同步发版。

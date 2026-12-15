@@ -3,6 +3,17 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-15 — 発版：Android 1.1.7 を Play alpha へ、iOS 1.0.2 を TestFlight へ
+
+- 版本：Android `versionCode 27` / `versionName 1.1.7`（`tripqot-android\app\build.gradle.kts`）／ iOS `MARKETING_VERSION 1.0.2`（build 48、`tripqot-ios\project.yml`）
+- 范围：Android + iOS（发布作业。バックエンド / Web 変更なし）
+- 内容：
+  1. **版本号 bump**：Android `versionCode` 26→**27**、`versionName` 1.1.6→**1.1.7**；iOS `MARKETING_VERSION` 1.0.1→**1.0.2**（`CURRENT_PROJECT_VERSION` は CI `GITHUB_RUN_NUMBER` = 48）。commit `5dfc8a7`。
+  2. **Android**：仓库位于 Google ドライブ下で Gradle が I/O 停滞するため、離 Drive 作業区 `C:\Users\huang\build-tripqot` に同期して `gradlew :app:bundleRelease :app:assembleRelease` を実行 → **BUILD SUCCESSFUL**（AAB 8.1 MB / APK 5.4 MB）。AAB（`versionCode 27`）を SA 脚本 `play-store-assets\upload_alpha_117_apk.py` で Play **alpha（closed testing）** へアップロード、`status=completed`（sha1 `6c8eacd3…` / sha256 `0b33b5db…`）。Release notes（ja/en）：「アカウント削除、通報、ブロック機能を追加しました（App Store 審査対応）」。
+  3. **iOS**：GitHub Actions `ios-release.yml` を `workflow_dispatch`（`task=testflight`）で実行（run **#48**、id `49525490747`）。`Build (unsigned compile check)` と `Deploy to TestFlight` の**両 job success**、**TestFlight へアップロード完了**（`deliver_metadata` は skipped）。
+- 验证：Android `:app:bundleRelease`/`:app:assembleRelease` 成功、Play track `alpha` に `versionCode 27` / `1.1.7` が `completed` で反映。iOS run #48 `conclusion=success`。
+- 备注：Android の **`production` 昇格は tester 実機検収後**（SOP §2.2）。网站 APK 直链 `tripqot.com/apk/tripqot.apk` の同期は SOP §2.2-⑥ 任意（本回は未実施）。`play-store-assets\version.json` は未更新（22/1.1.2）。
+
 ## 2026-12-15 — App Store 審査対応：アカウント削除・通報・ブロック機能を追加（Android / iOS 双端同步）
 
 - 版本：Android `versionName 1.1.6` のまま（コード変更・次回発版で `versionCode`/`versionName` を bump）／ iOS `MARKETING_VERSION 1.0.1`（build 番号は次回 CI の `GITHUB_RUN_NUMBER`）
