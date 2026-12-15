@@ -14,7 +14,7 @@ Agent 改完并准备 commit / 发版时必须更新本文件。
      - 削除ファイル：Android [`ModerationStore.kt`](tripqot-android/app/src/main/java/com/tripqot/app/data/ModerationStore.kt) / iOS [`ModerationStore.swift`](tripqot-ios/Core/Data/ModerationStore.swift)。
      - 削除した状態・関数・UI：`blockedUsers` / `hiddenContent` / `isBlocked` / `visiblePlans` / `visiblePosts` / `isPlanHidden` / `blockUser` / `unblockUser` / `hideContent` / `BlockTarget` / `BlockedNotice(View)` / `BlockedUsersScreen` / `BlockedUsersView` / `AppRoute.BlockedUsers(.blockedUsers)` / 設定の「ブロック中のユーザー」行 / `ModerationLinks` の `onBlock`・`blockLabel`（`onSecondary`/`secondaryLabel` に整理）/ `submitReport` の `alsoBlock` 引数。
   4. **通報（管理者）の補助操作は維持**：旅程詳細の管理者向け「非公開」ボタン（`updateUserTripPlan(type=13)` = `adminHidePlan`）とそれに伴う作者への通知は変更なし。
-- 验证：Android は離 Drive 作業区 `C:\Users\huang\build-tripqot` に同期後 `gradlew :app:compileReleaseKotlin --no-daemon` → **BUILD SUCCESSFUL**（10m38s）。iOS は `ios-release.yml` の `build` job（`macos-26`）で確認。
+- 验证：Android は離 Drive 作業区 `C:\Users\huang\build-tripqot` に同期後 `gradlew :app:compileReleaseKotlin --no-daemon` → **BUILD SUCCESSFUL**（10m38s）。iOS は `ios-release.yml` の `build` job（`macos-26`）で確認 → run **#53**（id `49672625191`）`Build (unsigned compile check)` **success**。commit `eefc373`。
 - 备注：ユーザー向け操作は「通報」のみ。運営（admin）が通報内容を確認し、規約違反の旅程を非公開化する運用。
 
 ## 2026-12-15 — 発版：Android 1.1.8 を Play alpha へ、iOS 1.0.3 を TestFlight へ
