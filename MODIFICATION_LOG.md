@@ -3,6 +3,17 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-15 — 発版：Android 1.1.8 を Play alpha へ、iOS 1.0.3 を TestFlight へ
+
+- 版本：Android `versionCode 28` / `versionName 1.1.8`（`tripqot-android\app\build.gradle.kts`）／ iOS `MARKETING_VERSION 1.0.3`（build 52、`tripqot-ios\project.yml`）
+- 范围：Android + iOS（发布作业。バックエンド / Web 変更なし）
+- 内容：
+  1. **版本号 bump**：Android `versionCode` 27→**28**、`versionName` 1.1.7→**1.1.8**；iOS `MARKETING_VERSION` 1.0.2→**1.0.3**（`CURRENT_PROJECT_VERSION` は CI `GITHUB_RUN_NUMBER` = **52**）。commit `601e83a`。
+  2. **Android**：離 Drive 作業区 `C:\Users\huang\build-tripqot` に同期して `gradlew :app:bundleRelease :app:assembleRelease` を実行 → **BUILD SUCCESSFUL**（AAB 8.08 MB / APK 5.35 MB）。AAB（`versionCode 28`）を SA 脚本 `play-store-assets\upload_alpha_118_apk.py` で Play **alpha（closed testing）** へアップロード、`status=completed`（sha1 `ad363d9b…` / sha256 `9ac9df78…`）。Release notes（ja/en）：「新規登録後の画面遷移と退会申請の不具合を修正／通報・ブロック機能を改善（管理者による非公開化）／未使用の楽天ホテル検索を削除」。tester opt-in：`https://play.google.com/apps/testing/com.tripqot.apk`。
+  3. **iOS**：GitHub Actions `ios-release.yml` を `workflow_dispatch`（`task=testflight`）で実行（run **#52**、id `49598059858`）。`Build (unsigned compile check)` と `Deploy to TestFlight` の**両 job success**、**TestFlight へアップロード完了**（`deliver_metadata` は skipped）。
+- 验证：Android は上記ビルド成功（`BUILD SUCCESSFUL`）、iOS は CI 両 job 成功。Web / バックエンド変更なしのためデプロイ不要。
+- 备注：Android はまず alpha 収録（tester 検收後、SA 脚本で同 `versionCode` を production へ昇格可能）。push 連動のビルド検証 run **#51**（同一 commit）は runner キュー滞留で一度 cancelled（再実行済み）——ビルド自体は同 commit の run #52 `build` job で成功を確認済み。
+
 ## 2026-12-15 — 楽天ホテル検索（内部補完）機能を削除（Android / iOS）
 
 - 版本：無変更（機能削除のみ・次回発版で bump）
