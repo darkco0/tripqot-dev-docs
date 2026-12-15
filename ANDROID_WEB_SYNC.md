@@ -86,7 +86,7 @@
 | 公开设置（非公开/限定/公开） | `public-settings.tsx` | `TripEditScreen.kt`(PublishCard) | `TripEditView.swift` | 三端已实现 |
 | 旅程删除 | `delete-trip-plan.tsx` | `deletePlan()` | `AppState+Detail` | 三端已实现 |
 | 属性/标签编辑弹窗 | `edit-attribute`/`edit-tags` | 并入 `TripEditScreen` | 并入 `TripEditView` | 三端已实现 |
-| 酒店检索（联盟） | `components/affiliate/` | `data/HotelSearch.kt`（楽天トラベル） | `Core/Data/HotelSearch.swift` | 部分实现（仅照片快速创建时按 GPS 补全） |
+| 酒店检索（联盟） | `components/affiliate/` | 削除済み（未実装） | 削除済み（未実装） | アプリ未実装（Web のみ） |
 
 ### 2.2 认证 / 用户
 
@@ -342,7 +342,7 @@
 **未同步项（需外部资源，本轮未做）**
 - 推送通知（FCM）：需 Firebase 项目 + `google-services.json`。
 - 真地图 SDK（Google Maps API Key；网页版亦无真地图）。
-- 酒店联盟检索（需楽天 applicationId/affiliateId、Booking aid）。
+- 酒店联盟检索（楽天）：アプリ側は不要のため削除（Web のみ）。
 - 快速创建（`quick-create.tsx`）：依赖 AI 图像理解。
 - 积分履历：网页版亦为开发中。
 

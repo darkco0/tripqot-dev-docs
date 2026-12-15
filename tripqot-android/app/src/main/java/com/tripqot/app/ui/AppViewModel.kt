@@ -28,7 +28,6 @@ import com.tripqot.app.data.PlaceVerifier
 import com.tripqot.app.data.ModerationStore
 import com.tripqot.app.data.PlansCache
 import com.tripqot.app.data.TripLocalCache
-import com.tripqot.app.data.RakutenHotels
 import com.tripqot.app.data.RecognizedPlace
 import com.tripqot.app.data.model.AppNotification
 import com.tripqot.app.data.model.BbsChannel
@@ -929,30 +928,6 @@ class AppViewModel : ViewModel() {
             )
         } else {
             seed
-        }
-        // 宿泊付近なら楽天から最寄り駅を補完
-        if (merged.nearestStation.isNullOrBlank()) {
-            val lat = merged.latitude
-            val lng = merged.longitude
-            if (lat != null && lng != null) {
-                val hotel = runCatching {
-                    RakutenHotels.search(lat, lng, "0.5").hotels.firstOrNull()
-                }.getOrNull()
-                if (hotel != null) {
-                    merged = merged.copy(
-                        nearestStation = hotel.nearestStation?.takeIf { it.isNotBlank() }
-                            ?: merged.nearestStation,
-                        address = merged.address?.takeIf { it.isNotBlank() } ?: hotel.address,
-                        name = when {
-                            !merged.name.isNullOrBlank() -> merged.name
-                            hotel.name.isNotBlank() &&
-                                (merged.spotType == "hotel" || hotel.name.contains("ホテル") ||
-                                    hotel.name.contains("旅館")) -> hotel.name.take(MAX_SPOT_NAME_LENGTH)
-                            else -> merged.name
-                        },
-                    )
-                }
-            }
         }
         // 名称が空で住所がある場合は住所先頭を名称にする
         if (merged.name.isNullOrBlank() && !merged.address.isNullOrBlank()) {
@@ -2408,30 +2383,13 @@ class AppViewModel : ViewModel() {
             val ai = aiPlaces[psp.first().id]
             val locinf = findLocation(planId, psp)
             if (locinf != null) {
-                var laddr = locinf.address
-                var lurl = locinf.url
+                val laddr = locinf.address
+                val lurl = locinf.url
                 if (!locinf.name.isNullOrBlank()) {
                     spt["name"] = locinf.name.take(MAX_SPOT_NAME_LENGTH)
                 }
                 if (!locinf.type.isNullOrBlank()) {
                     spt["spotType"] = locinf.type
-                    val lat = locinf.location?.latitude
-                    val lng = locinf.location?.longitude
-                    if (locinf.type == "hotel" && lat != null && lng != null) {
-                        val hotel = try {
-                            RakutenHotels.search(lat, lng, "0.3").hotels.firstOrNull()
-                        } catch (_: Exception) {
-                            null
-                        }
-                        if (hotel != null && hotel.name.isNotBlank()) {
-                            spt["name"] = hotel.name.take(MAX_SPOT_NAME_LENGTH)
-                            laddr = hotel.address ?: laddr
-                            lurl = hotel.link
-                            if (!hotel.nearestStation.isNullOrBlank()) {
-                                spt["nearestStation"] = hotel.nearestStation
-                            }
-                        }
-                    }
                 }
                 if (!laddr.isNullOrBlank()) {
                     spt["address"] = if (!lurl.isNullOrBlank()) "$laddr($lurl)" else laddr
@@ -2467,28 +2425,6 @@ class AppViewModel : ViewModel() {
                     spt["note"] = ai.note
                 }
                 if (country == null && !ai.country.isNullOrBlank()) country = ai.country
-            }
-            // 宿泊タイプで駅が未設定なら、近隣ホテル検索から最寄り駅を補完する
-            if (spt["nearestStation"] == null &&
-                (spt["spotType"] == "hotel" || ai?.spotType == "hotel")
-            ) {
-                val lat = psp.firstOrNull()?.lat ?: ai?.latitude
-                val lng = psp.firstOrNull()?.lng ?: ai?.longitude
-                if (lat != null && lng != null) {
-                    val hotel = try {
-                        RakutenHotels.search(lat, lng, "0.5").hotels.firstOrNull()
-                    } catch (_: Exception) {
-                        null
-                    }
-                    if (hotel != null) {
-                        if (!hotel.nearestStation.isNullOrBlank()) {
-                            spt["nearestStation"] = hotel.nearestStation
-                        }
-                        if (spt["address"] == null && !hotel.address.isNullOrBlank()) {
-                            spt["address"] = hotel.address
-                        }
-                    }
-                }
             }
             if (spt["name"].toString().isBlank()) {
                 spt["name"] = "思い出の場所"

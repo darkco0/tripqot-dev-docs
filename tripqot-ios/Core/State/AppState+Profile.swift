@@ -169,41 +169,6 @@ extension AppState {
             merged = seed
         }
 
-        // 宿泊付近なら楽天から最寄り駅を補完
-        if isBlankOrNil(merged.nearestStation) {
-            if let lat = merged.latitude, let lng = merged.longitude {
-                let hotels = await RakutenHotels.search(lat: lat, lng: lng, radius: "0.5")
-                if let hotel = hotels.hotels.first {
-                    let station = nonBlank(hotel.nearestStation) ?? merged.nearestStation
-                    let address = nonBlank(merged.address) ?? hotel.address
-                    let name: String?
-                    if !isBlankOrNil(merged.name) {
-                        name = merged.name
-                    } else if !isBlankOrNil(hotel.name)
-                        && (merged.spotType == "hotel"
-                            || hotel.name.contains("ホテル")
-                            || hotel.name.contains("旅館")) {
-                        name = String(hotel.name.prefix(AppState.maxSpotNameLength))
-                    } else {
-                        name = merged.name
-                    }
-                    merged = RecognizedPlace(
-                        name: name,
-                        address: address,
-                        country: merged.country,
-                        spotType: merged.spotType,
-                        latitude: merged.latitude,
-                        longitude: merged.longitude,
-                        note: merged.note,
-                        confidence: merged.confidence,
-                        nearestStation: station,
-                        businessHourOpen: merged.businessHourOpen,
-                        businessHourClose: merged.businessHourClose
-                    )
-                }
-            }
-        }
-
         // 名称が空で住所がある場合は住所先頭を名称にする
         if isBlankOrNil(merged.name) && !isBlankOrNil(merged.address) {
             let head = (merged.address?.components(separatedBy: ",").first ?? "")

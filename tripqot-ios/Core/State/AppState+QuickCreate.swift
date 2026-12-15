@@ -438,26 +438,13 @@ extension AppState {
             ]
             let ai = aiPlaces[firstPhoto.id]
             if let locinf = await findLocation(planId: planId, pspot: psp) {
-                var laddr = locinf.address
-                var lurl = locinf.url
+                let laddr = locinf.address
+                let lurl = locinf.url
                 if let name = locinf.name, !isBlank(name) {
                     spt["name"] = String(name.prefix(AppState.maxSpotNameLength))
                 }
                 if let type = locinf.type, !isBlank(type) {
                     spt["spotType"] = type
-                    let lat = locinf.location?.latitude
-                    let lng = locinf.location?.longitude
-                    if type == "hotel", let lat, let lng {
-                        let hotels = await RakutenHotels.search(lat: lat, lng: lng, radius: "0.3")
-                        if let hotel = hotels.hotels.first, !isBlank(hotel.name) {
-                            spt["name"] = String(hotel.name.prefix(AppState.maxSpotNameLength))
-                            laddr = hotel.address ?? laddr
-                            lurl = hotel.link
-                            if let ns = hotel.nearestStation, !isBlank(ns) {
-                                spt["nearestStation"] = ns
-                            }
-                        }
-                    }
                 }
                 if let laddr, !isBlank(laddr) {
                     if let lurl, !isBlank(lurl) {
@@ -491,19 +478,6 @@ extension AppState {
                 // 地点の写真から生成した旅行小記を注釈として設定する
                 if generateNote, let note = ai.note, !isBlank(note) { spt["note"] = note }
                 if country == nil, let c = ai.country, !isBlank(c) { country = c }
-            }
-            // 宿泊タイプで駅が未設定なら、近隣ホテル検索から最寄り駅を補完する
-            if spt["nearestStation"] == nil,
-               (spt["spotType"] as? String) == "hotel" || ai?.spotType == "hotel" {
-                let lat = psp.first?.lat ?? ai?.latitude
-                let lng = psp.first?.lng ?? ai?.longitude
-                if let lat, let lng {
-                    let hotels = await RakutenHotels.search(lat: lat, lng: lng, radius: "0.5")
-                    if let hotel = hotels.hotels.first {
-                        if let ns = hotel.nearestStation, !isBlank(ns) { spt["nearestStation"] = ns }
-                        if spt["address"] == nil, let a = hotel.address, !isBlank(a) { spt["address"] = a }
-                    }
-                }
             }
             if isBlank(spt["name"] as? String) {
                 spt["name"] = "思い出の場所"

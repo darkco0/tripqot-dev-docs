@@ -442,7 +442,6 @@ class AiChatRepository {
 
     /**
      * 場所名から緯度経度を取得する(Web版 hotel-search.tsx の searchLocation / USER_POOLS)。
-     * ホテル連盟検索(楽天)で使用する。
      */
     suspend fun searchLocation(location: String, language: String = "ja"): GeoLocation? =
         ApiClient.query(

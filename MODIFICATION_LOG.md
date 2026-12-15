@@ -3,6 +3,18 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-15 — 楽天ホテル検索（内部補完）機能を削除（Android / iOS）
+
+- 版本：無変更（機能削除のみ・次回発版で bump）
+- 范围：Android + iOS（バックエンド / Web 変更なし）
+- 内容：
+  - 不要になった楽天トラベルの簡易ホテル検索（`RakutenHotels` / `HotelInfo` / `HotelsInfo`）を両端から削除。
+    - iOS：[`HotelSearch.swift`](tripqot-ios/Core/Data/HotelSearch.swift) を削除。[`AppState+QuickCreate.swift`](tripqot-ios/Core/State/AppState+QuickCreate.swift)・[`AppState+Profile.swift`](tripqot-ios/Core/State/AppState+Profile.swift) の呼び出し（楽天からの最寄り駅/住所/名称の補完）を削除。
+    - Android：[`HotelSearch.kt`](tripqot-android/app/src/main/java/com/tripqot/app/data/HotelSearch.kt) を削除。[`AppViewModel.kt`](tripqot-android/app/src/main/java/com/tripqot/app/ui/AppViewModel.kt) の呼び出し（`laddr`/`lurl` の `var`→`val` 含む）と import を削除。
+  - 同期ドキュメント [`ANDROID_WEB_SYNC.md`](ANDROID_WEB_SYNC.md) の該当行を更新。
+- 影響：ホテル地点の作成時に楽天から「最寄り駅・住所・名称」を自動補完する処理がなくなる（AI / 位置情報由来の値のみ使用）。ユーザー向けのホテル検索 UI は元々存在しない（Android は 2026-12-05 に UI 削除済み）。
+- 验证：Android は離 Drive 作業区で `compileReleaseKotlin`、iOS は `ios-release.yml` の `build` job で確認。バックエンド変更のため `app/` のデプロイは不要。
+
 ## 2026-12-15 — バグ修正：新規登録後の遷移・退会申請・管理者による非公開化（ブロック）（Android / iOS / バックエンド）
 
 - 版本：Android `versionName 1.1.7` のまま（コード変更・次回発版で bump）／ iOS `MARKETING_VERSION 1.0.2`（build 番号は次回 CI の `GITHUB_RUN_NUMBER`）
