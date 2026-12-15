@@ -26,8 +26,8 @@ android {
         applicationId = "com.tripqot.apk"
         minSdk = 24
         targetSdk = 36
-        versionCode = 27
-        versionName = "1.1.7"
+        versionCode = 28
+        versionName = "1.1.8"
 
         // 写真からの地点認識(OpenAI 視覚モデル)。キーは keystore.properties(Git 管理外)から
         // 読み込み、APK に埋め込む。未設定の場合は空文字となり、アプリ側で認識機能を無効化する。
