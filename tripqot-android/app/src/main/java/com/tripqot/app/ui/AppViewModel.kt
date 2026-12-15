@@ -25,7 +25,6 @@ import com.tripqot.app.data.GraphQLDocuments
 import com.tripqot.app.data.JapanRegions
 import com.tripqot.app.data.PhotoAiRecognizer
 import com.tripqot.app.data.PlaceVerifier
-import com.tripqot.app.data.ModerationStore
 import com.tripqot.app.data.PlansCache
 import com.tripqot.app.data.TripLocalCache
 import com.tripqot.app.data.RecognizedPlace
@@ -3913,67 +3912,24 @@ class AppViewModel : ViewModel() {
         }
     }
 
-    // ------------------------------------------------ 通報・ブロック(App Store 1.2 対応)
+    // ------------------------------------------------ 通報(App Store 1.2 対応)
     // 通報 = 運営(admin)へのメッセージ。既存の createUserRequest(機能要望と同じ受付)へ
     //        abstract「【通報】…」で送る。運営は内容を確認し、旅程を非公開にする。
-    // ブロック = 端末内のリスト(ModerationStore)。該当ユーザーの旅程・コメント・掲示板投稿を非表示にする。
-
-    /** ブロック中ユーザー(username → 表示名) */
-    var blockedUsers by mutableStateOf(ModerationStore.loadBlockedUsers(TripqotApplication.instance))
-        private set
-
-    /** 通報して非表示にしたコンテンツのキー */
-    var hiddenContent by mutableStateOf(ModerationStore.loadHiddenContent(TripqotApplication.instance))
-        private set
 
     var reportBusy by mutableStateOf(false)
         private set
 
-    fun isBlocked(user: String?): Boolean = !user.isNullOrBlank() && blockedUsers.containsKey(user)
-
-    /** ブロック・通報で非表示にした旅程を除く */
-    fun visiblePlans(list: List<TripPlanOverview>): List<TripPlanOverview> =
-        list.filterNot {
-            isBlocked(it.username) || hiddenContent.contains(ModerationStore.planKey(it.username, it.tripPlanID))
-        }
-
-    /** ブロック・通報で非表示にしたコメント/掲示板投稿を除く */
-    fun visiblePosts(list: List<BbsPost>): List<BbsPost> =
-        list.filterNot {
-            isBlocked(it.username) || (it.postId != null && hiddenContent.contains(ModerationStore.postKey(it.postId)))
-        }
-
-    fun isPlanHidden(owner: String?, planId: String?): Boolean =
-        hiddenContent.contains(ModerationStore.planKey(owner, planId))
-
-    /** ブロック/通報の対象にできるユーザーか(自分・未ログインの匿名投稿は除く) */
+    /** 通報の対象にできるユーザーか(自分・未ログインの匿名投稿は除く) */
     fun canModerateUser(user: String?): Boolean = !user.isNullOrBlank() && user != username
 
-    fun blockUser(user: String, label: String? = null) {
-        if (!canModerateUser(user)) return
-        blockedUsers = blockedUsers + (user to (label?.takeIf { it.isNotBlank() } ?: user))
-        ModerationStore.saveBlockedUsers(TripqotApplication.instance, blockedUsers)
-    }
-
-    fun unblockUser(user: String) {
-        blockedUsers = blockedUsers - user
-        ModerationStore.saveBlockedUsers(TripqotApplication.instance, blockedUsers)
-    }
-
-    private fun hideContent(key: String) {
-        hiddenContent = hiddenContent + key
-        ModerationStore.saveHiddenContent(TripqotApplication.instance, hiddenContent)
-    }
-
     /**
-     * 通報を運営へ送る。成功時は通報したコンテンツを端末で非表示にし、alsoBlock なら投稿者もブロックする。
+     * 通報を運営(admin)へ送る。メッセージ本文には被通報旅程の URL を含める。
      * 掲示板投稿は従来の reportInappropriate(InapproReport)にも記録する。
      */
     fun submitReport(
         target: ReportTarget,
         reason: String,
         detail: String,
-        alsoBlock: Boolean,
         onResult: (ok: Boolean, message: String) -> Unit,
     ) {
         val reporter = username ?: run { onResult(false, "通報するにはログインしてください"); return }
@@ -3997,7 +3953,7 @@ class AppViewModel : ViewModel() {
                 }
                 repo.createUserRequest(
                     mapOf(
-                        "username" to reporter,
+                        "username" to ADMIN_USERNAME,
                         "requestID" to repo.newId(),
                         "abstract" to "【通報】${target.kind.label}: ${target.title}".take(100),
                         "detail" to body,
@@ -4005,15 +3961,6 @@ class AppViewModel : ViewModel() {
                 )
                 if (target.kind == ReportKind.BBS_POST && target.postId != null && target.ownerUsername != null) {
                     runCatching { repo.reportInappropriate(ownername = target.ownerUsername, postId = target.postId) }
-                }
-                when (target.kind) {
-                    ReportKind.PLAN -> hideContent(ModerationStore.planKey(target.ownerUsername, target.planId))
-                    ReportKind.COMMENT, ReportKind.BBS_POST -> target.postId?.let { hideContent(ModerationStore.postKey(it)) }
-                    ReportKind.USER -> Unit
-                }
-                val ownerName = target.ownerUsername
-                if ((alsoBlock || target.kind == ReportKind.USER) && ownerName != null) {
-                    blockUser(ownerName, target.ownerLabel)
                 }
                 onResult(true, "通報を受け付けました。運営が内容を確認し、規約違反の投稿は非公開にします。")
             } catch (e: Exception) {

@@ -295,7 +295,7 @@ fun BbsChannelScreen(vm: AppViewModel, route: AppRoute.BbsChannel) {
             item { Text("トピックがありません。", style = MaterialTheme.typography.bodySmall) }
         }
 
-        items(vm.bbsTopics.filterNot { vm.isBlocked(it.ownername) }) { topic ->
+        items(vm.bbsTopics) { topic ->
             TopicRow(vm, route.channelId, topic)
         }
     }
@@ -465,7 +465,7 @@ fun BbsTopicScreen(vm: AppViewModel, route: AppRoute.BbsTopic) {
         if (vm.bbsPostsBusy) item { LoadingRow("投稿を読み込み中…") }
         vm.bbsPostsError?.let { item { ErrorText(it) } }
 
-        items(vm.visiblePosts(vm.bbsPosts)) { post ->
+        items(vm.bbsPosts) { post ->
             PostCard(
                 post = post,
                 isMine = vm.username != null && post.username == vm.username,

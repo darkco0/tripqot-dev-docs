@@ -76,14 +76,12 @@ private fun HomeFeed(vm: AppViewModel, restoreScroll: Boolean) {
         vm.searchPlans(queryInput, searchType)
     }
 
-    val visiblePlans = vm.visiblePlans(
-        when {
-            searching -> vm.searchResults
-            recommend -> vm.recommendPlans
-            myTab -> vm.myTabPlans
-            else -> vm.plans
-        },
-    ).distinctBy {
+    val visiblePlans = when {
+        searching -> vm.searchResults
+        recommend -> vm.recommendPlans
+        myTab -> vm.myTabPlans
+        else -> vm.plans
+    }.distinctBy {
         it.tripPlanID?.takeIf { id -> id.isNotBlank() }
             ?: "${it.username}:${it.tripPlanName}:${it.hashCode()}"
     }

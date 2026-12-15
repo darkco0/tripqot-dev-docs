@@ -1,10 +1,10 @@
 import Foundation
 
-// MARK: - 通報・ブロック（App Store ガイドライン 1.2）
-// Android 版 AppViewModel の「通報・ブロック」節と同じ仕様。
+// MARK: - 通報（App Store ガイドライン 1.2）
+// Android 版 AppViewModel の「通報」節と同じ仕様。
 // 通報 = 運営（admin）へのメッセージ。既存の createUserRequest（機能要望と同じ受付）へ
-//        abstract「【通報】…」で送る。運営は内容を確認し、旅程を非公開にする。
-// ブロック = 端末内のリスト（ModerationStore）。該当ユーザーの旅程・コメント・掲示板投稿を非表示にする。
+//        username=admin、abstract「【通報】…」で送る。運営は内容を確認し、旅程を非公開にする。
+//        メッセージ本文には被通報旅程の URL を含める。
 
 /// 通報対象の種類。
 enum ReportKind: String, Sendable {
@@ -32,13 +32,6 @@ struct ReportTarget: Identifiable, Sendable {
     var excerpt: String?
 }
 
-/// ブロック確認の対象。
-struct BlockTarget: Identifiable, Sendable {
-    var id: String { username }
-    let username: String
-    let label: String?
-}
-
 /// 通報理由（Android 版と同じ文言）。
 let reportReasons = [
     "スパム・宣伝",
@@ -55,55 +48,16 @@ func planReportUrl(owner: String?, planId: String?) -> String? {
 
 extension AppState {
 
-    func isBlocked(_ user: String?) -> Bool {
-        guard let user, !user.isEmpty else { return false }
-        return blockedUsers[user] != nil
-    }
-
-    /// ブロック・通報で非表示にした旅程を除く。
-    func visiblePlans(_ list: [TripPlanOverview]) -> [TripPlanOverview] {
-        list.filter {
-            !isBlocked($0.username)
-                && !hiddenContent.contains(ModerationStore.planKey(owner: $0.username, planId: $0.tripPlanID))
-        }
-    }
-
-    /// ブロック・通報で非表示にしたコメント/掲示板投稿を除く。
-    func visiblePosts(_ list: [BbsPost]) -> [BbsPost] {
-        list.filter { post in
-            if isBlocked(post.username) { return false }
-            if let postId = post.postId, hiddenContent.contains(ModerationStore.postKey(postId)) { return false }
-            return true
-        }
-    }
-
-    /// ブロック/通報の対象にできるユーザーか（自分・匿名投稿は除く）。
+    /// 通報の対象にできるユーザーか（自分・匿名投稿は除く）。
     func canModerateUser(_ user: String?) -> Bool {
         guard let user, !user.isEmpty else { return false }
         return user != username
     }
 
-    func blockUser(_ user: String, label: String? = nil) {
-        guard canModerateUser(user) else { return }
-        let name = (label?.isEmpty == false ? label : nil) ?? user
-        blockedUsers[user] = name
-        ModerationStore.saveBlockedUsers(blockedUsers)
-    }
-
-    func unblockUser(_ user: String) {
-        blockedUsers.removeValue(forKey: user)
-        ModerationStore.saveBlockedUsers(blockedUsers)
-    }
-
-    private func hideContent(_ key: String) {
-        hiddenContent.insert(key)
-        ModerationStore.saveHiddenContent(hiddenContent)
-    }
-
-    /// 通報を運営へ送る。成功時は通報したコンテンツを端末で非表示にし、alsoBlock なら投稿者もブロックする。
+    /// 通報を運営（admin）へ送る。メッセージ本文には被通報旅程の URL を含める。
     /// 掲示板投稿は従来の reportInappropriate（InapproReport）にも記録する。
     /// - Returns: (成功したか, 表示メッセージ)
-    func submitReport(target: ReportTarget, reason: String, detail: String, alsoBlock: Bool) async -> (Bool, String) {
+    func submitReport(target: ReportTarget, reason: String, detail: String) async -> (Bool, String) {
         guard let reporter = username else { return (false, "通報するにはログインしてください") }
         guard !reportBusy else { return (false, "送信中です") }
         reportBusy = true
@@ -127,24 +81,13 @@ extension AppState {
 
         do {
             _ = try await repo.createUserRequest(input: [
-                "username": reporter,
+                "username": AppState.adminUsername,
                 "requestID": repo.newId(),
                 "abstract": String("【通報】\(target.kind.label): \(target.title)".prefix(100)),
                 "detail": lines.joined(separator: "\n"),
             ])
             if target.kind == .bbsPost, let postId = target.postId, let owner = target.ownerUsername {
                 _ = try? await repo.reportInappropriate(ownername: owner, postId: postId)
-            }
-            switch target.kind {
-            case .plan:
-                hideContent(ModerationStore.planKey(owner: target.ownerUsername, planId: target.planId))
-            case .comment, .bbsPost:
-                if let postId = target.postId { hideContent(ModerationStore.postKey(postId)) }
-            case .user:
-                break
-            }
-            if alsoBlock || target.kind == .user, let owner = target.ownerUsername {
-                blockUser(owner, label: target.ownerLabel)
             }
             return (true, "通報を受け付けました。運営が内容を確認し、規約違反の投稿は非公開にします。")
         } catch is CancellationError {

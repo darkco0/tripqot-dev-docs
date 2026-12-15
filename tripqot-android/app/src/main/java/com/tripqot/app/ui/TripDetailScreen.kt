@@ -127,12 +127,7 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
             return@LazyColumn
         }
 
-        // ブロック中ユーザーの旅程は内容を出さない
         val planOwner = plan.username
-        if (planOwner != null && vm.isBlocked(planOwner)) {
-            item { BlockedNotice(vm, planOwner, plan.displayName) }
-            return@LazyColumn
-        }
 
         item {
             TripPlanThumbnail(
@@ -165,7 +160,6 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
             )
         }
         // 他人の旅程: 通報(一般ユーザー)／通報・非公開(管理者)
-        // 一般ユーザーには「ブロック」ボタンを出さない。管理者のみ、旅程を非公開化できる。
         if (!vm.isMyPlan(plan) && vm.canModerateUser(planOwner)) {
             item {
                 ModerationLinks(
@@ -181,12 +175,12 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
                             excerpt = plan.description,
                         )
                     },
-                    onBlock = if (vm.isAdmin() && plan.accessLevel != "private") {
+                    onSecondary = if (vm.isAdmin() && plan.accessLevel != "private") {
                         { showAdminHide = true }
                     } else {
                         null
                     },
-                    blockLabel = "非公開",
+                    secondaryLabel = "非公開",
                 )
             }
         }
@@ -426,7 +420,7 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
         if (!vm.planCommentsBusy && vm.planComments.isEmpty()) {
             item { Text("まだコメントはありません。", style = MaterialTheme.typography.bodySmall) }
         }
-        items(vm.visiblePosts(vm.planComments.filter { it.deleted != true })) { post ->
+        items(vm.planComments.filter { it.deleted != true }) { post ->
             CommentRow(
                 post = post,
                 vm = vm,
@@ -592,7 +586,7 @@ private fun SpotCommentsDialog(vm: AppViewModel) {
                 }
                 vm.spotCommentsError?.let { ErrorText(it) }
 
-                val visible = vm.visiblePosts(vm.spotComments.filter { it.deleted != true })
+                val visible = vm.spotComments.filter { it.deleted != true }
                 if (!vm.spotCommentsBusy && visible.isEmpty()) {
                     Text("まだコメントはありません。", style = MaterialTheme.typography.bodySmall)
                 }
@@ -695,8 +689,8 @@ private fun CommentRow(
             Text(text = post.content ?: "", style = MaterialTheme.typography.bodyMedium)
             Text(text = post.createdOn ?: "", style = MaterialTheme.typography.labelSmall)
             if (!isMine && post.postId != null) {
-                // コメントは通報のみ。ブロック(非公開化)は旅程詳細でのみ管理者が行う。
-                ModerationLinks(onReport = onReport, onBlock = null)
+                // コメントは通報のみ
+                ModerationLinks(onReport = onReport)
             }
         }
     }

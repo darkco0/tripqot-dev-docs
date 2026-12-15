@@ -173,8 +173,6 @@ private struct ContentHost: View {
             FeatureRequestView(app: app)
         case .withdrawal:
             WithdrawalView(app: app)
-        case .blockedUsers:
-            BlockedUsersView(app: app)
         }
     }
 }

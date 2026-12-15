@@ -34,7 +34,6 @@ fun UserPageScreen(vm: AppViewModel, route: AppRoute.UserPage) {
 
     val user = vm.userPageUser
     var showReport by remember { mutableStateOf(false) }
-    val blocked = vm.isBlocked(route.username)
 
     if (showReport) {
         ReportDialog(
@@ -65,11 +64,6 @@ fun UserPageScreen(vm: AppViewModel, route: AppRoute.UserPage) {
         vm.userPageError?.let { ErrorText(it) }
 
         if (user == null) return@Column
-
-        if (blocked) {
-            BlockedNotice(vm, route.username, user.displayName)
-            return@Column
-        }
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -103,9 +97,9 @@ fun UserPageScreen(vm: AppViewModel, route: AppRoute.UserPage) {
             Text(text = links, style = MaterialTheme.typography.bodySmall)
         }
 
-        // ユーザーページは通報のみ。ブロック(非公開化)は旅程詳細でのみ管理者が行う。
+        // ユーザーページは通報のみ
         if (vm.canModerateUser(route.username) && !vm.isAdmin()) {
-            ModerationLinks(onReport = { showReport = true }, onBlock = null)
+            ModerationLinks(onReport = { showReport = true })
         }
 
         StatisticsCard(vm)
@@ -121,7 +115,7 @@ fun UserPageScreen(vm: AppViewModel, route: AppRoute.UserPage) {
                 style = MaterialTheme.typography.bodySmall,
             )
         }
-        vm.visiblePlans(vm.userPagePlans).forEach { plan ->
+        vm.userPagePlans.forEach { plan ->
             Card(
                 modifier = Modifier
                     .fillMaxWidth()

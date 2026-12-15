@@ -21,7 +21,7 @@ struct LikedPlansView: View {
                         .font(.footnote)
                 }
 
-                ForEach(app.visiblePlans(app.likedPlans)) { plan in
+                ForEach(app.likedPlans) { plan in
                     PlanOverviewCard(app: app, plan: plan)
                 }
             }

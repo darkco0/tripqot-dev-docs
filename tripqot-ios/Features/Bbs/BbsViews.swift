@@ -237,7 +237,7 @@ struct BbsChannelView: View {
                         .font(.footnote)
                 }
 
-                ForEach(app.bbsTopics.filter { !app.isBlocked($0.ownername) }) { topic in
+                ForEach(app.bbsTopics) { topic in
                     BbsTopicRow(app: app, channelId: channelId, topic: topic)
                 }
             }
@@ -420,7 +420,7 @@ struct BbsTopicView: View {
                 }
                 ErrorText(message: app.bbsPostsError)
 
-                ForEach(app.visiblePosts(app.bbsPosts)) { post in
+                ForEach(app.bbsPosts) { post in
                     BbsPostCard(
                         post: post,
                         isMine: app.username != nil && post.username == app.username,
@@ -519,7 +519,7 @@ struct BbsTopicView: View {
         .onDisappear {
             app.stopTopicPostsSubscription()
         }
-        // 通報シート・ブロック確認（App Store 1.2）
+        // 通報シート（App Store 1.2）
         .moderationPresenters(app: app, report: $reportTarget)
         .sheet(item: $editing) { target in
             BbsEditPostSheet(

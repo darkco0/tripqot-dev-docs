@@ -5,17 +5,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -68,17 +64,14 @@ fun planReportUrl(owner: String?, planId: String?): String? =
     else "https://app.tripqot.com/$owner/trips/$planId"
 
 /**
- * 通報ダイアログ。理由・詳細を入力して運営へ送る。
- * 投稿者が特定できる場合は「このユーザーをブロックする」を同時に選べる。
+ * 通報ダイアログ。理由・詳細を入力して運営(admin)へ送る。
  */
 @Composable
 fun ReportDialog(vm: AppViewModel, target: ReportTarget, onDismiss: () -> Unit) {
     val context = LocalContext.current
     var reason by remember { mutableStateOf(REPORT_REASONS.first()) }
     var detail by remember { mutableStateOf("") }
-    var alsoBlock by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    val canBlock = target.kind != ReportKind.USER && vm.canModerateUser(target.ownerUsername)
 
     AlertDialog(
         onDismissRequest = { if (!vm.reportBusy) onDismiss() },
@@ -118,18 +111,6 @@ fun ReportDialog(vm: AppViewModel, target: ReportTarget, onDismiss: () -> Unit) 
                     minLines = 2,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (canBlock) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = alsoBlock, onCheckedChange = { alsoBlock = it })
-                        Text("このユーザーをブロックする", style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
-                if (target.kind == ReportKind.USER) {
-                    Text(
-                        "通報したユーザーはブロックされ、投稿が表示されなくなります。",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
                 error?.let {
                     Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
@@ -140,7 +121,7 @@ fun ReportDialog(vm: AppViewModel, target: ReportTarget, onDismiss: () -> Unit) 
                 enabled = vm.username != null && !vm.reportBusy,
                 onClick = {
                     error = null
-                    vm.submitReport(target, reason, detail, alsoBlock) { ok, message ->
+                    vm.submitReport(target, reason, detail) { ok, message ->
                         if (ok) {
                             Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                             onDismiss()
@@ -157,93 +138,15 @@ fun ReportDialog(vm: AppViewModel, target: ReportTarget, onDismiss: () -> Unit) 
     )
 }
 
-/** ブロック確認ダイアログ */
-@Composable
-fun BlockUserDialog(
-    vm: AppViewModel,
-    username: String,
-    label: String?,
-    onDismiss: () -> Unit,
-) {
-    val context = LocalContext.current
-    val name = label?.takeIf { it.isNotBlank() } ?: username
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("$name さんをブロック") },
-        text = {
-            Text(
-                "ブロックすると、このユーザーの旅程・コメント・掲示板投稿が表示されなくなります。" +
-                    "設定の「ブロック中のユーザー」からいつでも解除できます。",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                vm.blockUser(username, label)
-                Toast.makeText(context, "$name さんをブロックしました", Toast.LENGTH_SHORT).show()
-                onDismiss()
-            }) { Text("ブロックする") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("キャンセル") } },
-    )
-}
-
-/** ブロック中ユーザーのコンテンツ代わりに表示する案内 */
-@Composable
-fun BlockedNotice(vm: AppViewModel, username: String, label: String?) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            "${label?.takeIf { it.isNotBlank() } ?: username} さんはブロック中のため、内容を表示していません。",
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        OutlinedButton(onClick = { vm.unblockUser(username) }) { Text("ブロックを解除") }
-    }
-}
-
-/** 設定 > ブロック中のユーザー */
-@Composable
-fun BlockedUsersScreen(vm: AppViewModel) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(
-            "ブロックしたユーザーの旅程・コメント・掲示板投稿は表示されません。",
-            style = MaterialTheme.typography.bodySmall,
-        )
-        if (vm.blockedUsers.isEmpty()) {
-            Text("ブロック中のユーザーはいません。", style = MaterialTheme.typography.bodyMedium)
-        }
-        vm.blockedUsers.entries.sortedBy { it.value }.forEach { (user, label) ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(label, style = MaterialTheme.typography.bodyLarge)
-                    if (label != user) {
-                        Text("@$user", style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-                OutlinedButton(onClick = { vm.unblockUser(user) }) { Text("解除") }
-            }
-            HorizontalDivider()
-        }
-    }
-}
-
-/** 投稿者名の横に置く「通報」「ブロック」メニュー項目のテキストボタン行 */
+/**
+ * 投稿者名の横に置く「通報」リンク行。
+ * onSecondary は管理者による旅程の非公開化などの補助操作に使う(通常ユーザーには表示しない)。
+ */
 @Composable
 fun ModerationLinks(
     onReport: () -> Unit,
-    onBlock: (() -> Unit)?,
-    blockLabel: String = "ブロック",
+    onSecondary: (() -> Unit)? = null,
+    secondaryLabel: String = "非公開",
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(
@@ -252,12 +155,12 @@ fun ModerationLinks(
             color = MaterialTheme.colorScheme.error,
             modifier = Modifier.clickable(onClick = onReport).padding(vertical = 6.dp),
         )
-        if (onBlock != null) {
+        if (onSecondary != null) {
             Text(
-                blockLabel,
+                secondaryLabel,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.clickable(onClick = onBlock).padding(vertical = 6.dp),
+                modifier = Modifier.clickable(onClick = onSecondary).padding(vertical = 6.dp),
             )
         }
     }

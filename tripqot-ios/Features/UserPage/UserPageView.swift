@@ -18,9 +18,7 @@ struct UserPageView: View {
                 }
                 ErrorText(message: app.userPageError)
 
-                if let user = app.userPageUser, app.isBlocked(username) {
-                    BlockedNoticeView(app: app, username: username, label: user.displayName)
-                } else if let user = app.userPageUser {
+                if let user = app.userPageUser {
                     UserPageHeader(app: app, user: user)
 
                     if let links = userSnsLinks(user) {
@@ -28,7 +26,7 @@ struct UserPageView: View {
                             .font(.footnote)
                     }
 
-                    // 他人のページ: 通報のみ（ブロック(非公開化)は旅程詳細でのみ管理者が行う）
+                    // 他人のページ: 通報のみ
                     if app.canModerateUser(username) && !app.isAdmin {
                         ModerationLinks(
                             onReport: {
@@ -40,8 +38,7 @@ struct UserPageView: View {
                                     ownerLabel: user.displayName,
                                     excerpt: user.introduction
                                 )
-                            },
-                            onBlock: nil
+                            }
                         )
                     }
 
@@ -55,7 +52,7 @@ struct UserPageView: View {
                             .font(.footnote)
                     }
 
-                    ForEach(app.visiblePlans(app.userPagePlans)) { plan in
+                    ForEach(app.userPagePlans) { plan in
                         PlanOverviewCard(app: app, plan: plan)
                     }
                 }

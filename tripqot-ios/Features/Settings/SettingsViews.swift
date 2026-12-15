@@ -96,7 +96,6 @@ struct SettingsView: View {
 
                 SettingRow(label: "運営からのお知らせ") { app.navigate(.notices) }
                 SettingRow(label: "機能のご要望") { app.navigate(.featureRequest) }
-                SettingRow(label: "ブロック中のユーザー") { app.navigate(.blockedUsers) }
                 SettingRow(label: "アカウント削除（退会）") { app.navigate(.withdrawal) }
 
                 Divider()

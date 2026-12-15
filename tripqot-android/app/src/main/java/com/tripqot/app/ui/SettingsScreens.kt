@@ -145,7 +145,6 @@ fun SettingsScreen(vm: AppViewModel) {
 
         SettingRow("運営からのお知らせ") { vm.navigate(AppRoute.Notices) }
         SettingRow("機能のご要望") { vm.navigate(AppRoute.FeatureRequest) }
-        SettingRow("ブロック中のユーザー") { vm.navigate(AppRoute.BlockedUsers) }
         SettingRow("アカウント削除（退会）") { vm.navigate(AppRoute.Withdrawal) }
 
         HorizontalDivider()

@@ -33,8 +33,7 @@ struct HomeView: View {
         }
         var seen = Set<String>()
         var out: [TripPlanOverview] = []
-        // ブロック中ユーザー・通報済みの旅程は除く（App Store 1.2）
-        for plan in app.visiblePlans(base) {
+        for plan in base {
             let key: String
             if let id = plan.tripPlanID, !id.isEmpty {
                 key = id

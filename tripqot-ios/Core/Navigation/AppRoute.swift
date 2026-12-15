@@ -39,8 +39,6 @@ enum AppRoute: Hashable, Identifiable {
     case featureRequest
     /// 退会リクエスト
     case withdrawal
-    /// ブロック中のユーザー一覧
-    case blockedUsers
 
     var id: String {
         switch self {
@@ -62,7 +60,6 @@ enum AppRoute: Hashable, Identifiable {
         case .notices: return "notices"
         case .featureRequest: return "featureRequest"
         case .withdrawal: return "withdrawal"
-        case .blockedUsers: return "blockedUsers"
         }
     }
 
@@ -93,7 +90,6 @@ enum AppRoute: Hashable, Identifiable {
         case .notices: return "お知らせ"
         case .featureRequest: return "ご意見・ご要望"
         case .withdrawal: return "アカウント削除（退会）"
-        case .blockedUsers: return "ブロック中のユーザー"
         }
     }
 }

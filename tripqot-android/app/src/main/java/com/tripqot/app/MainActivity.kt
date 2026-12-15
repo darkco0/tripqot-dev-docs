@@ -72,7 +72,6 @@ import com.tripqot.app.ui.TripEditScreen
 import com.tripqot.app.ui.TripqotTheme
 import com.tripqot.app.ui.UserPageScreen
 import com.tripqot.app.ui.WithdrawalScreen
-import com.tripqot.app.ui.BlockedUsersScreen
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -228,7 +227,6 @@ private fun TripqotApp(vm: AppViewModel = viewModel()) {
                 AppRoute.Notices -> NoticesScreen(vm)
                 AppRoute.FeatureRequest -> FeatureRequestScreen(vm)
                 AppRoute.Withdrawal -> WithdrawalScreen(vm)
-                AppRoute.BlockedUsers -> BlockedUsersScreen(vm)
             }
         }
     }
@@ -250,6 +248,5 @@ private fun subRouteTitle(route: AppRoute): String = when (route) {
     AppRoute.Notices -> "運営からのお知らせ"
     AppRoute.FeatureRequest -> "機能のご要望"
     AppRoute.Withdrawal -> "アカウント削除（退会）"
-    AppRoute.BlockedUsers -> "ブロック中のユーザー"
     else -> "tripqot"
 }

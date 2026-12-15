@@ -3,6 +3,20 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-16 — 修正：検索結果が表示されない・通報が admin に届かない・屏蔽（ブロック）機能の削除（Android / iOS）
+
+- 版本：無変更（バグ修正のみ・次回発版で bump）
+- 范围：Android + iOS（バックエンド / Web 変更なし）
+- 内容：
+  1. **検索結果が表示されない（bug）**：件数は「`searchResults.size` 件」と出るのに一覧が空だった。原因は一覧が `visiblePlans()`（ローカルの屏蔽リスト `blockedUsers`/`hiddenContent` で絞り込む）を経由していたため、通報/屏蔽済みの分が除外されていたこと。一覧を素の `searchResults` に変更。Android [`HomeScreen.kt`](tripqot-android/app/src/main/java/com/tripqot/app/ui/HomeScreen.kt) / iOS [`HomeView.swift`](tripqot-ios/Features/Home/HomeView.swift)。
+  2. **通報が admin に届かない（bug）**：`createUserRequest` の `username` を通報者本人から **`admin`** に変更（＝運営への受付）。本文に被通報旅程の **URL**（`https://app.tripqot.com/{owner}/trips/{planId}`）を含める。Android [`AppViewModel.kt`](tripqot-android/app/src/main/java/com/tripqot/app/ui/AppViewModel.kt)（`submitReport`）/ iOS [`AppState+Moderation.swift`](tripqot-ios/Core/State/AppState+Moderation.swift)（`submitReport`）。
+  3. **屏蔽（ブロック）機能を全削除**：通報画面の「ブロックユーザー」、本地の旅程/投稿の屏蔽（`hiddenContent`）、屏蔽ユーザー一覧・設定導線、遮断中コンテンツの非表示処理を両端から完全に削除。
+     - 削除ファイル：Android [`ModerationStore.kt`](tripqot-android/app/src/main/java/com/tripqot/app/data/ModerationStore.kt) / iOS [`ModerationStore.swift`](tripqot-ios/Core/Data/ModerationStore.swift)。
+     - 削除した状態・関数・UI：`blockedUsers` / `hiddenContent` / `isBlocked` / `visiblePlans` / `visiblePosts` / `isPlanHidden` / `blockUser` / `unblockUser` / `hideContent` / `BlockTarget` / `BlockedNotice(View)` / `BlockedUsersScreen` / `BlockedUsersView` / `AppRoute.BlockedUsers(.blockedUsers)` / 設定の「ブロック中のユーザー」行 / `ModerationLinks` の `onBlock`・`blockLabel`（`onSecondary`/`secondaryLabel` に整理）/ `submitReport` の `alsoBlock` 引数。
+  4. **通報（管理者）の補助操作は維持**：旅程詳細の管理者向け「非公開」ボタン（`updateUserTripPlan(type=13)` = `adminHidePlan`）とそれに伴う作者への通知は変更なし。
+- 验证：Android は離 Drive 作業区 `C:\Users\huang\build-tripqot` に同期後 `gradlew :app:compileReleaseKotlin --no-daemon` → **BUILD SUCCESSFUL**（10m38s）。iOS は `ios-release.yml` の `build` job（`macos-26`）で確認。
+- 备注：ユーザー向け操作は「通報」のみ。運営（admin）が通報内容を確認し、規約違反の旅程を非公開化する運用。
+
 ## 2026-12-15 — 発版：Android 1.1.8 を Play alpha へ、iOS 1.0.3 を TestFlight へ
 
 - 版本：Android `versionCode 28` / `versionName 1.1.8`（`tripqot-android\app\build.gradle.kts`）／ iOS `MARKETING_VERSION 1.0.3`（build 52、`tripqot-ios\project.yml`）

@@ -46,7 +46,7 @@ fun LikedPlansScreen(vm: AppViewModel) {
             item { Text("いいねした旅程はありません。", style = MaterialTheme.typography.bodySmall) }
         }
 
-        items(vm.visiblePlans(vm.likedPlans)) { plan ->
+        items(vm.likedPlans) { plan ->
             PlanOverviewCard(vm, plan)
         }
     }
