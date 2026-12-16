@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.tripqot.app.data.CountryNames
 import com.tripqot.app.data.model.UserProfile
 
 @Composable
@@ -135,7 +136,7 @@ fun UserPageScreen(vm: AppViewModel, route: AppRoute.UserPage) {
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                     )
-                    val tags = plan.tripPlanTags?.joinToString(" ") { "#$it" }
+                    val tags = plan.tripPlanTags?.joinToString(" ") { "#" + CountryNames.displayForTag(it) }
                     if (!tags.isNullOrBlank()) {
                         Text(text = tags, style = MaterialTheme.typography.labelSmall)
                     }

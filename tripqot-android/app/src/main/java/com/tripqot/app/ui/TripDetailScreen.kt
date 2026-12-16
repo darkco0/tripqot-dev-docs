@@ -69,6 +69,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.tripqot.app.data.CountryNames
 import com.tripqot.app.data.model.BbsPost
 import com.tripqot.app.data.model.RouteModel
 import com.tripqot.app.data.model.SpotModel
@@ -186,7 +187,7 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
         }
 
         val shownTags = translated?.translatedTags ?: plan.tripPlanTags
-        val tagText = shownTags?.joinToString(" ") { "#$it" }
+        val tagText = shownTags?.joinToString(" ") { "#" + CountryNames.displayForTag(it) }
         if (!tagText.isNullOrBlank()) {
             item { Text(text = tagText, style = MaterialTheme.typography.labelMedium) }
         }

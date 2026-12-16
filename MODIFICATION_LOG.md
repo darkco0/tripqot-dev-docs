@@ -3,6 +3,17 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-16 — 発版：Android 1.1.9 を Play alpha へ、iOS 1.0.4 を TestFlight へ（作者名の空表示・国タグ表示の修正）
+
+- 版本：Android `versionCode 29` / `versionName 1.1.9`、iOS `MARKETING_VERSION 1.0.4`
+- 范围：Android + iOS（バックエンド / Web 変更なし）
+- 内容：
+  1. **旅程リストの作者名が空になる（bug）**：ホーム等の旅程カードが `displayName ?: username ?: "unknown"` で、`displayName` が空文字 `""`（非 null）のとき `??` が働かず「by 」と空表示になっていた。空文字も無視するよう修正（`displayName?.takeIf{isNotBlank} ?: username?.takeIf{isNotBlank} ?: "unknown"`）。Android [`Components.kt`](tripqot-android/app/src/main/java/com/tripqot/app/ui/Components.kt) / iOS [`AppComponents.swift`](tripqot-ios/Core/UI/AppComponents.swift)。
+  2. **国のタグが `#Country_XX`（コード）で表示される（bug）**：Web 版は旅程タグに `Country_XX`（国コード）を保存し、表示時に `countryList.getDisplayForTag()`（`app/src/components/utils.tsx` + `country_list.json`）で国名（日本語）へ変換していたが、モバイルは未変換でコードをそのまま表示していた。同等の変換 `CountryNames.displayForTag()` を両端に追加し、旅程カード・旅程詳細・ユーザーページのタグ描画へ適用。Android [`CountryNames.kt`](tripqot-android/app/src/main/java/com/tripqot/app/data/CountryNames.kt)（新規）/ iOS [`CountryNames.swift`](tripqot-ios/Core/Data/CountryNames.swift)（新規）。
+     - 備考：元データ `app/src/country_list.json` の `ZW` の日本語名は `"ジンバブエ }"` と誤記のため、モバイル側マップでは `ジンバブエ` に補正した（Web 側ファイルは今回は未修正）。
+- 验证：Android は離 Drive 作業区 `C:\Users\huang\build-tripqot` に同期後 `gradlew :app:compileReleaseKotlin --no-daemon` → **BUILD SUCCESSFUL**（10m8s）。iOS は `ios-release.yml` の `build` job（`macos-26`）で確認。
+- 发布：Android = Play alpha（closed testing, `completed`）、iOS = TestFlight。詳細は下記発版エントリ参照。
+
 ## 2026-12-16 — 修正：検索結果が表示されない・通報が admin に届かない・屏蔽（ブロック）機能の削除（Android / iOS）
 
 - 版本：無変更（バグ修正のみ・次回発版で bump）

@@ -267,10 +267,10 @@ fun PlanOverviewCard(vm: AppViewModel, plan: com.tripqot.app.data.model.TripPlan
                 fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
             )
             Text(
-                text = "by ${plan.displayName ?: plan.username ?: "unknown"}",
+                text = "by ${plan.displayName?.takeIf { it.isNotBlank() } ?: plan.username?.takeIf { it.isNotBlank() } ?: "unknown"}",
                 style = MaterialTheme.typography.labelSmall,
             )
-            val tags = plan.tripPlanTags?.joinToString(" ") { "#$it" }
+            val tags = plan.tripPlanTags?.joinToString(" ") { "#" + com.tripqot.app.data.CountryNames.displayForTag(it) }
             if (!tags.isNullOrBlank()) {
                 Text(text = tags, style = MaterialTheme.typography.labelSmall)
             }

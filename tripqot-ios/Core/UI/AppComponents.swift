@@ -198,11 +198,11 @@ struct PlanOverviewCard: View {
                     Text(plan.tripPlanName ?? "(無題の旅程)")
                         .font(.headline)
                         .lineLimit(2)
-                    Text("by \(plan.displayName ?? plan.username ?? "unknown")")
+                    Text("by \(plan.displayName?.takeIfNotBlank ?? plan.username?.takeIfNotBlank ?? "unknown")")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                     if let tags = plan.tripPlanTags, !tags.isEmpty {
-                        Text(tags.map { "#\($0)" }.joined(separator: " "))
+                        Text(tags.map { "#\(CountryNames.displayForTag($0))" }.joined(separator: " "))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }

@@ -159,7 +159,7 @@ struct TripDetailView: View {
 
         // タグ（翻訳があれば翻訳タグを優先）
         let shownTags = app.translatedPlan?.translatedTags ?? plan.tripPlanTags
-        let tagText = shownTags?.map { "#\($0)" }.joined(separator: " ")
+        let tagText = shownTags?.map { "#\(CountryNames.displayForTag($0))" }.joined(separator: " ")
         if let tagText, !tagText.isEmpty {
             Text(tagText).font(.caption)
         }
