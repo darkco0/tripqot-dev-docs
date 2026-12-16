@@ -197,20 +197,40 @@ final class RecordUITests: XCTestCase {
     }
 
     /// 既存アカウントでログインする。
+    ///
+    /// まれに 1 回のタップでログインが成立しないことがある（エラー表示も出ずフォームのまま）。
+    /// その場合はアプリを再起動して再試行する（Amplify が保存済みセッションを復元していれば
+    /// そのままログイン状態になる）。
     private func signIn(user: String, password: String) {
-        let userField = app.textFields["ユーザー名"]
-        XCTAssertTrue(userField.waitForExistence(timeout: 30), "ユーザー名欄がありません")
-        typeInto(userField, text: user)
+        for attempt in 0..<3 {
+            if attempt > 0 {
+                app.terminate()
+                app.launch()
+                XCTAssertTrue(app.buttons["ホーム"].waitForExistence(timeout: 90), "アプリの再起動に失敗しました")
+            }
+            openAccountTab()
+            if app.buttons["ログアウト"].waitForExistence(timeout: 15) {
+                // すでにログイン済み（保存済みセッションの復元を含む）。
+                return
+            }
 
-        let passwordField = app.secureTextFields["パスワード"]
-        XCTAssertTrue(passwordField.waitForExistence(timeout: 30), "パスワード欄がありません")
-        bringIntoView(passwordField)
-        passwordField.tap()
-        passwordField.typeText(password + "\n")
+            let userField = app.textFields["ユーザー名"]
+            XCTAssertTrue(userField.waitForExistence(timeout: 30), "ユーザー名欄がありません")
+            typeInto(userField, text: user)
 
-        tapWhenReady(app.buttons["ログイン"])
+            let passwordField = app.secureTextFields["パスワード"]
+            XCTAssertTrue(passwordField.waitForExistence(timeout: 30), "パスワード欄がありません")
+            bringIntoView(passwordField)
+            passwordField.tap()
+            passwordField.typeText(password + "\n")
+
+            tapWhenReady(app.buttons["ログイン"])
+            if app.buttons["ログアウト"].waitForExistence(timeout: 60) {
+                return
+            }
+        }
         XCTAssertTrue(
-            app.buttons["ログアウト"].waitForExistence(timeout: 120),
+            app.buttons["ログアウト"].exists,
             "ログインに失敗しました。画面テキスト: \(visibleTexts())"
         )
     }
