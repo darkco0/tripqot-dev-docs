@@ -108,22 +108,38 @@ final class RecordUITests: XCTestCase {
         signIn(user: adminUsername, password: adminPassword)
         openHomeTab()
 
-        // 管理者の「新着」は非公開旅程も含む全件スキャンで、上位のほとんどが非公開。
-        // 「非公開」ボタンは他人の公開/限定公開の旅程でだけ出るため、先頭から順にカードを開いて探す。
+        // タップできない原因の切り分け用に、ホームのカード状態をログへ残す。
+        print("[RecordUITests] home frame=\(app.frame)")
+        print("[RecordUITests] cards:\n\(cardSummary())")
+
+        // 「非公開」ボタンは他人の公開/限定公開の旅程でだけ出る。
+        // 管理者の「新着」先頭は公開旅程なので、まず最上部のカードを開く。
+        // 開けなかった／非公開でない場合は下へスクロールして次のカードを試す。
         let hide = app.buttons["非公開"]
         var tried: [String] = []
-        for index in 0..<12 {
-            guard openPlanCard(index: index) else { break }
-            // 詳細を開けたかを戻るボタンの出現で確認する（開けていないと「非公開」も出ない）。
-            guard app.buttons["backButton"].waitForExistence(timeout: 30) else { continue }
+        var found = false
+
+        for _ in 0..<10 {
+            guard let card = topVisibleCard() else { break }
+            let label = String(card.label.prefix(30))
+            guard openCard(card) else {
+                print("[RecordUITests] open failed: label=\(label) rect=\(card.frame) hittable=\(card.isHittable)")
+                app.swipeUp()
+                continue
+            }
             tried.append(detailOwnerText())
             // サムネイルが大きいと「非公開」が画面外になるため、スクロールしながら探す。
-            if waitForButton(hide, timeout: 15, swipes: 2) { break }
+            if hide.exists || waitForButton(hide, timeout: 12, swipes: 2) {
+                found = true
+                break
+            }
             tapWhenReady(app.buttons["backButton"])
+            app.swipeUp()
         }
+
         XCTAssertTrue(
-            hide.exists,
-            "管理者用の「非公開」ボタンが表示されませんでした。開いた旅程の作者: \(tried.joined(separator: " / "))"
+            found,
+            "管理者用の「非公開」ボタンが表示されませんでした。開いた旅程: \(tried.joined(separator: " ／ "))"
         )
         tapWhenReady(hide)
 
@@ -271,7 +287,10 @@ final class RecordUITests: XCTestCase {
         let by = app.staticTexts
             .matching(NSPredicate(format: "label BEGINSWITH %@", "by "))
             .firstMatch
-        return by.exists ? by.label : "(作者不明)"
+        if by.exists { return by.label }
+        // 他人の非公開旅程は取得できず「旅程が見つかりません。」になる（非公開ボタンも出ない）。
+        if app.staticTexts["旅程が見つかりません。"].exists { return "(旅程が見つかりません)" }
+        return "(作者不明)"
     }
 
     /// ボタンが現れるまで待つ。見つからない場合は詳細画面を少しスクロールして再確認する
@@ -299,34 +318,77 @@ final class RecordUITests: XCTestCase {
     }
 
     /// ホームの旅程カード（PlanOverviewCard）をインデックス指定で開く。開けたら true。
-    ///
-    /// SwiftUI の大きな Button は中心が画面外だと `isHittable=false` になり、
-    /// 座標タップも accessibility frame が画面外を指すため空振りしやすい。
-    /// そこで「画面内に入り実際にタップできる状態」になるまでスクロールしてからタップする。
     @discardableResult
     private func openPlanCard(index: Int) -> Bool {
         let cards = app.buttons.matching(identifier: "planCard")
         guard waitUntil(timeout: 120, { cards.count > index }) else {
             return false
         }
-        let card = cards.element(boundBy: index)
-        guard card.exists else { return false }
+        return openCard(cards.element(boundBy: index))
+    }
 
-        for _ in 0..<8 where !card.isHittable {
-            app.swipeUp()
-            if !card.exists { return false }
-        }
+    /// カードを開く。SwiftUI の大きな Button は中心が画面外だと `isHittable=false` になり、
+    /// 要素タップも座標タップも空振りしやすいため、複数の方法を順に試す。
+    /// 成否は旅程詳細（戻るボタン）の出現で判定する。
+    @discardableResult
+    private func openCard(_ card: XCUIElement) -> Bool {
+        guard card.exists else { return false }
         if card.isHittable {
             card.tap()
-            return true
+            if waitForDetail(timeout: 12) { return true }
         }
-        // どうしても画面内に入らない場合は、要素と画面の重なりの中央を座標タップする。
-        let visible = card.frame.intersection(app.frame)
+        // まだなら「画面内に見えている部分」を座標タップする（事前スクロールはしない）。
+        if tapVisiblePortion(of: card), waitForDetail(timeout: 12) { return true }
+        return false
+    }
+
+    /// カードとタップ可能領域の重なりの上寄り（タイトル付近）を座標タップする。
+    /// 中心だけを狙うと、カードが高い場合に画面外を指して空振りするため。
+    @discardableResult
+    private func tapVisiblePortion(of card: XCUIElement) -> Bool {
+        let visible = card.frame.intersection(safeContentFrame)
         guard !visible.isNull, visible.width > 40, visible.height > 40 else { return false }
+        let y = visible.minY + min(visible.height * 0.3, 80)
         app.coordinate(withNormalizedOffset: .zero)
-            .withOffset(CGVector(dx: visible.midX, dy: visible.midY))
+            .withOffset(CGVector(dx: visible.midX, dy: y))
             .tap()
         return true
+    }
+
+    /// いまツリーに載っている planCard のうち、いちばん上に見えているもの。
+    /// スクロールでリストが動くとインデックスがずれるため、常に「見えている先頭」を対象にする。
+    private func topVisibleCard() -> XCUIElement? {
+        let cards = app.buttons.matching(identifier: "planCard")
+        var best: XCUIElement?
+        var bestMinY = CGFloat.greatestFiniteMagnitude
+        for i in 0..<min(cards.count, 20) {
+            let candidate = cards.element(boundBy: i)
+            guard candidate.exists else { continue }
+            let frame = candidate.frame
+            guard !frame.isNull, frame.height > 0 else { continue }
+            let intersects = frame.minY < safeContentFrame.maxY && frame.maxY > safeContentFrame.minY
+            if intersects, frame.minY < bestMinY {
+                bestMinY = frame.minY
+                best = candidate
+            }
+        }
+        return best
+    }
+
+    /// 旅程詳細が開いたか（戻るボタンの出現で判定）。
+    private func waitForDetail(timeout: TimeInterval) -> Bool {
+        app.buttons["backButton"].waitForExistence(timeout: timeout)
+    }
+
+    /// ホームのカード状態をログへ出す（タップできない原因の切り分け用）。
+    private func cardSummary() -> String {
+        let cards = app.buttons.matching(identifier: "planCard")
+        var lines: [String] = []
+        for i in 0..<min(cards.count, 8) {
+            let card = cards.element(boundBy: i)
+            lines.append("#\(i) hit=\(card.isHittable) rect=\(card.frame) label=\(card.label.prefix(30))")
+        }
+        return lines.isEmpty ? "(カードなし)" : lines.joined(separator: "\n")
     }
 
     private func typeInto(_ element: XCUIElement, text: String) {
