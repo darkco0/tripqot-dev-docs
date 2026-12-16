@@ -342,15 +342,19 @@ final class RecordUITests: XCTestCase {
         return false
     }
 
-    /// カードとタップ可能領域の重なりの上寄り（タイトル付近）を座標タップする。
-    /// 中心だけを狙うと、カードが高い場合に画面外を指して空振りするため。
+    /// カードとタップ可能領域の重なりの中央を座標タップする。
+    /// カード中心は画面外を指すことが多い（ホームはカード上部に検索欄などがあり、
+    /// カードが画面外へはみ出す）ため、実際に見えている範囲の中央を狙う。
     @discardableResult
     private func tapVisiblePortion(of card: XCUIElement) -> Bool {
+        guard card.exists else { return false }
         let visible = card.frame.intersection(safeContentFrame)
         guard !visible.isNull, visible.width > 40, visible.height > 40 else { return false }
-        let y = visible.minY + min(visible.height * 0.3, 80)
+        // 上部バー / 下部タブに掛からないよう、タップ可能領域内に収める。
+        let x = visible.midX
+        let y = min(max(visible.midY, safeContentFrame.minY + 40), safeContentFrame.maxY - 40)
         app.coordinate(withNormalizedOffset: .zero)
-            .withOffset(CGVector(dx: visible.midX, dy: y))
+            .withOffset(CGVector(dx: x, dy: y))
             .tap()
         return true
     }
@@ -361,7 +365,9 @@ final class RecordUITests: XCTestCase {
         let cards = app.buttons.matching(identifier: "planCard")
         var best: XCUIElement?
         var bestMinY = CGFloat.greatestFiniteMagnitude
-        for i in 0..<min(cards.count, 20) {
+        for i in 0..<12 {
+            // カードは遅延生成・追加読み込みで増減するため、都度件数を確認する。
+            guard i < cards.count else { break }
             let candidate = cards.element(boundBy: i)
             guard candidate.exists else { continue }
             let frame = candidate.frame
@@ -383,12 +389,17 @@ final class RecordUITests: XCTestCase {
     /// ホームのカード状態をログへ出す（タップできない原因の切り分け用）。
     private func cardSummary() -> String {
         let cards = app.buttons.matching(identifier: "planCard")
-        var lines: [String] = []
-        for i in 0..<min(cards.count, 8) {
+        var lines: [String] = ["count=\(cards.count) safeContent=\(safeContentFrame)"]
+        for i in 0..<8 {
+            guard i < cards.count else { break }
             let card = cards.element(boundBy: i)
-            lines.append("#\(i) hit=\(card.isHittable) rect=\(card.frame) label=\(card.label.prefix(30))")
+            guard card.exists else {
+                lines.append("#\(i) (gone)")
+                continue
+            }
+            lines.append("#\(i) hit=\(card.isHittable) rect=\(card.frame)")
         }
-        return lines.isEmpty ? "(カードなし)" : lines.joined(separator: "\n")
+        return lines.joined(separator: "\n")
     }
 
     private func typeInto(_ element: XCUIElement, text: String) {
