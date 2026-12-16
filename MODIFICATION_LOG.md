@@ -28,6 +28,12 @@ Agent 改完并准备 commit / 发版时必须更新本文件。
      各シナリオの `.mp4`（`testRegister.mp4` / `testWithdrawal.mp4` / `testReport.mp4` / `testAdminHide.mp4`）を
      Artifact `ios-review-recordings` としてアップロード。手動トリガー（workflow_dispatch）のみ。
 - 备注：審査提出そのもの（App Store Connect への動画添付）は手動。録画は実データ・実アカウントで生成される。
+- 追記（同日）：初回実行で 4 シナリオすべてがログイン / 新規登録で失敗（UI 操作は成功）。
+  原因は `ios-record.yml` が `CODE_SIGNING_ALLOWED=NO` でビルドしていたため、シミュレータのバイナリに
+  entitlements が入らず、Keychain 書き込みが `errSecMissingEntitlement(-34018)` で失敗していたこと。
+  Amplify の Auth プラグインは資格情報を Keychain に保存するため認証が必ず失敗する。
+  対策として `CODE_SIGN_IDENTITY="-"`（ad-hoc 署名）に変更し、entitlements を保持するようにした。
+  あわせて失敗時の切り分け用に、テストの失敗メッセージへ画面上のテキストを出力するようにした。
 
 ## 2026-12-16 — 発版：通報を管理者(admin)のアプリ内通知に表示・Android 1.1.10 / iOS 1.0.5（本番デプロイ）
 

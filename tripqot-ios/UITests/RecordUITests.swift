@@ -52,7 +52,7 @@ final class RecordUITests: XCTestCase {
         tapWhenReady(app.buttons["新規登録"])
         XCTAssertTrue(
             app.buttons["ログアウト"].waitForExistence(timeout: 120),
-            "新規登録後にプロフィール画面が表示されませんでした"
+            "新規登録後にプロフィール画面が表示されませんでした。画面テキスト: \(visibleTexts())"
         )
         // 録画に完了状態を残す。
         Thread.sleep(forTimeInterval: 4)
@@ -133,7 +133,10 @@ final class RecordUITests: XCTestCase {
         let user = uniqueUsername()
         fillSignUpForm(user: user, email: "\(user)@example.com", password: defaultPassword)
         tapWhenReady(app.buttons["新規登録"])
-        XCTAssertTrue(app.buttons["ログアウト"].waitForExistence(timeout: 120), "新規登録に失敗しました")
+        XCTAssertTrue(
+            app.buttons["ログアウト"].waitForExistence(timeout: 120),
+            "新規登録に失敗しました。画面テキスト: \(visibleTexts())"
+        )
     }
 
     /// 未ログイン状態にする（ログイン済みならログアウト）。
@@ -181,7 +184,10 @@ final class RecordUITests: XCTestCase {
         passwordField.typeText(password + "\n")
 
         tapWhenReady(app.buttons["ログイン"])
-        XCTAssertTrue(app.buttons["ログアウト"].waitForExistence(timeout: 120), "ログインに失敗しました")
+        XCTAssertTrue(
+            app.buttons["ログアウト"].waitForExistence(timeout: 120),
+            "ログインに失敗しました。画面テキスト: \(visibleTexts())"
+        )
     }
 
     /// 通報理由を選ぶ（インライン Picker はボタン/静的テキストのどちらでも拾う）。
@@ -198,6 +204,15 @@ final class RecordUITests: XCTestCase {
     }
 
     // MARK: - 要素操作ヘルパー
+
+    /// 失敗の切り分け用に、現在画面に見えているテキスト（エラーメッセージ等）を列挙する。
+    private func visibleTexts() -> String {
+        let labels = app.staticTexts.allElementsBoundByIndex
+            .filter { $0.exists }
+            .map { $0.label }
+            .filter { !$0.isEmpty }
+        return labels.joined(separator: " ／ ")
+    }
 
     private func openHomeTab() {
         let tab = app.buttons["ホーム"]

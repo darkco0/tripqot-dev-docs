@@ -9,6 +9,11 @@ name: tripqot iOS UI Recording (App Store review)
 #   - 各シナリオの .mp4 を Artifact としてアップロード（手動で App Store Connect に添付）
 on:
   workflow_dispatch:
+    inputs:
+      only:
+        description: "録画するシナリオ（空=全部 / register,withdrawal,report,adminhide のカンマ区切り）"
+        type: string
+        default: ""
 
 # 録画は重いので同時実行しない。
 concurrency:
@@ -39,6 +44,15 @@ jobs:
       - name: Generate Xcode Project
         run: xcodegen generate
 
+      # 2 回目以降のビルドを短縮する（SPM 依存のコンパイル結果を再利用）。
+      - name: Cache build & SwiftPM
+        uses: actions/cache@v4
+        with:
+          path: tripqot-ios/build
+          key: ios-record-build-${{ runner.os }}-${{ hashFiles('tripqot-ios/project.yml') }}
+          restore-keys: |
+            ios-record-build-${{ runner.os }}-
+
       - name: Select & boot iPhone simulator
         id: sim
         run: |
@@ -55,7 +69,11 @@ jobs:
           xcrun simctl bootstatus "$UDID" -b || true
           echo "Using simulator UDID: $UDID"
 
-      # シミュレータ向けなので署名は無効化する（AppStore 用の手動署名設定を回避）。
+      # シミュレータでも ad-hoc 署名（identity="-"）を有効にする。
+      # 署名を無効化（CODE_SIGNING_ALLOWED=NO）するとバイナリに entitlements が入らず、
+      # Keychain 書き込みが errSecMissingEntitlement(-34018) で失敗する。
+      # Amplify の Auth プラグインは資格情報を Keychain に保存するため、
+      # ログイン / 新規登録が必ず失敗する（UI 操作自体は成功するので気付きにくい）。
       - name: Build for testing
         run: |
           xcodebuild build-for-testing \
@@ -63,7 +81,7 @@ jobs:
             -scheme tripqot \
             -destination "id=${{ steps.sim.outputs.udid }}" \
             -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGN_IDENTITY="-" \
             CODE_SIGNING_REQUIRED=NO \
             PROVISIONING_PROFILE_SPECIFIER=""
 
@@ -74,6 +92,26 @@ jobs:
           OUT="$PWD/recordings"
           mkdir -p "$OUT"
           REC_PID=""
+
+          # 録画するシナリオを決める（空なら 4 つ全部）。
+          input="${{ inputs.only }}"
+          if [ -z "$input" ]; then
+            SCENARIOS="testRegister testWithdrawal testReport testAdminHide"
+          else
+            SCENARIOS=""
+            IFS=',' read -ra parts <<< "$input"
+            for p in ${parts[@]}; do
+              case "$p" in
+                register)   SCENARIOS="$SCENARIOS testRegister" ;;
+                withdrawal) SCENARIOS="$SCENARIOS testWithdrawal" ;;
+                report)     SCENARIOS="$SCENARIOS testReport" ;;
+                adminhide)  SCENARIOS="$SCENARIOS testAdminHide" ;;
+                test*)      SCENARIOS="$SCENARIOS $p" ;;
+                *) echo "unknown scenario: $p" >&2; exit 1 ;;
+              esac
+            done
+          fi
+          echo "SCENARIOS=${SCENARIOS}"
 
           stop_recording() {
             if [ -n "$REC_PID" ]; then
@@ -99,7 +137,7 @@ jobs:
               -destination "id=$UDID" \
               -derivedDataPath build \
               -only-testing:"tripqotUITests/RecordUITests/$name" \
-              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGN_IDENTITY="-" \
               CODE_SIGNING_REQUIRED=NO \
               PROVISIONING_PROFILE_SPECIFIER="" \
               || echo "WARN: ${name} のテストは失敗しました（録画は保持）" >&2
@@ -109,7 +147,7 @@ jobs:
             stop_recording
           }
 
-          for t in testRegister testWithdrawal testReport testAdminHide; do
+          for t in $SCENARIOS; do
             run_scenario "$t"
           done
 
