@@ -82,6 +82,11 @@ final class RecordUITests: XCTestCase {
         openHomeTab()
 
         openPlanCard(index: 0)
+        // 旅程詳細が開けたことを戻るボタンの出現で確認する（開けていないと通報リンクも出ない）。
+        XCTAssertTrue(
+            app.buttons["backButton"].waitForExistence(timeout: 60),
+            "旅程詳細を開けませんでした"
+        )
 
         let report = app.buttons["通報"]
         XCTAssertTrue(report.waitForExistence(timeout: 90), "「通報」リンクが表示されませんでした")
@@ -146,17 +151,22 @@ final class RecordUITests: XCTestCase {
     }
 
     /// 未ログイン状態にする（ログイン済みならログアウト）。
-    /// ログアウトするとアプリはホームタブへ戻るため、アカウントタブを開き直して確認する。
+    /// ログアウトは Cognito へのトークン失効要求を伴い、完了まで数十秒かかることがある。
+    /// 完了するとアプリはホームタブへ戻るため、アカウントタブを開き直してログインフォームを確認する。
     private func ensureSignedOut() {
-        for _ in 0..<4 {
-            openAccountTab()
-            guard app.buttons["ログアウト"].waitForExistence(timeout: 10) else { return }
-            tapWhenReady(app.buttons["ログアウト"])
-            // ログアウト完了（ホームタブへ戻る）まで少し待つ。
-            Thread.sleep(forTimeInterval: 3)
-        }
         openAccountTab()
-        XCTAssertTrue(app.buttons["ログイン"].waitForExistence(timeout: 60), "ログアウトに失敗しました")
+        guard app.buttons["ログアウト"].waitForExistence(timeout: 15) else {
+            // すでに未ログイン（ログインフォームが出ている）。
+            return
+        }
+        tapWhenReady(app.buttons["ログアウト"])
+
+        let deadline = Date().addingTimeInterval(150)
+        while Date() < deadline {
+            openAccountTab()
+            if app.buttons["ログイン"].waitForExistence(timeout: 5) { return }
+        }
+        XCTAssertTrue(app.buttons["ログイン"].exists, "ログアウトに失敗しました")
     }
 
     /// 新規登録フォーム（ユーザー名 / パスワード / メール / 規約同意）を入力する。
@@ -167,14 +177,14 @@ final class RecordUITests: XCTestCase {
         // メール欄で改行を送ると単一行 TextField のキーボードが閉じる。
         let emailField = app.textFields["メールアドレス（新規登録時・必須）"]
         XCTAssertTrue(emailField.waitForExistence(timeout: 30), "メールアドレス欄がありません")
-        scrollToVisible(emailField)
+        bringIntoView(emailField)
         emailField.tap()
         emailField.typeText(email + "\n")
 
         // 利用規約への同意（新規登録ボタンの有効化に必須）。
         let toggle = app.switches.element(boundBy: 0)
         XCTAssertTrue(toggle.waitForExistence(timeout: 30), "利用規約の同意トグルがありません")
-        scrollToVisible(toggle)
+        bringIntoView(toggle)
         if (toggle.value as? String) != "1" {
             toggle.tap()
         }
@@ -192,7 +202,7 @@ final class RecordUITests: XCTestCase {
 
         let passwordField = app.secureTextFields["パスワード"]
         XCTAssertTrue(passwordField.waitForExistence(timeout: 30), "パスワード欄がありません")
-        scrollToVisible(passwordField)
+        bringIntoView(passwordField)
         passwordField.tap()
         passwordField.typeText(password + "\n")
 
@@ -247,32 +257,34 @@ final class RecordUITests: XCTestCase {
             "旅程カードが読み込まれませんでした (index: \(index))"
         )
         let card = cards.element(boundBy: index)
-        tapRobustly(card)
+        tapElement(card)
     }
 
     private func typeInto(_ element: XCUIElement, text: String) {
         XCTAssertTrue(element.waitForExistence(timeout: 30), "入力欄が見つかりません")
-        tapRobustly(element)
+        tapElement(element)
         element.typeText(text)
     }
 
-    /// 要素が画面内（上下に余白を残した範囲）に収まるまでスクロールする。
-    /// `isHittable` は SwiftUI の Button で誤って false を返すことがあるため、
-    /// 判定には要素のフレーム位置（座標）を使い、上下どちらへスワイプするかも位置で決める。
-    private func scrollToVisible(_ element: XCUIElement, maxSwipes: Int = 12) {
+    /// 要素が画面最上部に張り付いている状態を解消し、要素の「上端」が画面内に来るまでスクロールする。
+    ///
+    /// 旅程カードは画面より縦に長く、全高を画面内に収めることはできない。そのため
+    /// 「要素全体が収まるまで」ではなく「要素の上端が画面内に入るまで」を目標にする。
+    private func bringIntoView(_ element: XCUIElement, maxSwipes: Int = 12) {
         guard element.exists else { return }
         var swipes = 0
         while swipes < maxSwipes {
             let frame = element.frame
             let screen = app.frame
-            if frame.minY >= screen.minY + 70 && frame.maxY <= screen.maxY - 70 {
+            // 上端が画面上部の少し下〜画面下部の少し上に入っていれば良しとする。
+            if frame.minY >= screen.minY + 8 && frame.minY <= screen.maxY - 120 {
                 return
             }
-            if frame.maxY <= screen.minY + 40 {
-                // 要素は画面より上にある → 上へスクロール（下スワイプ）。
+            if frame.minY < screen.minY + 8 {
+                // 要素は画面より上にある → 下へスクロール（下スワイプ）。
                 app.swipeDown()
             } else {
-                // 要素は画面より下にある → 下へスクロール（上スワイプ）。
+                // 要素は画面より下にある → 上へスクロール（上スワイプ）。
                 app.swipeUp()
             }
             swipes += 1
@@ -280,19 +292,34 @@ final class RecordUITests: XCTestCase {
     }
 
     private func tapWhenReady(_ element: XCUIElement, timeout: TimeInterval = 30) {
-        XCTAssertTrue(element.waitForExistence(timeout: timeout), "要素が見つかりません")
-        tapRobustly(element)
+        tapElement(element, timeout: timeout)
     }
 
-    /// 要素をタップする。SwiftUI の Button は XCUITest から `isHittable=false`（hit point {-1,-1}）
-    /// と誤判定されることがあるため、その場合は hit-point 計算を避けた座標タップを使う。
-    private func tapRobustly(_ element: XCUIElement) {
-        scrollToVisible(element)
+    /// 要素をタップする。
+    ///
+    /// SwiftUI の大きな Button（旅程カード等）は XCUITest から `isHittable=false`
+    /// （`Computed hit point {-1, -1}`）と判定されることがある。これは要素の中心が
+    /// 画面外（下部タブバーの下など）にあるためで、その場合は要素の上端寄りの
+    /// 確実に画面内となる点を座標タップする。
+    private func tapElement(_ element: XCUIElement, timeout: TimeInterval = 30) {
+        XCTAssertTrue(element.waitForExistence(timeout: timeout), "要素が見つかりません")
+        bringIntoView(element)
+
         if element.isHittable {
             element.tap()
-        } else {
-            element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            return
         }
+
+        let frame = element.frame
+        guard frame.height > 0 else {
+            element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            return
+        }
+        let screen = app.frame
+        // 上端から 60pt 下（下部タブバーに重ならない位置）をタップする。
+        let y = min(max(frame.minY + 60, screen.minY + 20), screen.maxY - 120)
+        let dy = (y - frame.minY) / frame.height
+        element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: min(max(dy, 0.02), 0.98))).tap()
     }
 
     @discardableResult

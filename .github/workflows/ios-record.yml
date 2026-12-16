@@ -125,6 +125,14 @@ jobs:
           run_scenario() {
             local name="$1"
             echo "=== Recording ${name} ==="
+
+            # 前のシナリオのログイン状態が Keychain に残ると、次のシナリオが
+            # 意図しないログイン状態で始まってしまう（Amplify は Cognito の
+            # 資格情報を Keychain に保存し、起動時に復元する）。
+            # シナリオごとにシミュレータの Keychain を初期化して未ログインから始める。
+            xcrun simctl terminate "$UDID" com.tripqot.app 2>/dev/null || true
+            xcrun simctl keychain "$UDID" reset 2>/dev/null || true
+
             xcrun simctl io "$UDID" recordVideo --codec h264 "$OUT/$name.mp4" &
             REC_PID=$!
             # 録画が始まるのを待つ。
