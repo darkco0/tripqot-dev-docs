@@ -111,8 +111,10 @@ final class RecordUITests: XCTestCase {
         let hide = app.buttons["非公開"]
         // 先頭のカードが admin 自身の旅程だと「非公開」が出ないため、数枚試す。
         for index in 0..<3 {
-            openPlanCard(index: index)
-            if hide.waitForExistence(timeout: 30) { break }
+            guard openPlanCard(index: index) else { break }
+            // 詳細を開けたかを戻るボタンの出現で確認する（開けていないと「非公開」も出ない）。
+            guard app.buttons["backButton"].waitForExistence(timeout: 45) else { continue }
+            if hide.waitForExistence(timeout: 20) { break }
             tapWhenReady(app.buttons["backButton"])
         }
         XCTAssertTrue(hide.exists, "管理者用の「非公開」ボタンが表示されませんでした")
@@ -249,15 +251,15 @@ final class RecordUITests: XCTestCase {
         tab.tap()
     }
 
-    /// ホームの旅程カード（PlanOverviewCard）をインデックス指定で開く。
-    private func openPlanCard(index: Int) {
+    /// ホームの旅程カード（PlanOverviewCard）をインデックス指定で開く。開けたら true。
+    @discardableResult
+    private func openPlanCard(index: Int) -> Bool {
         let cards = app.buttons.matching(identifier: "planCard")
-        XCTAssertTrue(
-            waitUntil(timeout: 120) { cards.count > index },
-            "旅程カードが読み込まれませんでした (index: \(index))"
-        )
-        let card = cards.element(boundBy: index)
-        tapElement(card)
+        guard waitUntil(timeout: 120) { cards.count > index } else {
+            return false
+        }
+        tapElement(cards.element(boundBy: index))
+        return true
     }
 
     private func typeInto(_ element: XCUIElement, text: String) {
@@ -266,28 +268,43 @@ final class RecordUITests: XCTestCase {
         element.typeText(text)
     }
 
-    /// 要素が画面最上部に張り付いている状態を解消し、要素の「上端」が画面内に来るまでスクロールする。
+    /// 画面上部のバーと下部タブを除いた「実際にタップできる領域」。
+    private var safeContentFrame: CGRect {
+        let screen = app.frame
+        let top = screen.minY + 116
+        let bottom = screen.maxY - 116
+        return CGRect(
+            x: screen.minX,
+            y: top,
+            width: screen.width,
+            height: max(bottom - top, 1)
+        )
+    }
+
+    /// 要素が「実際にタップできる領域」と重なるまでスクロールする。
     ///
     /// 旅程カードは画面より縦に長く、全高を画面内に収めることはできない。そのため
-    /// 「要素全体が収まるまで」ではなく「要素の上端が画面内に入るまで」を目標にする。
-    private func bringIntoView(_ element: XCUIElement, maxSwipes: Int = 12) {
+    /// 「要素全体が収まるまで」ではなく「タップ可能領域と重なるまで」を目標にする。
+    private func bringIntoView(_ element: XCUIElement, maxSwipes: Int = 8) {
         guard element.exists else { return }
-        var swipes = 0
-        while swipes < maxSwipes {
+        var previous = CGRect.null
+        for _ in 0..<maxSwipes {
             let frame = element.frame
-            let screen = app.frame
-            // 上端が画面上部の少し下〜画面下部の少し上に入っていれば良しとする。
-            if frame.minY >= screen.minY + 8 && frame.minY <= screen.maxY - 120 {
+            let content = safeContentFrame
+            // タップ可能領域と重なっていれば良い。
+            if frame.maxY > content.minY && frame.minY < content.maxY {
                 return
             }
-            if frame.minY < screen.minY + 8 {
-                // 要素は画面より上にある → 下へスクロール（下スワイプ）。
+            if frame.maxY <= content.minY {
+                // 要素は領域より上にある → 下へスクロール（下スワイプ）。
                 app.swipeDown()
             } else {
-                // 要素は画面より下にある → 上へスクロール（上スワイプ）。
+                // 要素は領域より下にある → 上へスクロール（上スワイプ）。
                 app.swipeUp()
             }
-            swipes += 1
+            // スワイプしても位置が変わらないなら、それ以上スワイプしても無駄。
+            if frame == previous { return }
+            previous = frame
         }
     }
 
@@ -299,8 +316,9 @@ final class RecordUITests: XCTestCase {
     ///
     /// SwiftUI の大きな Button（旅程カード等）は XCUITest から `isHittable=false`
     /// （`Computed hit point {-1, -1}`）と判定されることがある。これは要素の中心が
-    /// 画面外（下部タブバーの下など）にあるためで、その場合は要素の上端寄りの
-    /// 確実に画面内となる点を座標タップする。
+    /// 画面外（上部バーや下部タブの下など）にあるためで、その場合は「要素」と
+    /// 「タップ可能領域」の重なりの中央を座標タップする（要素の中心をタップすると
+    /// 画面外を指してしまうため）。
     private func tapElement(_ element: XCUIElement, timeout: TimeInterval = 30) {
         XCTAssertTrue(element.waitForExistence(timeout: timeout), "要素が見つかりません")
         bringIntoView(element)
@@ -315,11 +333,12 @@ final class RecordUITests: XCTestCase {
             element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             return
         }
-        let screen = app.frame
-        // 上端から 60pt 下（下部タブバーに重ならない位置）をタップする。
-        let y = min(max(frame.minY + 60, screen.minY + 20), screen.maxY - 120)
+        let content = safeContentFrame
+        let top = max(frame.minY, content.minY)
+        let bottom = min(frame.maxY, content.maxY)
+        let y = bottom > top ? (top + bottom) / 2 : min(max(frame.midY, content.minY), content.maxY)
         let dy = (y - frame.minY) / frame.height
-        element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: min(max(dy, 0.02), 0.98))).tap()
+        element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: min(max(dy, 0.01), 0.99))).tap()
     }
 
     @discardableResult
