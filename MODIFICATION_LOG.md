@@ -11,8 +11,10 @@ Agent 改完并准备 commit / 发版时必须更新本文件。
   1. **旅程リストの作者名が空になる（bug）**：ホーム等の旅程カードが `displayName ?: username ?: "unknown"` で、`displayName` が空文字 `""`（非 null）のとき `??` が働かず「by 」と空表示になっていた。空文字も無視するよう修正（`displayName?.takeIf{isNotBlank} ?: username?.takeIf{isNotBlank} ?: "unknown"`）。Android [`Components.kt`](tripqot-android/app/src/main/java/com/tripqot/app/ui/Components.kt) / iOS [`AppComponents.swift`](tripqot-ios/Core/UI/AppComponents.swift)。
   2. **国のタグが `#Country_XX`（コード）で表示される（bug）**：Web 版は旅程タグに `Country_XX`（国コード）を保存し、表示時に `countryList.getDisplayForTag()`（`app/src/components/utils.tsx` + `country_list.json`）で国名（日本語）へ変換していたが、モバイルは未変換でコードをそのまま表示していた。同等の変換 `CountryNames.displayForTag()` を両端に追加し、旅程カード・旅程詳細・ユーザーページのタグ描画へ適用。Android [`CountryNames.kt`](tripqot-android/app/src/main/java/com/tripqot/app/data/CountryNames.kt)（新規）/ iOS [`CountryNames.swift`](tripqot-ios/Core/Data/CountryNames.swift)（新規）。
      - 備考：元データ `app/src/country_list.json` の `ZW` の日本語名は `"ジンバブエ }"` と誤記のため、モバイル側マップでは `ジンバブエ` に補正した（Web 側ファイルは今回は未修正）。
-- 验证：Android は離 Drive 作業区 `C:\Users\huang\build-tripqot` に同期後 `gradlew :app:compileReleaseKotlin --no-daemon` → **BUILD SUCCESSFUL**（10m8s）。iOS は `ios-release.yml` の `build` job（`macos-26`）で確認。
-- 发布：Android = Play alpha（closed testing, `completed`）、iOS = TestFlight。詳細は下記発版エントリ参照。
+- 验证：Android は離 Drive 作業区 `C:\Users\huang\build-tripqot` に同期後 `gradlew :app:compileReleaseKotlin --no-daemon` → **BUILD SUCCESSFUL**（10m8s）。iOS は `ios-release.yml` の `build` job **CI run #55**（commit `599be4d`）→ **success**。
+- 発版結果：
+  - **Android 1.1.9** → Play Console `alpha`（closed testing 閉テスト）へアップロード、`status=completed`。`versionCode 29` / AAB SHA256 `0EB5B8BC33D11B371A44760B2A2232B0552A5ACF4333FB38E1EDAAC45414577E`。スクリプト [`upload_alpha_119_apk.py`](play-store-assets/upload_alpha_119_apk.py)（新規）。
+  - **iOS 1.0.4** → `ios-release.yml` を `workflow_dispatch task=testflight`（**CI run #56**）で実行し TestFlight へアップロード。build 番号は CI `GITHUB_RUN_NUMBER`（=56）。
 
 ## 2026-12-16 — 修正：検索結果が表示されない・通報が admin に届かない・屏蔽（ブロック）機能の削除（Android / iOS）
 
