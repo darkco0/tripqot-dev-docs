@@ -228,6 +228,8 @@ struct PlanOverviewCard: View {
             .clipShape(RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(.plain)
+        // UI テスト（審査提出用の操作録画）が旅程カードを特定できるようにする。
+        .accessibilityIdentifier("planCard")
     }
 }
 

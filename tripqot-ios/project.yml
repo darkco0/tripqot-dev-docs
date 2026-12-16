@@ -72,3 +72,24 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         GENERATE_INFOPLIST_FILE: NO
+    # tripqot スキームのテストに UI テスト（App Store 審査提出用の操作録画）を含める。
+    scheme:
+      testTargets:
+        - tripqotUITests
+
+  # App Store 審査提出用の操作録画シナリオ（登録 / 退会 / 通報 / 屏蔽）。
+  # GitHub Actions の macOS ランナーでシミュレータを録画しながら自動操作する。
+  # 詳細は UITests/RecordUITests.swift と .github/workflows/ios-record.yml を参照。
+  tripqotUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: tripqot
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.tripqot.app.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.10"
+        TEST_TARGET_NAME: tripqot

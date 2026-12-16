@@ -1,0 +1,126 @@
+name: tripqot iOS UI Recording (App Store review)
+
+# App Store 審査提出用の操作録画（登録 / 退会 / 通報 / 屏蔽）を
+# GitHub Actions の macOS ランナー上で自動生成する。
+#
+#   - iPhone シミュレータを起動
+#   - `xcrun simctl io <udid> recordVideo` でシミュレータ画面を録画しながら
+#     XCUITest（tripqot-ios/UITests/RecordUITests.swift）で自動操作
+#   - 各シナリオの .mp4 を Artifact としてアップロード（手動で App Store Connect に添付）
+on:
+  workflow_dispatch:
+
+# 録画は重いので同時実行しない。
+concurrency:
+  group: ios-record-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  record:
+    name: Record review screens
+    # iOS 26 SDK / Xcode 26 が必要（build と揃える）。
+    runs-on: macos-26
+    defaults:
+      run:
+        working-directory: tripqot-ios
+    env:
+      # 管理者アカウント（通報後の旅程を非公開化するデモ用）。
+      # GitHub Secrets 未登録ならテスト側の既定値が使われる
+      # （XCUITest は TEST_RUNNER_ 接頭辞を外して環境変数を受け取る）。
+      TEST_RUNNER_TRIPQOT_ADMIN_USERNAME: ${{ secrets.TRIPQOT_ADMIN_USERNAME }}
+      TEST_RUNNER_TRIPQOT_ADMIN_PASSWORD: ${{ secrets.TRIPQOT_ADMIN_PASSWORD }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode Project
+        run: xcodegen generate
+
+      - name: Select & boot iPhone simulator
+        id: sim
+        run: |
+          set -euo pipefail
+          UDID=$(xcrun simctl list devices available --json \
+            | jq -r '[.devices[][] | select(.isAvailable) | select(.name | startswith("iPhone"))] | .[0].udid')
+          if [ -z "$UDID" ] || [ "$UDID" = "null" ]; then
+            echo "利用可能な iPhone シミュレータが見つかりません" >&2
+            xcrun simctl list devices available >&2
+            exit 1
+          fi
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b || true
+          echo "Using simulator UDID: $UDID"
+
+      # シミュレータ向けなので署名は無効化する（AppStore 用の手動署名設定を回避）。
+      - name: Build for testing
+        run: |
+          xcodebuild build-for-testing \
+            -project tripqot.xcodeproj \
+            -scheme tripqot \
+            -destination "id=${{ steps.sim.outputs.udid }}" \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            PROVISIONING_PROFILE_SPECIFIER=""
+
+      - name: Record each scenario
+        run: |
+          set -euo pipefail
+          UDID="${{ steps.sim.outputs.udid }}"
+          OUT="$PWD/recordings"
+          mkdir -p "$OUT"
+          REC_PID=""
+
+          stop_recording() {
+            if [ -n "$REC_PID" ]; then
+              kill -INT "$REC_PID" 2>/dev/null || true
+              wait "$REC_PID" 2>/dev/null || true
+              REC_PID=""
+            fi
+          }
+          trap stop_recording EXIT
+
+          run_scenario() {
+            local name="$1"
+            echo "=== Recording ${name} ==="
+            xcrun simctl io "$UDID" recordVideo --codec h264 "$OUT/$name.mp4" &
+            REC_PID=$!
+            # 録画が始まるのを待つ。
+            sleep 3
+
+            # 失敗しても録画は残し、次のシナリオへ進む（部分的な証跡でも審査に使えるように）。
+            xcodebuild test-without-building \
+              -project tripqot.xcodeproj \
+              -scheme tripqot \
+              -destination "id=$UDID" \
+              -derivedDataPath build \
+              -only-testing:"tripqotUITests/RecordUITests/$name" \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              PROVISIONING_PROFILE_SPECIFIER="" \
+              || echo "WARN: ${name} のテストは失敗しました（録画は保持）" >&2
+
+            # 完了状態（アラート / スナックバー）を少し映してから止める。
+            sleep 3
+            stop_recording
+          }
+
+          for t in testRegister testWithdrawal testReport testAdminHide; do
+            run_scenario "$t"
+          done
+
+          echo "--- recordings ---"
+          ls -l "$OUT"
+
+      - name: Upload recordings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-review-recordings
+          path: tripqot-ios/recordings/*.mp4
+          if-no-files-found: warn
+          retention-days: 30

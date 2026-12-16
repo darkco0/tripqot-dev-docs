@@ -54,6 +54,8 @@ private struct TopBar: View {
                         .font(.body.weight(.semibold))
                 }
                 .disabled(!app.canGoBack)
+                // UI テスト（審査提出用の操作録画）が戻るボタンを特定できるようにする。
+                .accessibilityIdentifier("backButton")
                 Text(app.route.title ?? "tripqot")
                     .font(.headline)
                     .lineLimit(1)

@@ -3,6 +3,32 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-16 — iOS：App Store 審査提出用の操作録画（登録 / 退会 / 通報 / 屏蔽）を GitHub Actions で自動生成
+
+- 版本：変更なし（iOS 1.0.5 のまま。ソースのみ）
+- 范围：iOS（CI / UI テストのみ。アプリの挙動・バックエンド・Web は変更なし）
+- 背景：App Store 審査で「ユーザー登録 / ユーザー退会 / 通報 / 屏蔽」の操作録画提出を要求されたため、
+  macOS ランナー上でシミュレータを録画しながら自動操作する仕組みを追加。
+- 内容：
+  1. **UI テストターゲット追加**：`tripqot-ios/project.yml` に `tripqotUITests`（`type: bundle.ui-testing`）を追加し、
+     `tripqot` スキームの `testTargets` に登録。
+  2. **録画シナリオ実装**：新規 [`RecordUITests.swift`](tripqot-ios/UITests/RecordUITests.swift)。
+     - `testRegister` … 新規登録（`ci<epoch>` のユニーク名、Cognito は自動確認）
+     - `testWithdrawal` … 使い捨てアカウントでログイン → 設定 → アカウント削除（退会）→ 退会を申請
+     - `testReport` … 使い捨てアカウント → ホームの旅程 → 通報 → 通報する
+     - `testAdminHide` … admin でログイン → 旅程の「非公開」→ 非公開にする（屏蔽 = 管理者による非公開化）
+     - 実バックエンド（Cognito / AppSync / S3）へ接続。admin 認証情報は環境変数
+       `TRIPQOT_ADMIN_USERNAME` / `TRIPQOT_ADMIN_PASSWORD` で上書き可能（CI の `TEST_RUNNER_*` 経由）。
+  3. **UI 識別子の付与**：[`AppComponents.swift`](tripqot-ios/Core/UI/AppComponents.swift) の `PlanOverviewCard` に
+     `accessibilityIdentifier("planCard")`、[`RootView.swift`](tripqot-ios/App/RootView.swift) の戻るボタンに
+     `accessibilityIdentifier("backButton")` を追加（UI テストの要素特定用）。
+  4. **録画ワークフロー追加**：新規 [`.github/workflows/ios-record.yml`](.github/workflows/ios-record.yml)。
+     `macos-26` で `xcodegen generate` → iPhone シミュレータ起動 → `xcrun simctl io <udid> recordVideo --codec h264` で録画
+     → `xcodebuild test-without-building -only-testing:tripqotUITests/RecordUITests/testXxx` で操作 →
+     各シナリオの `.mp4`（`testRegister.mp4` / `testWithdrawal.mp4` / `testReport.mp4` / `testAdminHide.mp4`）を
+     Artifact `ios-review-recordings` としてアップロード。手動トリガー（workflow_dispatch）のみ。
+- 备注：審査提出そのもの（App Store Connect への動画添付）は手動。録画は実データ・実アカウントで生成される。
+
 ## 2026-12-16 — 発版：通報を管理者(admin)のアプリ内通知に表示・Android 1.1.10 / iOS 1.0.5（本番デプロイ）
 
 - 版本：Android `versionCode 30` / `versionName 1.1.10`、iOS `MARKETING_VERSION 1.0.5`（build 58、CI run #58）
