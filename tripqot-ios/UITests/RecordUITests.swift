@@ -108,16 +108,34 @@ final class RecordUITests: XCTestCase {
         signIn(user: adminUsername, password: adminPassword)
         openHomeTab()
 
+        // 管理者の「新着」は非公開旅程も含む全件スキャンになるため、先頭が非公開（＝「非公開」ボタンが
+        // 出ない旅程）のことがある。公開旅程だけを対象にした「いいね順」に切り替え、他人の公開旅程を開く。
+        let likedTab = app.buttons["いいね順"]
+        if likedTab.waitForExistence(timeout: 30) {
+            tapWhenReady(likedTab)
+            // 並び替えの読み込みが終わるまで待つ。
+            Thread.sleep(forTimeInterval: 6)
+        }
+
         let hide = app.buttons["非公開"]
-        // 「非公開」は他人の公開旅程でだけ出る（admin 自身の旅程では出ない）ため、数枚試す。
-        for index in 0..<5 {
+        var tried: [String] = []
+        for index in 0..<12 {
             guard openPlanCard(index: index) else { break }
-            // 詳細を開けたかを戻るボタンの出現で確認する（開けていないと「非公開」も出ない）。
-            guard app.buttons["backButton"].waitForExistence(timeout: 45) else { continue }
-            if hide.waitForExistence(timeout: 30) { break }
+            // 詳細が開けたかを戻るボタンの出現で確認する（開けていないと「非公開」も出ない）。
+            if !app.buttons["backButton"].waitForExistence(timeout: 45) {
+                // 座標タップが空振りした場合があるので、もう一度カードをタップして試す。
+                guard openPlanCard(index: index),
+                      app.buttons["backButton"].waitForExistence(timeout: 45) else { continue }
+            }
+            tried.append(detailOwnerText())
+            // サムネイルが大きいと「非公開」が画面外になるため、スクロールしながら探す。
+            if waitForButton(hide, timeout: 15, swipes: 2) { break }
             tapWhenReady(app.buttons["backButton"])
         }
-        XCTAssertTrue(hide.exists, "管理者用の「非公開」ボタンが表示されませんでした")
+        XCTAssertTrue(
+            hide.exists,
+            "管理者用の「非公開」ボタンが表示されませんでした。開いた旅程の作者: \(tried.joined(separator: " / "))"
+        )
         tapWhenReady(hide)
 
         let confirm = app.alerts.buttons["非公開にする"]
@@ -259,6 +277,26 @@ final class RecordUITests: XCTestCase {
         return labels.joined(separator: " ／ ")
     }
 
+    /// 開いている旅程詳細の投稿者表示（「by ○○」）。診断用。
+    private func detailOwnerText() -> String {
+        let by = app.staticTexts
+            .matching(NSPredicate(format: "label BEGINSWITH %@", "by "))
+            .firstMatch
+        return by.exists ? by.label : "(作者不明)"
+    }
+
+    /// ボタンが現れるまで待つ。見つからない場合は詳細画面を少しスクロールして再確認する
+    /// （LazyVStack は画面外の行を accessibility tree に載せないため）。
+    @discardableResult
+    private func waitForButton(_ element: XCUIElement, timeout: TimeInterval, swipes: Int) -> Bool {
+        if element.waitForExistence(timeout: timeout) { return true }
+        for _ in 0..<swipes {
+            app.swipeUp()
+            if element.waitForExistence(timeout: 4) { return true }
+        }
+        return element.exists
+    }
+
     private func openHomeTab() {
         let tab = app.buttons["ホーム"]
         XCTAssertTrue(tab.waitForExistence(timeout: 30), "ホームタブがありません")
@@ -367,8 +405,9 @@ final class RecordUITests: XCTestCase {
         let bottom = min(frame.maxY, content.maxY)
         let targetY: CGFloat
         if bottom > top {
-            // 要素と「タップ可能領域」の重なりの中央。
-            targetY = (top + bottom) / 2
+            // 要素と「タップ可能領域」の重なりのうち、上寄りを狙う。
+            // 中央（特に下端寄り）だと下部タブに隠れてタップが届かないことがある。
+            targetY = min(top + 24, (top + bottom) / 2)
         } else {
             // 上部バー / 下部タブなど安全領域の外にある要素は、要素自身の中央（画面内）を狙う。
             targetY = min(max(frame.midY, screen.minY + 4), screen.maxY - 4)
