@@ -140,13 +140,17 @@ final class RecordUITests: XCTestCase {
     }
 
     /// 未ログイン状態にする（ログイン済みならログアウト）。
+    /// ログアウトするとアプリはホームタブへ戻るため、アカウントタブを開き直して確認する。
     private func ensureSignedOut() {
-        openAccountTab()
-        let logout = app.buttons["ログアウト"]
-        if logout.waitForExistence(timeout: 12) {
-            tapWhenReady(logout)
-            XCTAssertTrue(app.buttons["ログイン"].waitForExistence(timeout: 90), "ログアウトに失敗しました")
+        for _ in 0..<4 {
+            openAccountTab()
+            guard app.buttons["ログアウト"].waitForExistence(timeout: 10) else { return }
+            tapWhenReady(app.buttons["ログアウト"])
+            // ログアウト完了（ホームタブへ戻る）まで少し待つ。
+            Thread.sleep(forTimeInterval: 3)
         }
+        openAccountTab()
+        XCTAssertTrue(app.buttons["ログイン"].waitForExistence(timeout: 60), "ログアウトに失敗しました")
     }
 
     /// 新規登録フォーム（ユーザー名 / パスワード / メール / 規約同意）を入力する。
@@ -245,11 +249,22 @@ final class RecordUITests: XCTestCase {
         element.typeText(text)
     }
 
-    /// 要素が画面内に入るまで下方向（上スワイプ）にスクロールする。
+    /// 要素が画面内に入るまでスクロールする。
+    /// 要素のフレーム位置に応じて上下どちらへスワイプするかを決める
+    /// （常に `swipeUp` すると、いったん画面より上へ送った要素を永久に戻せない）。
     private func scrollToVisible(_ element: XCUIElement, maxSwipes: Int = 12) {
+        guard element.exists else { return }
         var swipes = 0
         while !element.isHittable && swipes < maxSwipes {
-            app.swipeUp()
+            let frame = element.frame
+            let screen = app.frame
+            if frame.maxY <= screen.minY + 60 {
+                // 要素は画面より上にある → 上へスクロール（下スワイプ）。
+                app.swipeDown()
+            } else {
+                // 要素は画面より下にある → 下へスクロール（上スワイプ）。
+                app.swipeUp()
+            }
             swipes += 1
         }
     }
