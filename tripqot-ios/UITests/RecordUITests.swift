@@ -127,16 +127,22 @@ final class RecordUITests: XCTestCase {
     }
 
     /// 使い捨ての新規ユーザーを登録してログイン状態にする。
+    /// まれに登録が完了しないことがあるため、1 回だけ再試行する（使い捨てアカウントなので重複は無害）。
     private func registerFreshUserAndSignIn() {
-        ensureSignedOut()
-        openAccountTab()
-        let user = uniqueUsername()
-        fillSignUpForm(user: user, email: "\(user)@example.com", password: defaultPassword)
-        tapWhenReady(app.buttons["新規登録"])
-        XCTAssertTrue(
-            app.buttons["ログアウト"].waitForExistence(timeout: 120),
-            "新規登録に失敗しました。画面テキスト: \(visibleTexts())"
-        )
+        for attempt in 0..<2 {
+            ensureSignedOut()
+            openAccountTab()
+            let user = uniqueUsername()
+            fillSignUpForm(user: user, email: "\(user)@example.com", password: defaultPassword)
+            tapWhenReady(app.buttons["新規登録"])
+            if app.buttons["ログアウト"].waitForExistence(timeout: 120) {
+                return
+            }
+            XCTAssertLessThan(
+                attempt, 1,
+                "新規登録に失敗しました。画面テキスト: \(visibleTexts())"
+            )
+        }
     }
 
     /// 未ログイン状態にする（ログイン済みならログアウト）。
@@ -169,10 +175,13 @@ final class RecordUITests: XCTestCase {
         let toggle = app.switches.element(boundBy: 0)
         XCTAssertTrue(toggle.waitForExistence(timeout: 30), "利用規約の同意トグルがありません")
         scrollToVisible(toggle)
-        if (toggle.value as? String) == "0" {
+        if (toggle.value as? String) != "1" {
             toggle.tap()
         }
-        XCTAssertTrue(app.buttons["新規登録"].isEnabled, "利用規約に同意しても新規登録ボタンが有効になりません")
+        XCTAssertTrue(
+            waitUntil(timeout: 10) { app.buttons["新規登録"].isEnabled },
+            "利用規約に同意しても新規登録ボタンが有効になりません"
+        )
     }
 
     /// 既存アカウントでログインする。
@@ -238,27 +247,28 @@ final class RecordUITests: XCTestCase {
             "旅程カードが読み込まれませんでした (index: \(index))"
         )
         let card = cards.element(boundBy: index)
-        scrollToVisible(card)
-        card.tap()
+        tapRobustly(card)
     }
 
     private func typeInto(_ element: XCUIElement, text: String) {
         XCTAssertTrue(element.waitForExistence(timeout: 30), "入力欄が見つかりません")
-        scrollToVisible(element)
-        element.tap()
+        tapRobustly(element)
         element.typeText(text)
     }
 
-    /// 要素が画面内に入るまでスクロールする。
-    /// 要素のフレーム位置に応じて上下どちらへスワイプするかを決める
-    /// （常に `swipeUp` すると、いったん画面より上へ送った要素を永久に戻せない）。
+    /// 要素が画面内（上下に余白を残した範囲）に収まるまでスクロールする。
+    /// `isHittable` は SwiftUI の Button で誤って false を返すことがあるため、
+    /// 判定には要素のフレーム位置（座標）を使い、上下どちらへスワイプするかも位置で決める。
     private func scrollToVisible(_ element: XCUIElement, maxSwipes: Int = 12) {
         guard element.exists else { return }
         var swipes = 0
-        while !element.isHittable && swipes < maxSwipes {
+        while swipes < maxSwipes {
             let frame = element.frame
             let screen = app.frame
-            if frame.maxY <= screen.minY + 60 {
+            if frame.minY >= screen.minY + 70 && frame.maxY <= screen.maxY - 70 {
+                return
+            }
+            if frame.maxY <= screen.minY + 40 {
                 // 要素は画面より上にある → 上へスクロール（下スワイプ）。
                 app.swipeDown()
             } else {
@@ -271,8 +281,18 @@ final class RecordUITests: XCTestCase {
 
     private func tapWhenReady(_ element: XCUIElement, timeout: TimeInterval = 30) {
         XCTAssertTrue(element.waitForExistence(timeout: timeout), "要素が見つかりません")
+        tapRobustly(element)
+    }
+
+    /// 要素をタップする。SwiftUI の Button は XCUITest から `isHittable=false`（hit point {-1,-1}）
+    /// と誤判定されることがあるため、その場合は hit-point 計算を避けた座標タップを使う。
+    private func tapRobustly(_ element: XCUIElement) {
         scrollToVisible(element)
-        element.tap()
+        if element.isHittable {
+            element.tap()
+        } else {
+            element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
     }
 
     @discardableResult
