@@ -108,25 +108,14 @@ final class RecordUITests: XCTestCase {
         signIn(user: adminUsername, password: adminPassword)
         openHomeTab()
 
-        // 管理者の「新着」は非公開旅程も含む全件スキャンになるため、先頭が非公開（＝「非公開」ボタンが
-        // 出ない旅程）のことがある。公開旅程だけを対象にした「いいね順」に切り替え、他人の公開旅程を開く。
-        let likedTab = app.buttons["いいね順"]
-        if likedTab.waitForExistence(timeout: 30) {
-            tapWhenReady(likedTab)
-            // 並び替えの読み込みが終わるまで待つ。
-            Thread.sleep(forTimeInterval: 6)
-        }
-
+        // 管理者の「新着」は非公開旅程も含む全件スキャンで、上位のほとんどが非公開。
+        // 「非公開」ボタンは他人の公開/限定公開の旅程でだけ出るため、先頭から順にカードを開いて探す。
         let hide = app.buttons["非公開"]
         var tried: [String] = []
         for index in 0..<12 {
             guard openPlanCard(index: index) else { break }
-            // 詳細が開けたかを戻るボタンの出現で確認する（開けていないと「非公開」も出ない）。
-            if !app.buttons["backButton"].waitForExistence(timeout: 45) {
-                // 座標タップが空振りした場合があるので、もう一度カードをタップして試す。
-                guard openPlanCard(index: index),
-                      app.buttons["backButton"].waitForExistence(timeout: 45) else { continue }
-            }
+            // 詳細を開けたかを戻るボタンの出現で確認する（開けていないと「非公開」も出ない）。
+            guard app.buttons["backButton"].waitForExistence(timeout: 30) else { continue }
             tried.append(detailOwnerText())
             // サムネイルが大きいと「非公開」が画面外になるため、スクロールしながら探す。
             if waitForButton(hide, timeout: 15, swipes: 2) { break }
@@ -310,13 +299,33 @@ final class RecordUITests: XCTestCase {
     }
 
     /// ホームの旅程カード（PlanOverviewCard）をインデックス指定で開く。開けたら true。
+    ///
+    /// SwiftUI の大きな Button は中心が画面外だと `isHittable=false` になり、
+    /// 座標タップも accessibility frame が画面外を指すため空振りしやすい。
+    /// そこで「画面内に入り実際にタップできる状態」になるまでスクロールしてからタップする。
     @discardableResult
     private func openPlanCard(index: Int) -> Bool {
         let cards = app.buttons.matching(identifier: "planCard")
         guard waitUntil(timeout: 120, { cards.count > index }) else {
             return false
         }
-        tapElement(cards.element(boundBy: index))
+        let card = cards.element(boundBy: index)
+        guard card.exists else { return false }
+
+        for _ in 0..<8 where !card.isHittable {
+            app.swipeUp()
+            if !card.exists { return false }
+        }
+        if card.isHittable {
+            card.tap()
+            return true
+        }
+        // どうしても画面内に入らない場合は、要素と画面の重なりの中央を座標タップする。
+        let visible = card.frame.intersection(app.frame)
+        guard !visible.isNull, visible.width > 40, visible.height > 40 else { return false }
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: visible.midX, dy: visible.midY))
+            .tap()
         return true
     }
 
