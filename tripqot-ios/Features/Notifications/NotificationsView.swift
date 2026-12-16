@@ -129,6 +129,11 @@ private struct NotificationCard: View {
             // 運営による非公開化。自分の旅程(非公開)の詳細へ遷移する。
             guard let u = nonBlank(n.username), let id = nonBlank(n.tripPlanID) else { return nil }
             return .trip(username: u, planId: id)
+        case "report":
+            // 通報通知(運営 admin 宛)。被通報旅程の詳細へ遷移する。
+            let parts = splitKey(n.fromTripPlanID)
+            guard let u = nonBlank(parts[safe: 0]), let id = nonBlank(parts[safe: 1]) else { return nil }
+            return .trip(username: u, planId: id)
         default:
             return nil
         }
@@ -160,6 +165,7 @@ private func notificationTitle(_ n: AppNotification) -> String {
     case "comment": return "コメント"
     case "bbs": return "掲示板"
     case "block": return "運営からのお知らせ"
+    case "report": return "通報"
     default: return "通知"
     }
 }
@@ -179,6 +185,9 @@ private func notificationBody(_ n: AppNotification) -> String {
         return "\(from) さんが掲示板に投稿しました。"
     case "block":
         return "運営により「\(plan)」が非公開にされました。"
+    case "report":
+        let target = nonBlank(n.fromTripPlanName) ?? "旅程"
+        return "\(from) さんが「\(target)」を通報しました。"
     default:
         return "\(from) さんから「\(plan)」に関する通知があります。"
     }
@@ -202,6 +211,7 @@ private func notificationIcon(_ type: String?) -> String {
     case "comment": return "bubble.left"
     case "bbs": return "bubble.left.and.bubble.right"
     case "block": return "lock.fill"
+    case "report": return "exclamationmark.triangle.fill"
     default: return "bell.fill"
     }
 }
@@ -213,6 +223,7 @@ private func notificationColor(_ type: String?) -> Color {
     case "comment": return Color(hex: 0x1E88E5)
     case "bbs": return Color(hex: 0x1E88E5)
     case "block": return Color(hex: 0xE53935)
+    case "report": return Color(hex: 0xF57C00)
     default: return Color(hex: 0x616161)
     }
 }

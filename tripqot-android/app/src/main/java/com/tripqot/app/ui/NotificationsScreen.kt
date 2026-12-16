@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.FormatQuote
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
@@ -120,6 +121,13 @@ private fun NotificationCard(n: AppNotification, vm: AppViewModel) {
             val id = n.tripPlanID?.takeIf { it.isNotBlank() }
             if (u != null && id != null) ({ vm.navigate(AppRoute.TripDetail(u, id)) }) else null
         }
+        "report" -> {
+            // 通報通知(運営 admin 宛)。被通報旅程の詳細へ遷移する。
+            val parts = n.fromTripPlanID?.split(":")
+            val u = parts?.getOrNull(0)?.takeIf { it.isNotBlank() }
+            val id = parts?.getOrNull(1)?.takeIf { it.isNotBlank() }
+            if (u != null && id != null) ({ vm.navigate(AppRoute.TripDetail(u, id)) }) else null
+        }
         else -> null
     }
     Card(
@@ -180,6 +188,7 @@ private fun notificationTitle(n: AppNotification): String = when (n.type) {
     "comment" -> "コメント"
     "bbs" -> "掲示板"
     "block" -> "運営からのお知らせ"
+    "report" -> "通報"
     else -> "通知"
 }
 
@@ -195,6 +204,10 @@ private fun notificationBody(n: AppNotification): String {
         "comment" -> "$from さんが「$plan」にコメントしました。"
         "bbs" -> "$from さんが掲示板に投稿しました。"
         "block" -> "運営により「$plan」が非公開にされました。"
+        "report" -> {
+            val target = n.fromTripPlanName?.takeIf { it.isNotBlank() } ?: "旅程"
+            "$from さんが「$target」を通報しました。"
+        }
         else -> "$from さんから「$plan」に関する通知があります。"
     }
 }
@@ -217,6 +230,7 @@ private fun notificationIcon(type: String?): ImageVector = when (type) {
     "comment" -> Icons.Filled.ChatBubbleOutline
     "bbs" -> Icons.Filled.Forum
     "block" -> Icons.Filled.Lock
+    "report" -> Icons.Filled.Warning
     else -> Icons.Filled.Notifications
 }
 
@@ -226,6 +240,7 @@ private fun notificationColor(type: String?): Color = when (type) {
     "comment" -> Color(0xFF1E88E5)
     "bbs" -> Color(0xFF1E88E5)
     "block" -> Color(0xFFE53935)
+    "report" -> Color(0xFFF57C00)
     else -> Color(0xFF616161)
 }
 
