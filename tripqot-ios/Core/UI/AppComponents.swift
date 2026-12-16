@@ -171,6 +171,12 @@ struct TripPlanThumbnail: View {
     }
 }
 
+/// 空白のみ（または nil）なら nil を返す（Android `takeIf { it.isNotBlank() }` 相当）。
+private func nonBlank(_ s: String?) -> String? {
+    guard let s, !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+    return s
+}
+
 /// 旅程カード。タイムライン/検索結果/いいね一覧などで共通（Android `PlanOverviewCard` 相当）。
 struct PlanOverviewCard: View {
     let app: AppState
@@ -198,7 +204,7 @@ struct PlanOverviewCard: View {
                     Text(plan.tripPlanName ?? "(無題の旅程)")
                         .font(.headline)
                         .lineLimit(2)
-                    Text("by \(plan.displayName?.takeIfNotBlank ?? plan.username?.takeIfNotBlank ?? "unknown")")
+                    Text("by \(nonBlank(plan.displayName) ?? nonBlank(plan.username) ?? "unknown")")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                     if let tags = plan.tripPlanTags, !tags.isEmpty {
