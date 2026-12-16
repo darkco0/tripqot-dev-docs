@@ -50,6 +50,8 @@ final class RecordUITests: XCTestCase {
         fillSignUpForm(user: user, email: "\(user)@example.com", password: defaultPassword)
 
         tapWhenReady(app.buttons["新規登録"])
+        // 登録直後にも iOS の「パスワードを保存しますか？」が出る（全画面を覆うため必ず閉じる）。
+        dismissPasswordSavePrompt(timeout: 25)
         XCTAssertTrue(
             app.buttons["ログアウト"].waitForExistence(timeout: 120),
             "新規登録後にプロフィール画面が表示されませんでした。画面テキスト: \(visibleTexts())"
@@ -107,34 +109,39 @@ final class RecordUITests: XCTestCase {
         openAccountTab()
         signIn(user: adminUsername, password: adminPassword)
         openHomeTab()
+        // 念のためもう一度確認する（保存ダイアログが遅れて出ると以降の操作が全部奪われる）。
+        dismissPasswordSavePrompt(timeout: 5)
 
         // タップできない原因の切り分け用に、ホームのカード状態をログへ残す。
-        print("[RecordUITests] home frame=\(app.frame)")
-        print("[RecordUITests] cards:\n\(cardSummary())")
+        dumpState("ホーム到着直後")
 
         // 「非公開」ボタンは他人の公開/限定公開の旅程でだけ出る。
-        // 管理者の「新着」先頭は公開旅程なので、まず最上部のカードを開く。
-        // 開けなかった／非公開でない場合は下へスクロールして次のカードを試す。
+        // 管理者の「新着」先頭が非公開旅程のこともあるため、上から順にカードを開いて
+        // 「非公開」が出る旅程を探す（開けなかった／対象外なら下へスクロールして次へ）。
         let hide = app.buttons["非公開"]
         var tried: [String] = []
         var found = false
 
-        for _ in 0..<10 {
-            guard let card = topVisibleCard() else { break }
-            let label = String(card.label.prefix(30))
-            guard openCard(card) else {
-                print("[RecordUITests] open failed: label=\(label) rect=\(card.frame) hittable=\(card.isHittable)")
-                app.swipeUp()
+        for attempt in 0..<10 {
+            guard let card = topVisibleCard() else {
+                scrollHome()
                 continue
             }
-            tried.append(detailOwnerText())
-            // サムネイルが大きいと「非公開」が画面外になるため、スクロールしながら探す。
-            if hide.exists || waitForButton(hide, timeout: 12, swipes: 2) {
-                found = true
-                break
+            let label = String(card.label.prefix(24))
+            if openCard(card) {
+                // 詳細の本文（「by ○○」 or 「旅程が見つかりません。」）が出るまで待つ。
+                let owner = waitDetailOwner(timeout: 20)
+                tried.append("\(label) → \(owner)")
+                if hide.exists || waitForButton(hide, timeout: 15, swipes: 2) {
+                    found = true
+                    break
+                }
+                tapWhenReady(app.buttons["backButton"])
+            } else {
+                tried.append("\(label) → 開けず rect=\(card.frame)")
+                if attempt == 0 { dumpState("1回目のタップ後") }
             }
-            tapWhenReady(app.buttons["backButton"])
-            app.swipeUp()
+            scrollHome()
         }
 
         XCTAssertTrue(
@@ -165,6 +172,8 @@ final class RecordUITests: XCTestCase {
             let user = uniqueUsername()
             fillSignUpForm(user: user, email: "\(user)@example.com", password: defaultPassword)
             tapWhenReady(app.buttons["新規登録"])
+            // 登録直後にも iOS の「パスワードを保存しますか？」が出る（全画面を覆うため必ず閉じる）。
+            dismissPasswordSavePrompt(timeout: 25)
             if app.buttons["ログアウト"].waitForExistence(timeout: 120) {
                 return
             }
@@ -219,6 +228,33 @@ final class RecordUITests: XCTestCase {
         )
     }
 
+    /// ログイン／新規登録の送信後に iOS が出す「パスワードを保存しますか？」を閉じる。
+    ///
+    /// このダイアログは画面全体を覆うため、開いたままにすると以降のタップ / スワイプが
+    /// すべてダイアログに奪われ、アプリ側は何も反応しなくなる（録画も台無しになる）。
+    /// アプリ自身が保持している場合と SpringBoard が表示する場合の両方を確認する。
+    private func dismissPasswordSavePrompt(timeout: TimeInterval) {
+        let labels = ["Not Now", "後で", "保存しない", "今はしない"]
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            for target in [app, springboard] {
+                for label in labels {
+                    let button = target.buttons[label]
+                    if button.exists {
+                        if button.isHittable {
+                            button.tap()
+                        } else {
+                            button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                        }
+                        return
+                    }
+                }
+            }
+            Thread.sleep(forTimeInterval: 0.5)
+        } while Date() < deadline
+    }
+
     /// 既存アカウントでログインする。
     ///
     /// まれに 1 回のタップでログインが成立しないことがある（エラー表示も出ずフォームのまま）。
@@ -248,6 +284,8 @@ final class RecordUITests: XCTestCase {
             passwordField.typeText(password + "\n")
 
             tapWhenReady(app.buttons["ログイン"])
+            // iOS が「パスワードを保存しますか？」を出すと全画面を覆い、以降の操作が奪われる。
+            dismissPasswordSavePrompt(timeout: 20)
             if app.buttons["ログアウト"].waitForExistence(timeout: 60) {
                 return
             }
@@ -282,24 +320,13 @@ final class RecordUITests: XCTestCase {
         return labels.joined(separator: " ／ ")
     }
 
-    /// 開いている旅程詳細の投稿者表示（「by ○○」）。診断用。
-    private func detailOwnerText() -> String {
-        let by = app.staticTexts
-            .matching(NSPredicate(format: "label BEGINSWITH %@", "by "))
-            .firstMatch
-        if by.exists { return by.label }
-        // 他人の非公開旅程は取得できず「旅程が見つかりません。」になる（非公開ボタンも出ない）。
-        if app.staticTexts["旅程が見つかりません。"].exists { return "(旅程が見つかりません)" }
-        return "(作者不明)"
-    }
-
     /// ボタンが現れるまで待つ。見つからない場合は詳細画面を少しスクロールして再確認する
     /// （LazyVStack は画面外の行を accessibility tree に載せないため）。
     @discardableResult
     private func waitForButton(_ element: XCUIElement, timeout: TimeInterval, swipes: Int) -> Bool {
         if element.waitForExistence(timeout: timeout) { return true }
         for _ in 0..<swipes {
-            app.swipeUp()
+            dragUp()
             if element.waitForExistence(timeout: 4) { return true }
         }
         return element.exists
@@ -335,29 +362,67 @@ final class RecordUITests: XCTestCase {
         guard card.exists else { return false }
         if card.isHittable {
             card.tap()
-            if waitForDetail(timeout: 12) { return true }
+            if waitForDetail(timeout: 10) { return true }
         }
-        // まだなら「画面内に見えている部分」を座標タップする（事前スクロールはしない）。
-        if tapVisiblePortion(of: card), waitForDetail(timeout: 12) { return true }
-        return false
+        return tapVisiblePortion(of: card)
     }
 
-    /// カードとタップ可能領域の重なりの中央を座標タップする。
-    /// カード中心は画面外を指すことが多い（ホームはカード上部に検索欄などがあり、
-    /// カードが画面外へはみ出す）ため、実際に見えている範囲の中央を狙う。
+    /// カードの「見えている部分」を座標タップする。
+    ///
+    /// カード中心は画面外を指すことが多く、また中央付近は他の要素（キーボード等）に
+    /// 掛かることがあるため、上端寄り → 中央の順に試す。
     @discardableResult
     private func tapVisiblePortion(of card: XCUIElement) -> Bool {
         guard card.exists else { return false }
         let visible = card.frame.intersection(safeContentFrame)
-        guard !visible.isNull, visible.width > 40, visible.height > 40 else { return false }
-        // 上部バー / 下部タブに掛からないよう、タップ可能領域内に収める。
+        guard !visible.isNull, visible.width > 40, visible.height > 20 else { return false }
         let x = visible.midX
-        let y = min(max(visible.midY, safeContentFrame.minY + 40), safeContentFrame.maxY - 40)
-        app.coordinate(withNormalizedOffset: .zero)
-            .withOffset(CGVector(dx: x, dy: y))
-            .tap()
-        return true
+        for y in [visible.minY + 24, visible.midY] {
+            let clamped = min(max(y, safeContentFrame.minY + 8), safeContentFrame.maxY - 8)
+            app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: x, dy: clamped))
+                .tap()
+            if waitForDetail(timeout: 8) { return true }
+        }
+        return false
     }
+
+    /// 画面の上寄りを下から上へドラッグしてリストを 1 画面弱送る。
+    /// `swipeUp()` は画面中央〜下部を使うためキーボード等に奪われることがある。
+    private func dragUp(fromY: CGFloat = 470, toY: CGFloat = 200) {
+        let mid = app.frame.midX
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        origin.withOffset(CGVector(dx: mid, dy: fromY))
+            .press(forDuration: 0.08, thenDragTo: origin.withOffset(CGVector(dx: mid, dy: toY)))
+    }
+
+    /// ホームのリストを下へ送る。
+    private func scrollHome() {
+        dragUp()
+    }
+
+    /// 旅程詳細の本文が読み込まれるまで待ち、作者表示（診断用の文字列）を返す。
+    private func waitDetailOwner(timeout: TimeInterval) -> String {
+        let by = app.staticTexts
+            .matching(NSPredicate(format: "label BEGINSWITH %@", "by "))
+            .firstMatch
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if by.exists { return by.label }
+            if app.staticTexts["旅程が見つかりません。"].exists { return "(旅程が見つかりません)" }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        return "(不明)"
+    }
+
+    /// 失敗の切り分け用に、画面の状態（キーボード/アラート/要素ツリー）をログへ残す。
+    private func dumpState(_ label: String) {
+        print("[RecordUITests] === \(label) ===")
+        print("[RecordUITests] cards:\n\(cardSummary())")
+        print("[RecordUITests] keyboards=\(app.keyboards.count) alerts=\(app.alerts.count) sheets=\(app.sheets.count)")
+        print("[RecordUITests] tree:\n\(String(app.debugDescription.prefix(8000)))")
+    }
+
 
     /// いまツリーに載っている planCard のうち、いちばん上に見えているもの。
     /// スクロールでリストが動くとインデックスがずれるため、常に「見えている先頭」を対象にする。
