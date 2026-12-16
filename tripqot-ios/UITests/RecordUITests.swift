@@ -255,7 +255,7 @@ final class RecordUITests: XCTestCase {
     @discardableResult
     private func openPlanCard(index: Int) -> Bool {
         let cards = app.buttons.matching(identifier: "planCard")
-        guard waitUntil(timeout: 120) { cards.count > index } else {
+        guard waitUntil(timeout: 120, { cards.count > index }) else {
             return false
         }
         tapElement(cards.element(boundBy: index))
