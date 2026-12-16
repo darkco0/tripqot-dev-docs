@@ -109,12 +109,12 @@ final class RecordUITests: XCTestCase {
         openHomeTab()
 
         let hide = app.buttons["非公開"]
-        // 先頭のカードが admin 自身の旅程だと「非公開」が出ないため、数枚試す。
-        for index in 0..<3 {
+        // 「非公開」は他人の公開旅程でだけ出る（admin 自身の旅程では出ない）ため、数枚試す。
+        for index in 0..<5 {
             guard openPlanCard(index: index) else { break }
             // 詳細を開けたかを戻るボタンの出現で確認する（開けていないと「非公開」も出ない）。
             guard app.buttons["backButton"].waitForExistence(timeout: 45) else { continue }
-            if hide.waitForExistence(timeout: 20) { break }
+            if hide.waitForExistence(timeout: 30) { break }
             tapWhenReady(app.buttons["backButton"])
         }
         XCTAssertTrue(hide.exists, "管理者用の「非公開」ボタンが表示されませんでした")
@@ -281,25 +281,25 @@ final class RecordUITests: XCTestCase {
         )
     }
 
-    /// 要素が「実際にタップできる領域」と重なるまでスクロールする。
+    /// 要素が画面内に入るまでスクロールする。
     ///
-    /// 旅程カードは画面より縦に長く、全高を画面内に収めることはできない。そのため
-    /// 「要素全体が収まるまで」ではなく「タップ可能領域と重なるまで」を目標にする。
+    /// 上部バー（戻るボタン等）や下部タブの要素は元から画面内にあるため、
+    /// ここではスクロールしない。画面外に完全に出ている場合だけスワイプする。
     private func bringIntoView(_ element: XCUIElement, maxSwipes: Int = 8) {
         guard element.exists else { return }
+        let screen = app.frame
         var previous = CGRect.null
         for _ in 0..<maxSwipes {
             let frame = element.frame
-            let content = safeContentFrame
-            // タップ可能領域と重なっていれば良い。
-            if frame.maxY > content.minY && frame.minY < content.maxY {
+            // 画面内に少しでも入っていればスクロール不要。
+            if frame.maxY > screen.minY && frame.minY < screen.maxY {
                 return
             }
-            if frame.maxY <= content.minY {
-                // 要素は領域より上にある → 下へスクロール（下スワイプ）。
+            if frame.maxY <= screen.minY {
+                // 要素は画面より上にある → 下へスクロール（下スワイプ）。
                 app.swipeDown()
             } else {
-                // 要素は領域より下にある → 上へスクロール（上スワイプ）。
+                // 要素は画面より下にある → 上へスクロール（上スワイプ）。
                 app.swipeUp()
             }
             // スワイプしても位置が変わらないなら、それ以上スワイプしても無駄。
@@ -321,24 +321,40 @@ final class RecordUITests: XCTestCase {
     /// 画面外を指してしまうため）。
     private func tapElement(_ element: XCUIElement, timeout: TimeInterval = 30) {
         XCTAssertTrue(element.waitForExistence(timeout: timeout), "要素が見つかりません")
-        bringIntoView(element)
 
+        // 通常のボタン（戻るボタン等）はそのままタップできる。
         if element.isHittable {
             element.tap()
             return
         }
 
+        // 画面外に完全に出ている場合だけスクロールして再判定する。
+        bringIntoView(element)
+        if element.isHittable {
+            element.tap()
+            return
+        }
+
+        // SwiftUI の大きな Button は isHittable=false（中心が画面外）になるため座標タップする。
         let frame = element.frame
-        guard frame.height > 0 else {
+        guard frame.height > 0, frame.width > 0 else {
             element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             return
         }
+        let screen = app.frame
         let content = safeContentFrame
         let top = max(frame.minY, content.minY)
         let bottom = min(frame.maxY, content.maxY)
-        let y = bottom > top ? (top + bottom) / 2 : min(max(frame.midY, content.minY), content.maxY)
-        let dy = (y - frame.minY) / frame.height
-        element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: min(max(dy, 0.01), 0.99))).tap()
+        let targetY: CGFloat
+        if bottom > top {
+            // 要素と「タップ可能領域」の重なりの中央。
+            targetY = (top + bottom) / 2
+        } else {
+            // 上部バー / 下部タブなど安全領域の外にある要素は、要素自身の中央（画面内）を狙う。
+            targetY = min(max(frame.midY, screen.minY + 4), screen.maxY - 4)
+        }
+        let dy = (targetY - frame.minY) / frame.height
+        element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: min(max(dy, 0.02), 0.98))).tap()
     }
 
     @discardableResult
