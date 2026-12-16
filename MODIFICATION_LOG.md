@@ -3,6 +3,28 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-16 — 発版：通報を管理者(admin)のアプリ内通知に表示・Android 1.1.10 / iOS 1.0.5（本番デプロイ）
+
+- 版本：Android `versionCode 30` / `versionName 1.1.10`、iOS `MARKETING_VERSION 1.0.5`（build 58、CI run #58）
+- 范围：バックエンド（app）+ Web + Android + iOS
+- 内容：
+  1. **通報が admin に届かない（bug）の恒久対応（方案A：アプリ内通知）**：通報の受付は従来どおり `createUserRequest(username="admin", abstract="【通報】…")` だが、admin 側に通知が出ない問題を解消。DynamoDB ストリーム経由で admin へアプリ内通知（`NotificationFromApp`、新 type=`report`）を書き込む。
+     - バックエンド [`notifyRequestToSlack/src/index.js`](app/amplify/backend/function/notifyRequestToSlack/src/index.js)：ストリームハンドラで `【通報】` 接頭辞の INSERT を検出し、`detail` から通報者名（`通報者: …`）と被通報旅程 URL（`…/{owner}/trips/{planId}`）を抽出。`username=admin` / `type=report` / `fromUsername` / `fromTripPlanID`(`owner:tripPlanID`) で `NotificationFromApp` に put。CloudFormation テンプレートへ `API_TRIPQOTAPP_NOTIFICATIONFROMAPPTABLE_NAME`(`_ARN`) と DynamoDB Put 権限を追加、[`function-parameters.json`](app/amplify/backend/function/notifyRequestToSlack/function-parameters.json) に storage `create` 権限。
+     - 読み出し [`listNotificationsFromApp/src/index.js`](app/amplify/backend/function/listNotificationsFromApp/src/index.js)：`report` を無条件で返却し、被通報旅程名・通報者の表示名/アイコンを付与。
+     - Web [`user-notification.tsx`](app/src/components/user-page/user-notification.tsx) / [`i18n.yaml`](app/public/locales/i18n.yaml)：`report` の表示（通報アイコン・被通報旅程リンク・通報者）と文言（ja「通報」「…さんが通報しました」）を追加。
+     - Android [`NotificationsScreen.kt`](tripqot-android/app/src/main/java/com/tripqot/app/ui/NotificationsScreen.kt) / iOS [`NotificationsView.swift`](tripqot-ios/Features/Notifications/NotificationsView.swift)：`report` のタイトル/本文/アイコン/色/タップ遷移（旅程詳細）を追加。
+  2. **版本号 bump**：Android `versionCode` 29→**30** / `versionName` 1.1.9→**1.1.10**；iOS `MARKETING_VERSION` 1.0.4→**1.0.5**。
+  3. **网站 APK 直链の同期**：`play-store-assets/version.json` を `{"versionCode":30,"versionName":"1.1.10"}` へ更新。
+- 検証：
+  - バックエンド/Web：app リポジトリ commit `d02b539` を `prod → main`（CodeCommit `tripqot-app`）へ push → Amplify **本番ビルド**で反映。
+  - Android：`tripqot-android` にて `gradlew :app:bundleRelease :app:assembleRelease -x lintVitalRelease -x lintVitalReportRelease --no-daemon` → **BUILD SUCCESSFUL**（AAB 8.08 MB / APK 5.36 MB）。
+  - iOS：`ios-release.yml` の `build` job **CI run #57**（commit `9f80697`）→ **success**。
+- 発版結果：
+  - **Android 1.1.10** → Play Console `alpha`（closed testing）へアップロード、`status=completed`（versionCode 30、sha256 `c17a1a0e05d410c55c6d56e8e38d8bcce670e9b6d0ad7e4cf5c0ac0cef1468a4`）。スクリプト [`upload_alpha_1110_apk.py`](play-store-assets/upload_alpha_1110_apk.py)（新規）。tester opt-in：`https://play.google.com/apps/testing/com.tripqot.apk`。
+  - **网站 APK**：`aws s3 cp …app-release.apk` を `s3://tripqot.com/apk/tripqot.apk` と `s3://www.tripqot.com/apk/tripqot.apk` へ（`no-cache`）、CloudFront 失効（`E187YS7HKSIUXA` / `E1CQ23WZIRA52S`、path `/apk/tripqot.apk`）。
+  - **iOS 1.0.5** → `ios-release.yml` を `workflow_dispatch task=testflight`（**CI run #58**）で実行し TestFlight へアップロード。build 番号は CI `GITHUB_RUN_NUMBER`（=58）。
+- 备注：Android の `production` への昇格は tester の alpha 検収後に実施（`AGENT_PROJECT_RULES.md` §3 の鉄律：先に alpha で `completed` → 検収 → production）。
+
 ## 2026-12-16 — 発版：Android 1.1.9 を Play alpha へ、iOS 1.0.4 を TestFlight へ（作者名の空表示・国タグ表示の修正）
 
 - 版本：Android `versionCode 29` / `versionName 1.1.9`、iOS `MARKETING_VERSION 1.0.4`
