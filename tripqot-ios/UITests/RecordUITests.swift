@@ -83,15 +83,17 @@ final class RecordUITests: XCTestCase {
         registerFreshUserAndSignIn()
         openHomeTab()
 
-        openPlanCard(index: 0)
-        // 旅程詳細が開けたことを戻るボタンの出現で確認する（開けていないと通報リンクも出ない）。
+        // 実際に見えているカードを開く（LazyVStack の都合で index:0 は画面外のことがある）。
         XCTAssertTrue(
-            app.buttons["backButton"].waitForExistence(timeout: 60),
-            "旅程詳細を開けませんでした"
+            openVisiblePlanDetail(),
+            "旅程詳細を開けませんでした。カード: \(cardSummary())"
         )
 
         let report = app.buttons["通報"]
-        XCTAssertTrue(report.waitForExistence(timeout: 90), "「通報」リンクが表示されませんでした")
+        XCTAssertTrue(
+            waitForButton(report, timeout: 90, swipes: 3),
+            "「通報」リンクが表示されませんでした（\(detailStateText())）"
+        )
         tapWhenReady(report)
 
         chooseReportReason("誹謗中傷・嫌がらせ")
@@ -115,31 +117,34 @@ final class RecordUITests: XCTestCase {
         // タップできない原因の切り分け用に、ホームのカード状態をログへ残す。
         dumpState("ホーム到着直後")
 
-        // 「非公開」ボタンは他人の公開/限定公開の旅程でだけ出る。
-        // 管理者の「新着」先頭が非公開旅程のこともあるため、上から順にカードを開いて
-        // 「非公開」が出る旅程を探す（開けなかった／対象外なら下へスクロールして次へ）。
+        // 「非公開」ボタンは他人の公開・限定公開の旅程にだけ出る。
+        // 管理者の「新着」一覧は非公開旅程も含むため、公開旅程しか返らない
+        // 都道府県検索で一覧を切り替えてから、確実に対象を探す。
+        searchPublicPlansByPrefecture("東京都")
+
         let hide = app.buttons["非公開"]
+        let report = app.buttons["通報"]
         var tried: [String] = []
         var found = false
 
-        for attempt in 0..<10 {
+        for _ in 0..<10 {
             guard let card = topVisibleCard() else {
                 scrollHome()
                 continue
             }
             let label = String(card.label.prefix(24))
             if openCard(card) {
-                // 詳細の本文（「by ○○」 or 「旅程が見つかりません。」）が出るまで待つ。
-                let owner = waitDetailOwner(timeout: 20)
-                tried.append("\(label) → \(owner)")
-                if hide.exists || waitForButton(hide, timeout: 15, swipes: 2) {
+                // 他人の旅程の詳細が読み込まれると「通報」リンクが出る。
+                let loaded = waitForButton(report, timeout: 25, swipes: 2)
+                if loaded, hide.exists || waitForButton(hide, timeout: 12, swipes: 2) {
+                    tried.append("\(label) → 詳細OK・非公開あり")
                     found = true
                     break
                 }
+                tried.append("\(label) → \(loaded ? "詳細OK・非公開なし" : "詳細NG(\(detailStateText()))")")
                 tapWhenReady(app.buttons["backButton"])
             } else {
                 tried.append("\(label) → 開けず rect=\(card.frame)")
-                if attempt == 0 { dumpState("1回目のタップ後") }
             }
             scrollHome()
         }
@@ -345,14 +350,17 @@ final class RecordUITests: XCTestCase {
         tab.tap()
     }
 
-    /// ホームの旅程カード（PlanOverviewCard）をインデックス指定で開く。開けたら true。
+    /// いま見えている旅程カードを上から順に開き、詳細（戻るボタン）が出たら true。
+    ///
+    /// `element(boundBy:)` で index 指定すると LazyVStack が保持している画面外のカードを
+    /// 掴んでしまい、タップが空振りする（見えている先頭は `topVisibleCard()` で選ぶ）。
     @discardableResult
-    private func openPlanCard(index: Int) -> Bool {
-        let cards = app.buttons.matching(identifier: "planCard")
-        guard waitUntil(timeout: 120, { cards.count > index }) else {
-            return false
+    private func openVisiblePlanDetail(maxAttempts: Int = 8) -> Bool {
+        for _ in 0..<maxAttempts {
+            if let card = topVisibleCard(), openCard(card) { return true }
+            scrollHome()
         }
-        return openCard(cards.element(boundBy: index))
+        return false
     }
 
     /// カードを開く。SwiftUI の大きな Button は中心が画面外だと `isHittable=false` になり、
@@ -402,18 +410,41 @@ final class RecordUITests: XCTestCase {
         dragUp()
     }
 
-    /// 旅程詳細の本文が読み込まれるまで待ち、作者表示（診断用の文字列）を返す。
-    private func waitDetailOwner(timeout: TimeInterval) -> String {
-        let by = app.staticTexts
-            .matching(NSPredicate(format: "label BEGINSWITH %@", "by "))
-            .firstMatch
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if by.exists { return by.label }
-            if app.staticTexts["旅程が見つかりません。"].exists { return "(旅程が見つかりません)" }
-            Thread.sleep(forTimeInterval: 0.5)
+    /// 都道府県検索で「公開旅程だけ」の一覧へ切り替える。
+    ///
+    /// 管理者の「新着」一覧は非公開旅程も含むため、そのままでは「非公開」ボタンの出る
+    /// 旅程（他人の公開・限定公開）に当たらないことがある。都道府県検索は公開旅程しか
+    /// 返らないので、ここで一覧を置き換える。結果が得られない場合は何もせず元の一覧を使う。
+    private func searchPublicPlansByPrefecture(_ prefecture: String) {
+        guard app.buttons["都道府県"].waitForExistence(timeout: 20) else { return }
+        tapWhenReady(app.buttons["都道府県"])
+
+        // ピッカー（シート）のリスト項目はボタン／静的テキストのどちらでも拾う。
+        let asButton = app.buttons[prefecture]
+        if asButton.waitForExistence(timeout: 20) {
+            tapWhenReady(asButton)
+        } else if app.staticTexts[prefecture].waitForExistence(timeout: 10) {
+            tapWhenReady(app.staticTexts[prefecture])
+        } else {
+            if app.buttons["閉じる"].exists { tapWhenReady(app.buttons["閉じる"]) }
+            return
         }
-        return "(不明)"
+
+        // 検索結果のカードが出るまで待つ。出なければ元の一覧のまま進む。
+        let cards = app.buttons.matching(identifier: "planCard")
+        if waitUntil(timeout: 60, { cards.count > 0 }) { return }
+        if app.buttons["検索をクリア"].exists { tapWhenReady(app.buttons["検索をクリア"]) }
+    }
+
+    /// 詳細画面が読み込めなかった時の手がかりになる文言を返す（診断用）。
+    /// 表示中のテキストをそのまま返すので、エラー文言（旅程を表示できませんでした 等）も拾える。
+    private func detailStateText() -> String {
+        let texts = app.staticTexts.allElementsBoundByIndex
+            .filter { $0.exists }
+            .map { $0.label }
+            .filter { !$0.isEmpty }
+        if texts.isEmpty { return "画面不明" }
+        return String(texts.joined(separator: "|").prefix(200))
     }
 
     /// 失敗の切り分け用に、画面の状態（キーボード/アラート/要素ツリー）をログへ残す。
