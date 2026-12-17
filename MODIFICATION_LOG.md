@@ -3,6 +3,20 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-17 — iOS：アカウント画面の旅程リストが右にずれる（中央寄せされない）問題を修正
+
+- 版本：変更なし（iOS `MARKETING_VERSION 1.0.5` のまま。ソースのみ。CI `build` 番号で判別）
+- 范围：iOS
+- 现象：「アカウント」画面で旅程リストなど縦コンテンツが右にずれ、左右の余白が非対称（中央寄せされない）。
+- 原因：[`AccountView.swift`](tripqot-ios/Features/Account/AccountView.swift) の `AccountProfileContent` /
+  `AccountSignInContent` で `GeometryReader` を外枠に使い、`VStack` に `.frame(width: geo.size.width)` を
+  掛けていたため、内容幅が親と一致せず横位置がずれていた（`f3c7c64` で導入）。
+- 内容：両コンテンツの外枠 `GeometryReader` を削除し、`VStack` を
+  `.frame(maxWidth: .infinity, alignment: .leading)` に変更。挙動が正しい
+  [`UserPageView.swift`](tripqot-ios/Features/UserPage/UserPageView.swift) と同じ構成（`ScrollView` +
+  `maxWidth` 全幅・中央寄せ）に統一。
+- 验证：iOS シミュレータにて「アカウント」画面の旅程リストが中央寄せ・左右余白均等になることを確認。
+
 ## 2026-12-17 — iOS：写真拡大表示の「×」ボタンのタップ領域が狭く閉じられない問題を修正
 
 - 版本：変更なし（iOS `MARKETING_VERSION 1.0.5` のまま。ソースのみ。CI `build` 番号で判別。TestFlight 再配信）
