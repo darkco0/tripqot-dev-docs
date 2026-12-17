@@ -902,7 +902,9 @@ final class AppState {
         do {
             var loaded: TripPlan?
             if isMine || isAdmin {
-                loaded = try await repo.getTripPlan(username: owner, tripPlanID: planId)
+                // 管理者が他人の旅程を開くと getTripPlan(owner限定) は Unauthorized で失敗する。
+                // 失敗/未取得でも公開用クエリにフォールバックできるよう try? で受ける。
+                loaded = try? await repo.getTripPlan(username: owner, tripPlanID: planId)
                 if loaded == nil {
                     loaded = try await repo.getPublishedTripPlan(
                         username: owner,
