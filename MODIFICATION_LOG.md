@@ -3,6 +3,17 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-17 — iOS：写真拡大表示の「×」ボタンのタップ領域が狭く閉じられない問題を修正
+
+- 版本：変更なし（iOS `MARKETING_VERSION 1.0.5` のまま。ソースのみ。CI `build` 番号で判別。TestFlight 再配信）
+- 范围：iOS
+- 现象：旅程詳細で写真を開いた拡大表示（`EnlargePhotosView`）で、左上の「×」ボタンが
+  アイコンサイズ（約 13pt）しかタップ領域がなく、押しにくく／押せず、拡大表示を閉じられない。
+- 内容：[`AppComponents.swift`](tripqot-ios/Core/UI/AppComponents.swift) の閉じるボタンに
+  44×44pt の `frame` と `contentShape(Rectangle())` を付与し、iOS HIG 推奨の最小タップ領域を確保。
+  あわせてアイコンを `xmark`（20pt / semibold）に調整し、`buttonStyle(.plain)` を付与。
+- 验证：CI `deploy_testflight` でアップロードした TestFlight ビルドにて、左上「×」で確実に閉じられることを確認。
+
 ## 2026-12-16 — iOS：App Store 審査提出用の操作録画（登録 / 退会 / 通報 / 屏蔽）を GitHub Actions で自動生成
 
 - 版本：変更なし（iOS 1.0.5 のまま。ソースのみ）

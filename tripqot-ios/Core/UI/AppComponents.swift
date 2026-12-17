@@ -373,8 +373,13 @@ struct EnlargePhotosView: View {
             VStack {
                 HStack(spacing: 8) {
                     Button(action: onClose) {
-                        Image(systemName: "xmark").foregroundStyle(.white)
+                        Image(systemName: "xmark")
+                            .font(.system(size: 20, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                     Text(headerText).foregroundStyle(.white).font(.subheadline.weight(.semibold))
                     Spacer()
                 }
