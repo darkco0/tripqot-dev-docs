@@ -236,9 +236,10 @@ final class RecordUITests: XCTestCase {
     private func dismissPasswordSavePrompt(timeout: TimeInterval) {
         let labels = ["Not Now", "後で", "保存しない", "今はしない"]
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let targets: [XCUIApplication] = [app, springboard]
         let deadline = Date().addingTimeInterval(timeout)
         repeat {
-            for target in [app, springboard] {
+            for target in targets {
                 for label in labels {
                     let button = target.buttons[label]
                     if button.exists {
