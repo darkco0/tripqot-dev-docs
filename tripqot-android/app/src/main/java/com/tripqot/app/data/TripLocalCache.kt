@@ -15,12 +15,19 @@ object TripLocalCache {
     private const val TAG = "TripLocalCache"
     private const val DETAIL_DIR = "trip_detail_cache"
     private const val MAP_DIR = "trip_route_map_cache"
+    private const val TRANS_DIR = "trip_translation_cache"
     /** 2週間 */
     private const val TTL_MS = 14L * 24 * 60 * 60 * 1000
     private val gson = SafeGson.instance
 
     data class DetailPayload(
         val savedAt: Long = System.currentTimeMillis(),
+        val plan: TripPlan? = null,
+    )
+
+    data class TranslationPayload(
+        val savedAt: Long = System.currentTimeMillis(),
+        val lang: String? = null,
         val plan: TripPlan? = null,
     )
 
@@ -68,6 +75,42 @@ object TripLocalCache {
             prune(context)
         } catch (e: Exception) {
             Log.w(TAG, "saveDetail failed", e)
+        }
+    }
+
+    /** 指定言語へ翻訳済みの旅程を読み込む。言語不一致・期限切れは null を返す */
+    fun loadTranslation(context: Context, owner: String, planId: String, lang: String): TripPlan? {
+        prune(context)
+        return try {
+            val file = transFile(context, owner, planId, lang)
+            if (!file.exists()) return null
+            val payload = gson.fromJson(file.readText(), TranslationPayload::class.java) ?: return null
+            if (isExpired(payload.savedAt)) {
+                file.delete()
+                return null
+            }
+            if (payload.lang != lang) return null
+            payload.plan
+        } catch (e: Exception) {
+            Log.w(TAG, "loadTranslation failed", e)
+            null
+        }
+    }
+
+    /** 指定言語へ翻訳済みの旅程を保存する */
+    fun saveTranslation(context: Context, owner: String, planId: String, lang: String, plan: TripPlan) {
+        if (owner.isBlank() || planId.isBlank() || lang.isBlank()) return
+        try {
+            val dir = File(context.filesDir, TRANS_DIR).also { it.mkdirs() }
+            val file = File(dir, transFileName(owner, planId, lang))
+            file.writeText(
+                gson.toJson(
+                    TranslationPayload(savedAt = System.currentTimeMillis(), lang = lang, plan = plan),
+                ),
+            )
+            prune(context)
+        } catch (e: Exception) {
+            Log.w(TAG, "saveTranslation failed", e)
         }
     }
 
@@ -129,6 +172,7 @@ object TripLocalCache {
         val now = System.currentTimeMillis()
         pruneDir(File(context.filesDir, DETAIL_DIR), now)
         pruneDir(File(context.filesDir, MAP_DIR), now)
+        pruneDir(File(context.filesDir, TRANS_DIR), now)
     }
 
     private fun pruneDir(dir: File, now: Long) {
@@ -166,8 +210,14 @@ object TripLocalCache {
     private fun mapFile(context: Context, planId: String): File =
         File(File(context.filesDir, MAP_DIR).also { it.mkdirs() }, mapFileName(planId))
 
+    private fun transFile(context: Context, owner: String, planId: String, lang: String): File =
+        File(File(context.filesDir, TRANS_DIR).also { it.mkdirs() }, transFileName(owner, planId, lang))
+
     private fun detailFileName(owner: String, planId: String): String =
         "${safe(owner)}__${safe(planId)}.json"
+
+    private fun transFileName(owner: String, planId: String, lang: String): String =
+        "${safe(owner)}__${safe(planId)}__${safe(lang)}.json"
 
     private fun mapFileName(planId: String): String = "${safe(planId)}.json"
 

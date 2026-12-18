@@ -161,9 +161,25 @@ private fun SettingRow(label: String, onClick: () -> Unit) {
 
 // ------------------------------------------------------------ 運営からのお知らせ
 
+/**
+ * Web版 components/utils.tsx の formatDateMdhs と同じ形式で日時を整形する。
+ * 同年は "mon/d h:min"、跨年は "y/mon/d h:min"。(BbsScreen.kt と同じ実装)
+ */
+private fun formatDateMdhs(datestr: String?): String {
+    if (datestr.isNullOrBlank()) return ""
+    val dt = try {
+        java.time.Instant.parse(datestr).atZone(java.time.ZoneId.systemDefault())
+    } catch (_: Exception) {
+        return ""
+    }
+    val now = java.time.ZonedDateTime.now()
+    val prefix = if (dt.year == now.year) "" else "${dt.year}/"
+    return "$prefix${dt.monthValue}/${dt.dayOfMonth} ${dt.hour}:%02d".format(dt.minute)
+}
+
 @Composable
 fun NoticesScreen(vm: AppViewModel) {
-    LaunchedEffect(Unit) { vm.loadNotices() }
+    LaunchedEffect(Unit) { vm.loadAnnounceTopics() }
 
     Column(
         modifier = Modifier
@@ -172,17 +188,30 @@ fun NoticesScreen(vm: AppViewModel) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (vm.noticesBusy && vm.notices.isEmpty()) {
+        if (vm.announceBusy && vm.announceTopics.isEmpty()) {
             LoadingRow(t("common_loading"))
         }
-        vm.noticesError?.let { ErrorText(it) }
+        vm.announceError?.let { ErrorText(it) }
 
-        if (!vm.noticesBusy && vm.notices.isEmpty() && vm.noticesError == null) {
+        if (!vm.announceBusy && vm.announceTopics.isEmpty() && vm.announceError == null) {
             Text(t("notices_empty"), style = MaterialTheme.typography.bodySmall)
         }
 
-        vm.notices.forEach { notice ->
-            Card(modifier = Modifier.fillMaxWidth()) {
+        vm.announceTopics.forEach { topic ->
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        vm.navigate(
+                            AppRoute.BbsTopic(
+                                channelId = AppViewModel.CNL_ANNOUNCE,
+                                ownername = topic.ownername ?: "",
+                                topicId = topic.topicId ?: "",
+                                topicTitle = topic.topic ?: "",
+                            ),
+                        )
+                    },
+            ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -190,17 +219,12 @@ fun NoticesScreen(vm: AppViewModel) {
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
-                        text = notice.translatedTitle?.takeIf { it.isNotBlank() } ?: notice.title ?: "",
+                        text = topic.topic?.takeIf { it.isNotBlank() } ?: t("bbs_untitled"),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
-                    notice.notifyOn?.let {
+                    formatDateMdhs(topic.lastPostedOn).takeIf { it.isNotBlank() }?.let {
                         Text(it, style = MaterialTheme.typography.labelSmall)
-                    }
-                    val body = (notice.translatedBody?.takeIf { it.isNotEmpty() } ?: notice.bodies)
-                        ?.joinToString("\n")
-                    if (!body.isNullOrBlank()) {
-                        Text(body, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }

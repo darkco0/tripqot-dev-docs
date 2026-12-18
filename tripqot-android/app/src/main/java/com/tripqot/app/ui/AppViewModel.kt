@@ -41,7 +41,6 @@ import com.tripqot.app.data.model.SpotModel
 import com.tripqot.app.data.model.TripPlan
 import com.tripqot.app.data.model.TripPlanOverview
 import com.tripqot.app.data.model.TripPlanPhoto
-import com.tripqot.app.data.model.TranslatedNtfFromMng
 import com.tripqot.app.data.model.UserComment
 import com.tripqot.app.data.model.UserProfile
 import com.tripqot.app.data.model.UserStatistics
@@ -1345,6 +1344,14 @@ class AppViewModel : ViewModel() {
         clearTranslation()
         closeSpotComments()
 
+        // 設定言語へ翻訳済みのキャッシュがあれば先に適用(再度開いた時に翻訳内容を直接表示)
+        runCatching {
+            TripLocalCache.loadTranslation(TripqotApplication.instance, owner, planId, appLanguage)
+        }.getOrNull()?.let {
+            translatedPlan = it
+            translateTarget = appLanguage
+        }
+
         // 端末キャッシュを先に表示し、バックグラウンドで最新化する
         val cached = runCatching {
             TripLocalCache.loadDetail(TripqotApplication.instance, owner, planId)
@@ -1353,6 +1360,7 @@ class AppViewModel : ViewModel() {
             detailPlan = cached
             detailBusy = false
             loadSpotCommentCounts(owner, planId)
+            maybeAutoTranslate(owner, planId, accessCode, cached)
             // キャッシュ表示でも開いた時点で閲覧数を数える(Web版 [tripPlanID].tsx と同じ)。
             refreshDetailInBackground(owner, planId, accessCode, countView = true)
             return
@@ -1367,6 +1375,7 @@ class AppViewModel : ViewModel() {
                 if (loaded != null) {
                     persistDetailCache(loaded)
                     loadSpotCommentCounts(owner, planId)
+                    maybeAutoTranslate(owner, planId, accessCode, loaded)
                     // 閲覧数のインクリメント(Web版 [tripPlanID].tsx と同じく本人以外の閲覧時のみ)。
                     if (owner != username) {
                         runCatching { repo.addTripPlanViews(owner, planId) }
@@ -1378,6 +1387,48 @@ class AppViewModel : ViewModel() {
                 detailBusy = false
             }
         }
+    }
+
+    /**
+     * 旅程が設定言語と異なる場合のみバックグラウンドでAI翻訳する。
+     * 同一言語(誤翻訳防止含む)や既に訳がある場合は何もしない。
+     */
+    private fun maybeAutoTranslate(owner: String, planId: String, accessCode: String?, plan: TripPlan?) {
+        if (plan == null) return
+        if (translateBusy) return
+        if (translatedPlan != null) return
+        if (!shouldAutoTranslate(plan)) return
+        translatePlan(owner, planId, accessCode, appLanguage)
+    }
+
+    /** zh 系は全て zh に正規化する */
+    private fun normalizeLang(code: String): String = if (code.startsWith("zh")) "zh" else code
+
+    /**
+     * 本文の言語を簡易判定する(クライアント側のみ、バックエンドは変更しない)。
+     * かな→ja、ハングル→ko、漢字のみ/空→ja(本プラットフォームの正文は日本語中心)、
+     * それ以外→en。
+     */
+    private fun detectLang(text: String): String {
+        if (text.isEmpty()) return "ja"
+        if (text.any { it in '\u3040'..'\u30FF' }) return "ja"
+        if (text.any { it in '\uAC00'..'\uD7A3' }) return "ko"
+        if (text.any { it in '\u4E00'..'\u9FFF' }) return "ja"
+        return "en"
+    }
+
+    /** 旅程本文をサンプリングして、設定言語と異なる場合のみ翻訳対象とする */
+    private fun shouldAutoTranslate(plan: TripPlan): Boolean {
+        val sb = StringBuilder()
+        plan.tripPlanName?.let { sb.append(it).append('\n') }
+        plan.description?.let { sb.append(it).append('\n') }
+        plan.routes?.forEach { route ->
+            route.spots?.forEach { spot ->
+                spot.name?.let { sb.append(it).append('\n') }
+                spot.note?.let { sb.append(it).append('\n') }
+            }
+        }
+        return detectLang(sb.toString()) != normalizeLang(appLanguage)
     }
 
     /**
@@ -1398,6 +1449,7 @@ class AppViewModel : ViewModel() {
                 detailPlan = loaded
                 persistDetailCache(loaded)
                 loadSpotCommentCounts(owner, planId)
+                maybeAutoTranslate(owner, planId, accessCode, loaded)
                 if (countView && owner != username) {
                     runCatching { repo.addTripPlanViews(owner, planId) }
                 }
@@ -1428,6 +1480,7 @@ class AppViewModel : ViewModel() {
                         TripLocalCache.invalidateMap(TripqotApplication.instance, planId)
                     }
                     loadSpotCommentCounts(owner, planId)
+                    maybeAutoTranslate(owner, planId, detailAccessCode, loaded)
                 }
             } catch (e: Exception) {
                 detailError = e.message ?: "旅程の読み込みに失敗しました"
@@ -1719,6 +1772,14 @@ class AppViewModel : ViewModel() {
                     ?: throw IllegalStateException(
                         "翻訳結果を取得できませんでした。公開旅程のみ翻訳できます。しばらくして再試行してください。",
                     )
+                // 翻訳結果を端末へキャッシュし、次回同じ言語で開いた時に再利用する
+                translatedPlan?.let { plan ->
+                    runCatching {
+                        TripLocalCache.saveTranslation(
+                            TripqotApplication.instance, owner, planId, target, plan,
+                        )
+                    }
+                }
             } catch (e: Exception) {
                 val msg = e.message?.takeIf { it.isNotBlank() } ?: "翻訳に失敗しました"
                 translateError = when {
@@ -3738,6 +3799,15 @@ class AppViewModel : ViewModel() {
         appLanguage = code
         settingsPrefs.edit().putString("app_language", code).apply()
         publishedCountries = emptyList()
+        // 言語が変わったら翻訳表示を解除し、表示中の旅程を新言語で翻訳し直す
+        clearTranslation()
+        detailPlan?.let { plan ->
+            val owner = plan.username
+            val planId = plan.tripPlanID
+            if (owner != null && planId != null) {
+                maybeAutoTranslate(owner, planId, detailAccessCode, plan)
+            }
+        }
     }
 
     var featureRequestBusy by mutableStateOf(false)
@@ -3745,7 +3815,7 @@ class AppViewModel : ViewModel() {
     var featureRequestMessage by mutableStateOf<String?>(null)
         private set
 
-    /** 機能要望/お問い合わせを送信(Web版 feature-request.tsx) */
+    /** 機能要望/お問い合わせを送信。匿名で掲示板の機能要望(改善)チャンネルへ投稿する */
     fun sendFeatureRequest(abstract: String, detail: String) {
         val user = username ?: run { featureRequestMessage = "ログインしてください"; return }
         if (abstract.isBlank()) {
@@ -3756,13 +3826,12 @@ class AppViewModel : ViewModel() {
         featureRequestMessage = null
         viewModelScope.launch {
             try {
-                repo.createUserRequest(
-                    mapOf(
-                        "username" to user,
-                        "requestID" to repo.newId(),
-                        "abstract" to abstract.trim(),
-                        "detail" to detail.trim(),
-                    ),
+                repo.postBbs(
+                    channelId = CNL_REQUEST,
+                    topic = abstract.trim(),
+                    content = detail.trim(),
+                    askAI = false,
+                    anonymous = true,
                 )
                 featureRequestMessage = "送信しました。ありがとうございます。"
             } catch (e: Exception) {
@@ -3806,24 +3875,32 @@ class AppViewModel : ViewModel() {
         withdrawalMessage = null
     }
 
-    var notices by mutableStateOf<List<TranslatedNtfFromMng>>(emptyList())
+    // -------------------------------------------------- 運営からのお知らせ(BBS announce チャンネル)
+
+    var announceTopics by mutableStateOf<List<BbsTopic>>(emptyList())
         private set
-    var noticesBusy by mutableStateOf(false)
+    var announceBusy by mutableStateOf(false)
         private set
-    var noticesError by mutableStateOf<String?>(null)
+    var announceError by mutableStateOf<String?>(null)
         private set
 
-    /** 運営からのお知らせ一覧を取得(Web版 notification-list.tsx) */
-    fun loadNotices() {
-        noticesBusy = true
-        noticesError = null
+    /** 運営からのお知らせ(BBS のお知らせチャンネルのトピック)を取得する */
+    fun loadAnnounceTopics() {
+        announceBusy = true
+        announceError = null
         viewModelScope.launch {
             try {
-                notices = repo.listTranslatedNtfsFromMng(target = appLanguage)
+                announceTopics = repo.listChannelTopics(
+                    channelId = CNL_ANNOUNCE,
+                    member = username != null,
+                ).sortedWith(
+                    compareByDescending<BbsTopic> { it.pinTop == true }
+                        .thenByDescending { it.lastPostedOn ?: "" },
+                )
             } catch (e: Exception) {
-                noticesError = e.message ?: "お知らせの読み込みに失敗しました"
+                announceError = e.message ?: "お知らせの読み込みに失敗しました"
             } finally {
-                noticesBusy = false
+                announceBusy = false
             }
         }
     }
@@ -4267,6 +4344,9 @@ class AppViewModel : ViewModel() {
 
         /** お知らせチャンネル。管理者のみ投稿可能(Web版 Constant.ts の cnlAnnounce と同じ) */
         const val CNL_ANNOUNCE = "announce"
+
+        /** 機能要望・改善チャンネル(Web版 Constant.ts の cnlRequest と同じ) */
+        const val CNL_REQUEST = "request"
 
         // Web版 TRIPPLAN_UPTYPE と同じ値
         const val UPTYPE_START = 1
