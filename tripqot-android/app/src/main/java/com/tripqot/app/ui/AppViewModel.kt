@@ -3726,11 +3726,17 @@ class AppViewModel : ViewModel() {
 
     // -------------------------------------------------- 言語 / 設定
 
-    var appLanguage by mutableStateOf("ja")
+    // 端末に保存した設定(言語など)。アプリ再起動後も選択言語を維持する。
+    private val settingsPrefs by lazy {
+        TripqotApplication.instance.getSharedPreferences("tripqot_settings", Context.MODE_PRIVATE)
+    }
+
+    var appLanguage by mutableStateOf(settingsPrefs.getString("app_language", "ja") ?: "ja")
         private set
 
     fun changeAppLanguage(code: String) {
         appLanguage = code
+        settingsPrefs.edit().putString("app_language", code).apply()
         publishedCountries = emptyList()
     }
 

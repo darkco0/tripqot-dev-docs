@@ -337,6 +337,7 @@ struct TimePickerField: View {
 // MARK: - 写真の拡大表示
 
 /// 写真の拡大表示。左右スワイプと「前へ/次へ」で切替（Android `EnlargePhotoDialog` 相当）。
+/// ダブルタップまたはピンチ(2本指)で拡大、拡大中はドラッグで移動できる。
 struct EnlargePhotosView: View {
     let app: AppState
     let planId: String?
@@ -354,16 +355,12 @@ struct EnlargePhotosView: View {
             if !photoIDs.isEmpty {
                 TabView(selection: $current) {
                     ForEach(Array(photoIDs.enumerated()), id: \.offset) { index, photoId in
-                        S3ImageView(
+                        ZoomablePhotoView(
                             app: app,
                             key: planId.map { "\($0)/\(photoId)" },
                             identityID: identityID,
-                            contentDescription: title,
-                            contentMode: .fit,
-                            background: .black,
-                            fill: false,
+                            title: title,
                         )
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .tag(index)
                     }
                 }
@@ -407,6 +404,90 @@ struct EnlargePhotosView: View {
         if let title, !title.isEmpty { parts.append(title) }
         if photoIDs.count > 1 { parts.append("\(current + 1) / \(photoIDs.count)") }
         return parts.joined(separator: "  ")
+    }
+}
+
+/// ピンチ/ダブルタップで拡大し、拡大中はドラッグで移動できる画像。
+/// 拡大中は透明オーバーレイでドラッグを捕捉し、ページャの左右スワイプを抑止する
+/// （Android 版の `userScrollEnabled = !pageZoomed` 相当）。
+private struct ZoomablePhotoView: View {
+    let app: AppState
+    let key: String?
+    let identityID: String?
+    let title: String?
+
+    @State private var scale: CGFloat = 1
+    @State private var baseScale: CGFloat = 1
+    @State private var offset: CGSize = .zero
+    @State private var baseOffset: CGSize = .zero
+
+    private let maxScale: CGFloat = 5
+
+    private var isZoomed: Bool { scale > 1.01 }
+
+    private var magnifyGesture: some Gesture {
+        MagnifyGesture()
+            .onChanged { value in
+                scale = min(max(baseScale * value.magnification, 1), maxScale)
+            }
+            .onEnded { _ in
+                baseScale = scale
+                if scale <= 1.01 { resetZoom() }
+            }
+    }
+
+    var body: some View {
+        ZStack {
+            S3ImageView(
+                app: app,
+                key: key,
+                identityID: identityID,
+                contentDescription: title,
+                contentMode: .fit,
+                background: .black,
+                fill: false,
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .scaleEffect(scale)
+            .offset(offset)
+            .simultaneousGesture(magnifyGesture)
+            .onTapGesture(count: 2) { toggleZoom() }
+
+            if isZoomed {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .simultaneousGesture(magnifyGesture)
+                    .gesture(
+                        DragGesture()
+                            .onChanged { value in
+                                offset = CGSize(
+                                    width: baseOffset.width + value.translation.width,
+                                    height: baseOffset.height + value.translation.height
+                                )
+                            }
+                            .onEnded { _ in baseOffset = offset }
+                    )
+                    .onTapGesture(count: 2) { toggleZoom() }
+            }
+        }
+    }
+
+    private func toggleZoom() {
+        withAnimation(.easeInOut(duration: 0.2)) {
+            if isZoomed {
+                resetZoom()
+            } else {
+                scale = 2.5
+                baseScale = 2.5
+            }
+        }
+    }
+
+    private func resetZoom() {
+        scale = 1
+        baseScale = 1
+        offset = .zero
+        baseOffset = .zero
     }
 }
 

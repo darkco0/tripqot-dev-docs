@@ -8,8 +8,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -70,6 +73,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -485,7 +489,8 @@ fun SpotThumbnail(
 
 /**
  * 写真の拡大表示。画像は画面高の約 60%、左右スワイプと「前へ/次へ」で切替。
- * ダブルタップでズーム、ズーム中のみパン/ピンチ（通常時はスワイプを妨げない）。
+ * ダブルタップまたはピンチ(2本指)でズーム。ズーム中はパン可能。
+ * 等倍時は 1 本指スワイプを消費せず、ページャの左右スワイプを妨げない。
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -549,6 +554,7 @@ fun EnlargePhotoDialog(
                                 translationX = offsetX,
                                 translationY = offsetY,
                             )
+                            // ダブルタップで拡大/等倍に切り替える。
                             .pointerInput(photoId) {
                                 detectTapGestures(
                                     onDoubleTap = {
@@ -562,24 +568,34 @@ fun EnlargePhotoDialog(
                                     },
                                 )
                             }
-                            .then(
-                                if (scale > 1.01f) {
-                                    Modifier.pointerInput(photoId, scale) {
-                                        detectTransformGestures { _, pan, zoom, _ ->
-                                            scale = (scale * zoom).coerceIn(1f, 5f)
-                                            if (scale <= 1f) {
+                            // ピンチ(2本指)は常時有効。1本指のパンはズーム中のみ消費し、
+                            // 等倍時はページャの左右スワイプを妨げない。
+                            .pointerInput(photoId) {
+                                awaitEachGesture {
+                                    awaitFirstDown(requireUnconsumed = false)
+                                    do {
+                                        val event = awaitPointerEvent()
+                                        val pointerCount = event.changes.count { it.pressed }
+                                        if (pointerCount >= 2 || scale > 1.01f) {
+                                            val zoomChange = event.calculateZoom()
+                                            val panChange = event.calculatePan()
+                                            val newScale = (scale * zoomChange).coerceIn(1f, 6f)
+                                            if (newScale <= 1.01f) {
+                                                scale = 1f
                                                 offsetX = 0f
                                                 offsetY = 0f
                                             } else {
-                                                offsetX += pan.x
-                                                offsetY += pan.y
+                                                scale = newScale
+                                                offsetX += panChange.x
+                                                offsetY += panChange.y
+                                            }
+                                            event.changes.forEach {
+                                                if (it.positionChanged()) it.consume()
                                             }
                                         }
-                                    }
-                                } else {
-                                    Modifier
-                                },
-                            )
+                                    } while (event.changes.any { it.pressed })
+                                }
+                            }
                         S3Image(
                             vm = vm,
                             key = if (!planId.isNullOrBlank()) "$planId/$photoId" else null,

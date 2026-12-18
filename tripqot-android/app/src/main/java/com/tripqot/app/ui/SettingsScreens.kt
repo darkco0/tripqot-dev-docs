@@ -37,15 +37,6 @@ import androidx.compose.ui.unit.dp
 
 // ------------------------------------------------------------------ 設定
 
-/** 対応言語(Web版 i18n のロケール) */
-private val LANGUAGES = listOf(
-    "ja" to "日本語",
-    "en" to "English",
-    "zh-CN" to "简体中文",
-    "zh-TW" to "繁體中文",
-    "ko" to "한국어",
-)
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(vm: AppViewModel) {
@@ -60,35 +51,25 @@ fun SettingsScreen(vm: AppViewModel) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("言語", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            LANGUAGES.take(3).forEach { (code, label) ->
-                FilterChip(
-                    selected = vm.appLanguage == code,
-                    onClick = { vm.changeAppLanguage(code) },
-                    label = { Text(label) },
-                )
-            }
-        }
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            LANGUAGES.drop(3).forEach { (code, label) ->
-                FilterChip(
-                    selected = vm.appLanguage == code,
-                    onClick = { vm.changeAppLanguage(code) },
-                    label = { Text(label) },
-                )
+        Text(t("settings_language"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        APP_LANGUAGES.chunked(3).forEach { rowLanguages ->
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                rowLanguages.forEach { (code, label) ->
+                    FilterChip(
+                        selected = vm.appLanguage == code,
+                        onClick = { vm.changeAppLanguage(code) },
+                        label = { Text(label) },
+                    )
+                }
             }
         }
 
         HorizontalDivider()
 
-        Text("アカウント", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(t("settings_account"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
 
         // 現在のポイント(Web版 point-info.tsx)
         Row(
@@ -98,7 +79,7 @@ fun SettingsScreen(vm: AppViewModel) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text("保有ポイント")
+            Text(t("settings_points"))
             Text(
                 text = "${vm.myPoints ?: 0}pt",
                 style = MaterialTheme.typography.bodyLarge,
@@ -106,9 +87,9 @@ fun SettingsScreen(vm: AppViewModel) {
             )
         }
 
-        SettingRow("プロフィール編集") { vm.navigate(AppRoute.ProfileEdit) }
-        SettingRow("いいねした旅程") { vm.navigate(AppRoute.LikedPlans) }
-        SettingRow("コメントした旅程") { vm.navigate(AppRoute.CommentedPlans) }
+        SettingRow(t("title_profile_edit")) { vm.navigate(AppRoute.ProfileEdit) }
+        SettingRow(t("title_liked")) { vm.navigate(AppRoute.LikedPlans) }
+        SettingRow(t("title_commented")) { vm.navigate(AppRoute.CommentedPlans) }
 
         Row(
             modifier = Modifier
@@ -117,7 +98,7 @@ fun SettingsScreen(vm: AppViewModel) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text("未読マークを表示する")
+            Text(t("settings_show_unread"))
             Switch(
                 checked = vm.profile?.isDisplayUnreadMark != false,
                 onCheckedChange = { vm.setDisplayUnreadMark(it) },
@@ -132,7 +113,7 @@ fun SettingsScreen(vm: AppViewModel) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text("メールマガジンを配信しない")
+            Text(t("settings_no_magazine"))
             Switch(
                 checked = vm.profile?.noMagazine == true,
                 onCheckedChange = { vm.setNoMagazine(it) },
@@ -141,11 +122,11 @@ fun SettingsScreen(vm: AppViewModel) {
 
         HorizontalDivider()
 
-        Text("サポート", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(t("settings_support"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
 
-        SettingRow("運営からのお知らせ") { vm.navigate(AppRoute.Notices) }
-        SettingRow("機能のご要望") { vm.navigate(AppRoute.FeatureRequest) }
-        SettingRow("アカウント削除（退会）") { vm.navigate(AppRoute.Withdrawal) }
+        SettingRow(t("title_notices")) { vm.navigate(AppRoute.Notices) }
+        SettingRow(t("title_feature_request")) { vm.navigate(AppRoute.FeatureRequest) }
+        SettingRow(t("title_withdrawal")) { vm.navigate(AppRoute.Withdrawal) }
 
         HorizontalDivider()
 
@@ -154,7 +135,7 @@ fun SettingsScreen(vm: AppViewModel) {
             enabled = !vm.authBusy,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text("ログアウト")
+            Text(t("settings_logout"))
         }
     }
 }
@@ -192,12 +173,12 @@ fun NoticesScreen(vm: AppViewModel) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (vm.noticesBusy && vm.notices.isEmpty()) {
-            LoadingRow("読み込み中…")
+            LoadingRow(t("common_loading"))
         }
         vm.noticesError?.let { ErrorText(it) }
 
         if (!vm.noticesBusy && vm.notices.isEmpty() && vm.noticesError == null) {
-            Text("お知らせはありません。", style = MaterialTheme.typography.bodySmall)
+            Text(t("notices_empty"), style = MaterialTheme.typography.bodySmall)
         }
 
         vm.notices.forEach { notice ->
@@ -242,20 +223,20 @@ fun FeatureRequestScreen(vm: AppViewModel) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
-            text = "tripqot への機能のご要望をお送りください。",
+            text = t("feature_request_hint"),
             style = MaterialTheme.typography.bodyMedium,
         )
         OutlinedTextField(
             value = subject,
             onValueChange = { subject = it },
-            label = { Text("件名") },
+            label = { Text(t("feature_request_subject")) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(
             value = detail,
             onValueChange = { detail = it },
-            label = { Text("詳細") },
+            label = { Text(t("feature_request_detail")) },
             minLines = 5,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -267,7 +248,7 @@ fun FeatureRequestScreen(vm: AppViewModel) {
             if (vm.featureRequestBusy) {
                 CircularProgressIndicator(modifier = Modifier.size(20.dp))
             } else {
-                Text("送信")
+                Text(t("common_send"))
             }
         }
         vm.featureRequestMessage?.let {
@@ -294,8 +275,7 @@ fun WithdrawalScreen(vm: AppViewModel) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
-            text = "アカウントを削除（退会）すると、アカウントと作成した旅程・コメント・掲示板投稿などのデータが削除されます。" +
-                "申請後はログアウトされ、運営が削除処理を行います。",
+            text = t("withdrawal_warning"),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.error,
         )
@@ -306,11 +286,11 @@ fun WithdrawalScreen(vm: AppViewModel) {
                 enabled = !vm.withdrawalBusy,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text("退会する")
+                Text(t("withdrawal_do"))
             }
         } else {
             Text(
-                text = "本当に退会しますか？この操作は取り消せません。",
+                text = t("withdrawal_confirm"),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Bold,
             )
@@ -320,7 +300,7 @@ fun WithdrawalScreen(vm: AppViewModel) {
                     enabled = !vm.withdrawalBusy,
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text("キャンセル")
+                    Text(t("common_cancel"))
                 }
                 Button(
                     onClick = { vm.requestWithdrawal() },
@@ -330,7 +310,7 @@ fun WithdrawalScreen(vm: AppViewModel) {
                     if (vm.withdrawalBusy) {
                         CircularProgressIndicator(modifier = Modifier.size(20.dp))
                     } else {
-                        Text("退会を申請")
+                        Text(t("withdrawal_submit"))
                     }
                 }
             }

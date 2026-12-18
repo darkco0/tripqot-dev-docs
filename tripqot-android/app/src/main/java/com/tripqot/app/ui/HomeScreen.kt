@@ -152,14 +152,14 @@ private fun HomeFeed(vm: AppViewModel, restoreScroll: Boolean) {
     ) {
         item {
             Text(
-                text = "みんなの旅程",
+                text = t("home_title"),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
             )
         }
         item {
             Text(
-                text = "tripqot に公開された旅程をチェックできます。",
+                text = t("home_subtitle"),
                 style = MaterialTheme.typography.bodySmall,
             )
         }
@@ -176,28 +176,28 @@ private fun HomeFeed(vm: AppViewModel, restoreScroll: Boolean) {
                     FilterChip(
                         selected = myTab,
                         onClick = { vm.setPlansOrder("my") },
-                        label = { Text("マイ旅程") },
+                        label = { Text(t("home_tab_my")) },
                     )
                 }
                 FilterChip(
                     selected = !recommend && !myTab && vm.plansOrderBy == "firstPublishedOn",
                     onClick = { vm.setPlansOrder("firstPublishedOn") },
-                    label = { Text("新着") },
+                    label = { Text(t("home_tab_new")) },
                 )
                 FilterChip(
                     selected = recommend,
                     onClick = { vm.setPlansOrder("recommend"); vm.loadRecommendPlans() },
-                    label = { Text("おすすめ") },
+                    label = { Text(t("home_tab_recommend")) },
                 )
                 FilterChip(
                     selected = !recommend && !myTab && vm.plansOrderBy == "likedCount",
                     onClick = { vm.setPlansOrder("likedCount") },
-                    label = { Text("いいね順") },
+                    label = { Text(t("home_tab_liked")) },
                 )
                 FilterChip(
                     selected = !recommend && !myTab && vm.plansOrderBy == "quotedCount",
                     onClick = { vm.setPlansOrder("quotedCount") },
-                    label = { Text("引用順") },
+                    label = { Text(t("home_tab_quoted")) },
                 )
             }
         }
@@ -212,14 +212,14 @@ private fun HomeFeed(vm: AppViewModel, restoreScroll: Boolean) {
                 FilterChip(
                     selected = searchType == "FREE_WORD",
                     onClick = { searchType = "FREE_WORD" },
-                    label = { Text("キーワード") },
+                    label = { Text(t("home_search_keyword")) },
                 )
                 FilterChip(
                     selected = searchType == "TAG",
                     onClick = { searchType = "TAG" },
-                    label = { Text("タグ") },
+                    label = { Text(t("home_search_tag")) },
                 )
-                TextButton(onClick = { showPrefecturePicker = true }) { Text("都道府県") }
+                TextButton(onClick = { showPrefecturePicker = true }) { Text(t("home_search_prefecture")) }
             }
         }
 
@@ -233,14 +233,17 @@ private fun HomeFeed(vm: AppViewModel, restoreScroll: Boolean) {
                     value = queryInput,
                     onValueChange = { queryInput = it },
                     placeholder = {
-                        Text(if (searchType == "FREE_WORD") "キーワードで検索" else "タグで検索")
+                        Text(
+                            if (searchType == "FREE_WORD") t("home_search_ph_keyword")
+                            else t("home_search_ph_tag"),
+                        )
                     },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { submitSearch() }),
                     modifier = Modifier.weight(1f),
                 )
-                Button(onClick = { submitSearch() }) { Text("検索") }
+                Button(onClick = { submitSearch() }) { Text(t("home_search_action")) }
             }
         }
 
@@ -253,13 +256,13 @@ private fun HomeFeed(vm: AppViewModel, restoreScroll: Boolean) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "「${vm.searchQuery}」の検索結果 ${vm.searchResults.size} 件",
+                        text = t("home_search_result", vm.searchQuery, vm.searchResults.size),
                         style = MaterialTheme.typography.labelMedium,
                     )
                     TextButton(onClick = {
                         vm.clearSearch()
                         queryInput = ""
-                    }) { Text("検索をクリア") }
+                    }) { Text(t("home_search_clear")) }
                 }
             }
         }
@@ -270,7 +273,7 @@ private fun HomeFeed(vm: AppViewModel, restoreScroll: Boolean) {
                     onClick = { vm.navigate(AppRoute.TripCreate) },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("新しい旅程を作成")
+                    Text(t("home_create_trip"))
                 }
             }
         }
@@ -280,7 +283,7 @@ private fun HomeFeed(vm: AppViewModel, restoreScroll: Boolean) {
                 onClick = { vm.navigate(AppRoute.AiChat) },
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text("AIアドバイザーに相談する")
+                Text(t("home_ask_ai"))
             }
         }
 
@@ -290,19 +293,19 @@ private fun HomeFeed(vm: AppViewModel, restoreScroll: Boolean) {
 
         // キャッシュや既存一覧がある時はフル画面の読み込み行を出さない
         if (searching && vm.searchBusy && vm.searchResults.isEmpty()) {
-            item { LoadingRow("検索中…") }
+            item { LoadingRow(t("home_searching")) }
         } else if (recommend && vm.recommendBusy && vm.recommendPlans.isEmpty()) {
-            item { LoadingRow("おすすめを読み込み中…") }
+            item { LoadingRow(t("home_recommend_loading")) }
         } else if (myTab && vm.myTabBusy && vm.myTabPlans.isEmpty()) {
-            item { LoadingRow("マイ旅程を読み込み中…") }
+            item { LoadingRow(t("home_my_loading")) }
         } else if (!searching && !recommend && !myTab && vm.plansBusy && vm.plans.isEmpty()) {
-            item { LoadingRow("読み込み中…") }
+            item { LoadingRow(t("common_loading")) }
         } else if (!searching && !recommend && !myTab &&
             !vm.plansBusy && vm.plans.isEmpty() && vm.plansError == null
         ) {
             item {
                 Text(
-                    text = "公開中の旅程がまだありません。",
+                    text = t("home_empty"),
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(8.dp),
                 )
@@ -312,7 +315,7 @@ private fun HomeFeed(vm: AppViewModel, restoreScroll: Boolean) {
         if (myTab && !vm.myTabBusy && vm.myTabPlans.isEmpty() && vm.myTabError == null) {
             item {
                 Text(
-                    text = "作成した旅程がまだありません。",
+                    text = t("home_my_empty"),
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(8.dp),
                 )
@@ -322,7 +325,7 @@ private fun HomeFeed(vm: AppViewModel, restoreScroll: Boolean) {
         if (searching && !vm.searchBusy && vm.searchResults.isEmpty() && vm.searchError == null) {
             item {
                 Text(
-                    text = "該当する旅程が見つかりませんでした。",
+                    text = t("home_search_empty"),
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(8.dp),
                 )
@@ -347,7 +350,7 @@ private fun HomeFeed(vm: AppViewModel, restoreScroll: Boolean) {
                         .padding(8.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    LoadingRow("さらに読み込み中…")
+                    LoadingRow(t("home_load_more"))
                 }
             }
         }
@@ -355,7 +358,7 @@ private fun HomeFeed(vm: AppViewModel, restoreScroll: Boolean) {
         if (!searching && !recommend && !myTab && !vm.plansHasMore && vm.plans.isNotEmpty()) {
             item {
                 Text(
-                    text = "すべての旅程を表示しました。",
+                    text = t("home_end"),
                     style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.padding(8.dp),
                 )
@@ -367,9 +370,9 @@ private fun HomeFeed(vm: AppViewModel, restoreScroll: Boolean) {
         AlertDialog(
             onDismissRequest = { showPrefecturePicker = false },
             confirmButton = {
-                TextButton(onClick = { showPrefecturePicker = false }) { Text("閉じる") }
+                TextButton(onClick = { showPrefecturePicker = false }) { Text(t("common_close")) }
             },
-            title = { Text("都道府県で探す") },
+            title = { Text(t("home_prefecture_title")) },
             text = {
                 Column(
                     modifier = Modifier

@@ -35,6 +35,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -62,6 +63,7 @@ import com.tripqot.app.ui.CommentedPlansScreen
 import com.tripqot.app.ui.FeatureRequestScreen
 import com.tripqot.app.ui.HomeScreen
 import com.tripqot.app.ui.LikedPlansScreen
+import com.tripqot.app.ui.LocalAppLanguage
 import com.tripqot.app.ui.NoticesScreen
 import com.tripqot.app.ui.NotificationsScreen
 import com.tripqot.app.ui.ProfileEditScreen
@@ -72,6 +74,7 @@ import com.tripqot.app.ui.TripEditScreen
 import com.tripqot.app.ui.TripqotTheme
 import com.tripqot.app.ui.UserPageScreen
 import com.tripqot.app.ui.WithdrawalScreen
+import com.tripqot.app.ui.t
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -133,6 +136,8 @@ private fun TripqotApp(vm: AppViewModel = viewModel()) {
     // キーボード表示中は下部タブを隠して入力欄のスペースを確保する
     val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
+    // 画面内の固定文言を設定言語で描画するため、現在の言語を配下に配る。
+    CompositionLocalProvider(LocalAppLanguage provides vm.appLanguage) {
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
@@ -160,7 +165,7 @@ private fun TripqotApp(vm: AppViewModel = viewModel()) {
                                         }
                                     },
                                 ) {
-                                    Icon(Icons.Filled.Notifications, contentDescription = "通知")
+                                    Icon(Icons.Filled.Notifications, contentDescription = t("title_notifications"))
                                 }
                             }
                         }
@@ -171,7 +176,7 @@ private fun TripqotApp(vm: AppViewModel = viewModel()) {
                     title = { Text(subRouteTitle(route)) },
                     navigationIcon = {
                         IconButton(onClick = { vm.goBack() }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "戻る")
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = t("nav_back"))
                         }
                     },
                 )
@@ -183,20 +188,20 @@ private fun TripqotApp(vm: AppViewModel = viewModel()) {
                     NavigationBarItem(
                         selected = route is AppRoute.Home,
                         onClick = { vm.selectTab(AppRoute.Home) },
-                        icon = { Icon(Icons.Filled.Home, contentDescription = "ホーム") },
-                        label = { Text("ホーム") },
+                        icon = { Icon(Icons.Filled.Home, contentDescription = t("tab_home")) },
+                        label = { Text(t("tab_home")) },
                     )
                     NavigationBarItem(
                         selected = route is AppRoute.Bbs,
                         onClick = { vm.selectTab(AppRoute.Bbs) },
-                        icon = { Icon(Icons.Filled.Forum, contentDescription = "掲示板") },
-                        label = { Text("掲示板") },
+                        icon = { Icon(Icons.Filled.Forum, contentDescription = t("tab_bbs")) },
+                        label = { Text(t("tab_bbs")) },
                     )
                     NavigationBarItem(
                         selected = route is AppRoute.Account,
                         onClick = { vm.selectTab(AppRoute.Account) },
-                        icon = { Icon(Icons.Filled.Person, contentDescription = "アカウント") },
-                        label = { Text("アカウント") },
+                        icon = { Icon(Icons.Filled.Person, contentDescription = t("tab_account")) },
+                        label = { Text(t("tab_account")) },
                     )
                 }
             }
@@ -230,23 +235,25 @@ private fun TripqotApp(vm: AppViewModel = viewModel()) {
             }
         }
     }
+    }
 }
 
+@Composable
 private fun subRouteTitle(route: AppRoute): String = when (route) {
-    is AppRoute.TripDetail -> "旅程"
-    is AppRoute.TripEdit -> "旅程を編集"
-    AppRoute.TripCreate -> "新しい旅程"
-    AppRoute.Notifications -> "通知"
-    AppRoute.AiChat -> "AIアドバイザー"
+    is AppRoute.TripDetail -> t("title_trip")
+    is AppRoute.TripEdit -> t("title_trip_edit")
+    AppRoute.TripCreate -> t("title_trip_create")
+    AppRoute.Notifications -> t("title_notifications")
+    AppRoute.AiChat -> t("title_ai")
     is AppRoute.UserPage -> route.username
     is AppRoute.BbsChannel -> route.channelName
-    is AppRoute.BbsTopic -> route.topicTitle.ifBlank { "トピック" }
-    AppRoute.LikedPlans -> "いいねした旅程"
-    AppRoute.CommentedPlans -> "コメントした旅程"
-    AppRoute.ProfileEdit -> "プロフィール編集"
-    AppRoute.Settings -> "設定"
-    AppRoute.Notices -> "運営からのお知らせ"
-    AppRoute.FeatureRequest -> "機能のご要望"
-    AppRoute.Withdrawal -> "アカウント削除（退会）"
+    is AppRoute.BbsTopic -> route.topicTitle.ifBlank { t("title_topic") }
+    AppRoute.LikedPlans -> t("title_liked")
+    AppRoute.CommentedPlans -> t("title_commented")
+    AppRoute.ProfileEdit -> t("title_profile_edit")
+    AppRoute.Settings -> t("title_settings")
+    AppRoute.Notices -> t("title_notices")
+    AppRoute.FeatureRequest -> t("title_feature_request")
+    AppRoute.Withdrawal -> t("title_withdrawal")
     else -> "tripqot"
 }
