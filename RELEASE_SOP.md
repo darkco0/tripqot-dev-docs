@@ -39,7 +39,7 @@
   → Actions → Run workflow（task=all 或 testflight）
   → deploy_testflight：签名 → 归档 .ipa → 上传 TestFlight
   → TestFlight 内部/外部测试验收
-  → App Store Connect 网页：选择构建 → 填元数据 → 提交审核
+  → 选择构建 → 填元数据 → 提交审核（网页，或用 App Store Connect API 脚本化，见 §1.2 ⑤）
   → 审核通过 → 自动/手动发布到 App Store
 ```
 
@@ -67,8 +67,15 @@ git push github main
 **④ 测试验收**（内部测试员无需 Apple 审核，上限 100 人；构建 90 天过期）
 - 详细加入步骤见 [`IOS_DEV_ENV_AND_PROCEDURE.md`](IOS_DEV_ENV_AND_PROCEDURE.md) 「手順 C」。
 
-**⑤ 正式提审 App Store**（网页操作，**无法由 CI 完成**）
-- App Store Connect → 我的 App → `tripqot` → **分发 / Distribution** → 选择要提审的构建 → 填写/核对元数据 → **提交审核**。
+**⑤ 正式提审 App Store**（可用 App Store Connect API 脚本化；也可网页操作）
+> 前提：TestFlight 构建已处理完成（`processingState=VALID`）。
+- **方式 A：App Store Connect API（可脚本化 · 已实测可行）** —— 用 API Key（`tripqot-ios/_credentials/AuthKey_*.p8`，JWT ES256 鉴权）依次调用：
+  1. `POST /v1/appStoreVersions`（`platform=IOS`、`versionString=<本次版本>`、`releaseType=AFTER_APPROVAL|MANUAL`，关联 app）→ 创建版本；**本地化会自动从上一版本继承**（含主语言截图，其他语言回退主语言）。
+  2. `PATCH /v1/appStoreVersions/{id}/relationships/build` → 挂载待提审构建（其 `usesNonExemptEncryption` 须已置为 `false`）。
+  3. `PATCH /v1/appStoreVersionLocalizations/{locId}` → 逐语言写入 `whatsNew`（「这次的新功能」）。
+  4. `POST /v1/reviewSubmissions`（`platform=IOS`）→ `POST /v1/reviewSubmissionItems`（关联该 `appStoreVersion`）→ `PATCH /v1/reviewSubmissions/{id}`（`submitted=true`）→ 状态变为 `WAITING_FOR_REVIEW`。
+  - ⚠️ 旧端点 `POST /v1/appStoreVersionSubmissions` **已废弃**：现仅允许 `DELETE`，创建会返回 `403 ... does not allow 'CREATE'`。请改用上面的 `reviewSubmissions`。
+- **方式 B：网页** —— App Store Connect → 我的 App → `tripqot` → **分发 / Distribution** → 选择构建 → 核对元数据 → **提交审核**。
 - 元数据（名称/描述等）可先由 CI 同步：`workflow_dispatch` 且 `task=metadata|all` 会执行 `deliver_metadata` lane（源 `app-store-assets/fastlane/metadata/<locale>/`）。
 
 ### 1.3 提审合规红线（先自查，避免被拒）
@@ -180,6 +187,7 @@ aws s3 cp app-release.apk s3://www.tripqot.com/apk/tripqot.apk --content-type "a
 | iOS 上传被拒 `must be built with the iOS 26 SDK or later` | 未用 `macos-26`（Xcode 26）。CI 已固定 `macos-26`，勿改成旧镜像。 |
 | iOS `Couldn't find app 'com.tripqot.app'` | App 记录未创建 / Bundle ID 不符 / API Key 权限不足（需 App Manager 或 Admin）。 |
 | iOS build 号重复被拒 | `CURRENT_PROJECT_VERSION` 走 `GITHUB_RUN_NUMBER` 自增，勿手改复用。 |
+| iOS 提审 API 报 `does not allow 'CREATE'`（403） | 用了**已废弃**的 `appStoreVersionSubmissions` 端点。改用 `reviewSubmissions`（见 §1.2 ⑤）。 |
 | Android `Release in track targeting no countries` | Console 未选国家/地区。 |
 | Android `Country targeting is only supported for staged releases` | `completed` release 不能带 `countryTargeting`。 |
 | Android 上传报包名不符 | 误用旧包 `com.tripqot.app`（已退役），新包应为 **`com.tripqot.apk`**。 |

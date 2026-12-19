@@ -14,7 +14,7 @@
 | 生成 `.xcodeproj` | **云端 macOS**（本地无 Xcode 不做） | XcodeGen（`project.yml`） |
 | 编译验证 | **云端 macOS** | GitHub Actions `build` 任务 |
 | 签名 + 上传 TestFlight | **云端 macOS** | GitHub Actions `deploy_testflight` 任务（Fastlane） |
-| 正式提审 App Store | **App Store Connect 网页** | 人工（在 TestFlight 构建通过后） |
+| 正式提审 App Store | **App Store Connect API（`reviewSubmissions`）或网页** | 脚本 / 人工（在 TestFlight 构建通过后） |
 
 **核心原则：不在本地做 iOS 构建/签名**（本地无 Mac，模拟器可用性差、不可发布）。所有编译与发布一律走云端 CI。
 
@@ -176,10 +176,14 @@ CI 运行所需的 6 个 Secrets（均为不透明注入，明文不入库）：
 > 自动化说明：可用 Fastlane `pilot`/`upload_to_testflight` 的 `groups`（**仅外部组**）+ `distribute_external` 在 CI 中自动分发；本次按需求选择**网页内部测试**，故 Fastfile 仅做上传、测试员在网页添加。
 
 ### 手順 D：正式提审 App Store
-> 完整的三端产品版发布流程见 [`RELEASE_SOP.md`](RELEASE_SOP.md) §1。
-1. 确认 TestFlight 版本功能验证通过。
-2. App Store Connect →「我的 App」→ 选择 tripqot → **分发 / Distribution** → 选择要提审的构建 → 填写元数据（隐私政策 URL、支持 URL、各尺寸截图、年龄分级等）→ 提交审核。
-3. 元数据与截图素材放于 `app-store-assets/`（如需脚本化同步可扩展 Fastlane `deliver`）。
+> 完整的三端产品版发布流程见 [`RELEASE_SOP.md`](RELEASE_SOP.md) §1.2 ⑤。
+1. 确认 TestFlight 版本功能验证通过（构建 `processingState=VALID`）。
+2. **提交审核**（两种方式，方式 A 可脚本化）：
+   - **方式 A：App Store Connect API**（用 `.p8` API Key 签 JWT ES256，已实测可行）——
+     `POST /v1/appStoreVersions`（创建版本；本地化自动从上一版本继承）→ `PATCH /v1/appStoreVersions/{id}/relationships/build`（挂载构建）→ `PATCH /v1/appStoreVersionLocalizations/{id}`（写各语言 `whatsNew`）→ `POST /v1/reviewSubmissions` → `POST /v1/reviewSubmissionItems` → `PATCH /v1/reviewSubmissions/{id}`（`submitted=true`）。
+     - ⚠️ 旧端点 `POST /v1/appStoreVersionSubmissions` **已废弃**（现仅支持 `DELETE`），不要再用。
+   - **方式 B：网页**——App Store Connect →「我的 App」→ tripqot → **分发 / Distribution** → 选择构建 → 核对元数据（隐私政策 URL、支持 URL、各尺寸截图、年龄分级等）→ 提交审核。
+3. 元数据与截图素材放于 `app-store-assets/`（名称/描述文本可 `workflow_dispatch` `task=metadata|all` 由 Fastlane `deliver_metadata` 同步）。
 
 ---
 
@@ -197,15 +201,15 @@ CI 运行所需的 6 个 Secrets（均为不透明注入，明文不入库）：
 
 ---
 
-## 8. 当前状态与待办（截至 2026-12-13）
+## 8. 当前状态与待办（截至 2026-12-19）
 
 - ✅ iOS 全部画面已从 Android 移植完毕（18 个路由 / 全部功能对齐）。
 - ✅ 云端 `build`（编译验证）**通过**（macos-26 / Xcode 26）。
 - ✅ 签名 / 归档链路验证通过（`create_keychain → import_certificate → sigh → increment_build_number → build_app` 归档并导出签名 IPA 均成功）。
 - ✅ App Store Connect App 记录已人工创建（名 `tripqot` / `com.tripqot.app` / SKU `tripqot-ios` / 主语言 日本語 / **Apple ID `6846624477`**）。
-- ✅ **TestFlight 上传成功**：最新一次为 run `49113139969`（`workflow_dispatch` / `task=testflight`，commit `67b4158`，CI run #45），上传版本 **1.0.1 (build 45)**。
-- ✅ **已提交 App Store 审核**：用户已将 **1.0.1 (build 45)** 送往 App Store 审核发布（当前在审核中）。三端正式发布流程见 [`RELEASE_SOP.md`](RELEASE_SOP.md)。
-- ⏳ 待办：等待 App Store 审核结果；通过后确认自动/手动发布到 App Store。
+- ✅ **TestFlight 上传成功**：最新为 **2.0 (build 69)**（2026-12-18 上传，`processingState=VALID`）；更早一次为 run `49113139969`（CI run #45）的 **1.0.1 (build 45)**。
+- ✅ **已提交 App Store 审核**：**2.0 (build 69)** 已于 2026-12-19 提交（状态 `WAITING_FOR_REVIEW`，`releaseType=AFTER_APPROVAL` ＝审核通过后自动上线）；此前 **1.0.1 (build 45)** 亦曾送审。三端正式发布流程见 [`RELEASE_SOP.md`](RELEASE_SOP.md)。
+- ⏳ 待办：等待 App Store 审核结果；通过后按 `AFTER_APPROVAL` 自动发布到 App Store。
 - ⚠️ 已知限制：App Store Connect 的 App 记录**无法由 CI 自动创建**（人工一次性创建，见「手順 B · 前置检查」）。
 
 ---
