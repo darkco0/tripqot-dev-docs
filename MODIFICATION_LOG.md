@@ -3,6 +3,22 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-19 — Web(app.tripqot.com)：モバイルブラウザ向けアプリダウンロード誘導モーダルを追加
+
+- 版本：変更なし（Web ソースのみ。`app/` は独立リポジトリ、CodeCommit `tripqot-app` → Amplify）
+- 范围：Web（`app/`。Android・iOS・バックエンドは変更なし）
+- 目的：app.tripqot.com をスマホのブラウザで開いたユーザーを、ネイティブアプリへ誘導して利用率を高める。
+- 内容：
+  1. **誘導モーダル新規追加**：[`app-download-prompt.tsx`](app/src/components/app-download-prompt.tsx)。
+     - `react-device-detect` の `isMobile` が真のときだけ表示（PC では出さない）。
+     - iOS は App Store、Android は Google Play のボタンを表示。判別不能なモバイルは両方表示。
+     - 「ブラウザで続ける」または閉じるで、`localStorage` に 7 日間記憶（一定期間内に一度だけ表示）。
+     - 文言は `useFixT()` 経由で i18n 対応。
+  2. **全ページ共通で読み込み**：[`_app.tsx`](app/src/pages/_app.tsx) の `<Footer />` 直後に `<AppDownloadPrompt />` をマウント。
+  3. **文言追加**：[`i18n.yaml`](app/public/locales/i18n.yaml) にトップレベル `appdl`（title / description / appstore / googleplay / later、ja・en・zh・zh-CHT・ko）を追加。Amplify ビルドで `translations.json` に展開。
+- 验证：`i18n.yaml` を `yaml.safe_load` で解析確認（トップレベル 53 キー、`appdl` 構造正常）。ビルドは Amplify クラウドで実施。
+- 部署：`prod` → `git push origin prod:main`（commit 9433239、Amplify job 160）→ app.tripqot.com。GitHub バックアップ（`github/main`）にも同期。
+
 ## 2026-12-19 — Android / iOS 2.0：6 か国語ローカライズ・旅程 AI 翻訳・写真ピンチズーム・お知らせ/要望の掲示板同期
 
 - 版本：**Android `versionCode 31` / `versionName 2.0`**、**iOS `MARKETING_VERSION 2.0`**（`CURRENT_PROJECT_VERSION` は CI 自增）。跨端大版本，目标为 closed testing / TestFlight。
