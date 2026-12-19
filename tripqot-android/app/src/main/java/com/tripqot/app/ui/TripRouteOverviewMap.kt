@@ -52,20 +52,20 @@ fun TripRouteOverviewMap(plan: TripPlan) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "ルート",
+                text = t("plan_route"),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
             )
             Text(
-                text = "${stops.size}地点",
+                text = t("plan_route_stops", stops.size),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(end = 4.dp),
             )
             Icon(
                 imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                contentDescription = if (expanded) "閉じる" else "開く",
+                contentDescription = if (expanded) t("common_close") else t("common_open"),
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -77,11 +77,7 @@ fun TripRouteOverviewMap(plan: TripPlan) {
             ) {
                 stops.forEachIndexed { index, stop ->
                     Text(
-                        text = buildString {
-                            append("${index + 1}. ")
-                            if (stop.dayLabel.isNotBlank()) append("${stop.dayLabel} ")
-                            append(stop.label)
-                        },
+                        text = "${index + 1}. ${t("plan_day", stop.dayNumber)} ${stop.label}",
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
@@ -92,7 +88,7 @@ fun TripRouteOverviewMap(plan: TripPlan) {
             onClick = { openGoogleMapsTimeline(context, stops) },
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text("Googleマップで開く")
+            Text(t("plan_open_google_maps"))
         }
     }
 }
@@ -100,14 +96,14 @@ fun TripRouteOverviewMap(plan: TripPlan) {
 private data class RouteStop(
     val label: String,
     val query: String,
-    val dayLabel: String,
+    val dayNumber: Int,
 )
 
 /** 訪問順の地点。写真由来の住所ではなく、地点(ノード)の名称をそのまま使う */
 private fun collectRouteStops(plan: TripPlan): List<RouteStop> {
     val out = mutableListOf<RouteStop>()
     plan.routes?.forEachIndexed { dayIndex, route ->
-        val dayLabel = "${dayIndex + 1}日目"
+        val dayNumber = dayIndex + 1
         route.spots.orEmpty().forEach { spot ->
             val name = spot.name?.trim().orEmpty()
             val type = spot.spotType.orEmpty()
@@ -118,7 +114,7 @@ private fun collectRouteStops(plan: TripPlan): List<RouteStop> {
                 return@forEach
             }
             // Google マップには地点(ノード)の名称をそのまま渡す
-            out.add(RouteStop(label = name, query = name, dayLabel = dayLabel))
+            out.add(RouteStop(label = name, query = name, dayNumber = dayNumber))
             if (out.size >= MAX_ROUTE_STOPS) return out
         }
     }

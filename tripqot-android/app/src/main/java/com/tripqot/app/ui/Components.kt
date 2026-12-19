@@ -310,6 +310,15 @@ val transportationLabels: Map<String, String> = mapOf(
 fun transportationLabel(key: String?): String =
     if (key.isNullOrBlank()) "" else transportationLabels[key] ?: key
 
+/** 交通手段のラベル。現在の言語で翻訳して返す(未定義は日本語ラベルへフォールバック)。 */
+@Composable
+fun transportationLabelLocalized(key: String?): String {
+    if (key.isNullOrBlank()) return ""
+    val i18nKey = "transport_$key"
+    val translated = t(i18nKey)
+    return if (translated == i18nKey) (transportationLabels[key] ?: key) else translated
+}
+
 /** ISO(YYYY-MM-DD) -> DatePicker が使う UTC 深夜のミリ秒 */
 private fun isoDateToUtcMillis(iso: String): Long? =
     try {

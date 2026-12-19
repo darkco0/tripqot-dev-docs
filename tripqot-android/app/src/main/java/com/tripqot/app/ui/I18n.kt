@@ -488,6 +488,181 @@ object I18n {
             "引用先: {0}", "Quoted from: {0}", "引用自：{0}", "引用自：{0}", "인용 출처: {0}", "Citado de: {0}",
         ),
         "notif_someone" to listOf("誰か", "Someone", "某人", "某人", "누군가", "Alguien"),
+
+        // ---- 旅程詳細 ----
+        "plan_load_trip" to listOf(
+            "旅程を読み込み中…", "Loading trip…", "正在加载旅程…", "正在載入旅程…",
+            "여행 불러오는 중…", "Cargando viaje…",
+        ),
+        "plan_not_found" to listOf(
+            "旅程が見つかりません。", "Trip not found.", "未找到旅程。", "找不到旅程。",
+            "여행을 찾을 수 없습니다.", "No se encontró el viaje.",
+        ),
+        "plan_hide_title" to listOf(
+            "旅程を非公開にする", "Make trip private", "将旅程设为非公开", "將旅程設為非公開",
+            "여행을 비공개로 전환", "Hacer el viaje privado",
+        ),
+        "plan_hide_action" to listOf(
+            "非公開にする", "Make private", "设为非公开", "設為非公開", "비공개로 전환", "Hacer privado",
+        ),
+        "plan_hide_message" to listOf(
+            "「{0}」を非公開にします。公開一覧・検索に表示されなくなります。",
+            "“{0}” will be made private. It will no longer appear in public lists or search.",
+            "将把「{0}」设为非公开。它将不再显示在公开列表和搜索中。",
+            "將把「{0}」設為非公開。它將不再顯示於公開列表和搜尋中。",
+            "「{0}」을(를) 비공개로 전환합니다. 공개 목록과 검색에 표시되지 않게 됩니다.",
+            "“{0}” se hará privado. Dejará de aparecer en las listas públicas y en las búsquedas.",
+        ),
+        "plan_delete_title" to listOf(
+            "旅程を削除", "Delete trip", "删除旅程", "刪除旅程", "여행 삭제", "Eliminar viaje",
+        ),
+        "plan_delete_message" to listOf(
+            "この旅程を削除します。よろしいですか？この操作は取り消せません。",
+            "Delete this trip? This action cannot be undone.",
+            "将删除此旅程。确定吗？此操作无法撤销。",
+            "將刪除此旅程。確定嗎？此操作無法復原。",
+            "이 여행을 삭제합니다. 계속하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
+            "¿Eliminar este viaje? Esta acción no se puede deshacer.",
+        ),
+        "plan_private_label" to listOf("非公開", "Private", "非公开", "非公開", "비공개", "Privado"),
+        "plan_translate_label" to listOf("翻訳", "Translate", "翻译", "翻譯", "번역", "Traducir"),
+        "plan_show_original" to listOf(
+            "原文表示", "Show original", "显示原文", "顯示原文", "원문 표시", "Ver original",
+        ),
+        "plan_translated_lang" to listOf(
+            "翻訳言語: {0}", "Translated to: {0}", "翻译语言：{0}", "翻譯語言：{0}",
+            "번역 언어: {0}", "Idioma de traducción: {0}",
+        ),
+        "plan_quote_origin" to listOf(
+            "引用元: {0} の旅程", "Quoted from {0}'s trip", "引用自 {0} 的旅程", "引用自 {0} 的旅程",
+            "{0}님의 여행에서 인용", "Citado del viaje de {0}",
+        ),
+        "plan_untitled_spot" to listOf(
+            "(名称未設定)", "(Unnamed)", "（未命名）", "（未命名）", "(이름 없음)", "(Sin nombre)",
+        ),
+        "plan_day" to listOf("{0}日目", "Day {0}", "第 {0} 天", "第 {0} 天", "{0}일차", "Día {0}"),
+        "plan_route" to listOf("ルート", "Route", "路线", "路線", "경로", "Ruta"),
+        "plan_route_stops" to listOf(
+            "{0}地点", "{0} stops", "{0} 个地点", "{0} 個地點", "{0}개 지점", "{0} puntos",
+        ),
+        "plan_open_google_maps" to listOf(
+            "Googleマップで開く", "Open in Google Maps", "在 Google 地图中打开", "在 Google 地圖中開啟",
+            "Google 지도에서 열기", "Abrir en Google Maps",
+        ),
+        "plan_comments_header" to listOf(
+            "コメント ({0})", "Comments ({0})", "评论 ({0})", "留言 ({0})", "댓글 ({0})", "Comentarios ({0})",
+        ),
+        "plan_comments_loading" to listOf(
+            "コメントを読み込み中…", "Loading comments…", "正在加载评论…", "正在載入留言…",
+            "댓글 불러오는 중…", "Cargando comentarios…",
+        ),
+        "plan_no_comments" to listOf(
+            "まだコメントはありません。", "No comments yet.", "还没有评论。", "還沒有留言。",
+            "아직 댓글이 없습니다.", "Aún no hay comentarios.",
+        ),
+        "plan_comment_ph" to listOf(
+            "コメントを入力", "Enter a comment", "输入评论", "輸入留言", "댓글 입력", "Escribe un comentario",
+        ),
+        "plan_comment_action" to listOf(
+            "コメントする", "Comment", "评论", "留言", "댓글 달기", "Comentar",
+        ),
+        "plan_login_to_comment" to listOf(
+            "コメントするにはログインしてください。", "Please log in to comment.",
+            "请登录后再评论。", "請登入後再留言。",
+            "댓글을 달려면 로그인하세요.", "Inicia sesión para comentar.",
+        ),
+        "plan_unlike" to listOf(
+            "いいね解除", "Unlike", "取消点赞", "取消讚", "좋아요 취소", "Quitar me gusta",
+        ),
+        "plan_share" to listOf("共有", "Share", "分享", "分享", "공유", "Compartir"),
+        "plan_export" to listOf("出力", "Export", "导出", "匯出", "내보내기", "Exportar"),
+        "plan_place_info" to listOf(
+            "住所・駅・営業時間", "Address / Station / Hours", "地址・车站・营业时间",
+            "地址・車站・營業時間", "주소・역・영업시간", "Dirección / Estación / Horario",
+        ),
+        "plan_address" to listOf("住所", "Address", "地址", "地址", "주소", "Dirección"),
+        "plan_nearest_station" to listOf(
+            "最寄り駅: {0}", "Nearest station: {0}", "最近车站：{0}", "最近車站：{0}",
+            "가까운 역: {0}", "Estación más cercana: {0}",
+        ),
+        "plan_business_hours" to listOf(
+            "営業時間: {0}", "Hours: {0}", "营业时间：{0}", "營業時間：{0}",
+            "영업시간: {0}", "Horario: {0}",
+        ),
+        "plan_open_map" to listOf(
+            "地図で開く", "Open in Maps", "在地图中打开", "在地圖中開啟", "지도에서 열기", "Abrir en el mapa",
+        ),
+        "plan_budget" to listOf(
+            "予算 {0}{1}", "Budget {0}{1}", "预算 {0}{1}", "預算 {0}{1}", "예산 {0}{1}", "Presupuesto {0}{1}",
+        ),
+        "plan_photos_header" to listOf(
+            "写真 ({0})", "Photos ({0})", "照片 ({0})", "照片 ({0})", "사진 ({0})", "Fotos ({0})",
+        ),
+        "plan_videos" to listOf("動画", "Videos", "视频", "影片", "동영상", "Vídeos"),
+        "plan_spot" to listOf("地点", "Place", "地点", "地點", "장소", "Lugar"),
+        "plan_spot_comments_title" to listOf(
+            "{0} のコメント", "{0} comments", "{0} 的评论", "{0} 的留言", "{0} 댓글", "Comentarios de {0}",
+        ),
+        "plan_ask_ai" to listOf(
+            "AIに質問", "Ask AI", "向 AI 提问", "向 AI 提問", "AI에게 질문", "Preguntar a la IA",
+        ),
+        "plan_anonymous" to listOf("匿名", "Anonymous", "匿名", "匿名", "익명", "Anónimo"),
+        "plan_ai_question_ph" to listOf(
+            "AIへの質問", "Your question for the AI", "向 AI 的问题", "向 AI 的問題",
+            "AI에게 할 질문", "Tu pregunta para la IA",
+        ),
+        "plan_share_title" to listOf(
+            "旅程を共有", "Share trip", "分享旅程", "分享旅程", "여행 공유", "Compartir viaje",
+        ),
+        "plan_copy_link" to listOf(
+            "リンクをコピー", "Copy link", "复制链接", "複製連結", "링크 복사", "Copiar enlace",
+        ),
+        "plan_copied" to listOf("コピーしました", "Copied", "已复制", "已複製", "복사했습니다", "Copiado"),
+        "plan_share_other" to listOf(
+            "他のアプリで共有", "Share via other apps", "通过其他应用分享", "透過其他應用程式分享",
+            "다른 앱으로 공유", "Compartir con otras apps",
+        ),
+        "plan_quote_title" to listOf(
+            "旅程を引用", "Quote trip", "引用旅程", "引用旅程", "여행 인용", "Citar viaje",
+        ),
+        "plan_quote_hint" to listOf(
+            "引用する範囲の開始地点と終了地点を選択してください。",
+            "Select the start and end points of the range to quote.",
+            "请选择要引用的范围的开始地点和结束地点。",
+            "請選擇要引用的範圍的開始地點和結束地點。",
+            "인용할 범위의 시작 지점과 종료 지점을 선택하세요.",
+            "Selecciona el punto de inicio y el punto final del rango que quieres citar.",
+        ),
+        "plan_quote_start" to listOf(
+            "開始地点", "Start point", "开始地点", "開始地點", "시작 지점", "Punto de inicio",
+        ),
+        "plan_quote_end" to listOf(
+            "終了地点", "End point", "结束地点", "結束地點", "종료 지점", "Punto final",
+        ),
+        "plan_quote_action" to listOf("引用する", "Quote", "引用", "引用", "인용하기", "Citar"),
+        "plan_not_selected" to listOf(
+            "未選択", "Not selected", "未选择", "未選擇", "선택 안 함", "Sin seleccionar",
+        ),
+        "plan_video_url_error" to listOf(
+            "動画URLの取得に失敗しました", "Failed to get the video URL", "获取视频 URL 失败",
+            "取得影片 URL 失敗", "동영상 URL을 가져오지 못했습니다", "No se pudo obtener la URL del vídeo",
+        ),
+        "plan_video_play_error" to listOf(
+            "動画を開けませんでした", "Couldn't open the video", "无法打开视频", "無法開啟影片",
+            "동영상을 열 수 없습니다", "No se pudo abrir el vídeo",
+        ),
+        "common_open" to listOf("開く", "Open", "展开", "展開", "열기", "Abrir"),
+
+        // ---- 交通手段 ----
+        "transport_walk" to listOf("徒歩", "Walk", "步行", "步行", "도보", "A pie"),
+        "transport_train" to listOf("電車", "Train", "电车", "電車", "전철", "Tren"),
+        "transport_bus" to listOf("バス", "Bus", "巴士", "巴士", "버스", "Autobús"),
+        "transport_bicycle" to listOf("自転車", "Bicycle", "自行车", "自行車", "자전거", "Bicicleta"),
+        "transport_motorcycle" to listOf("バイク", "Motorcycle", "摩托车", "機車", "오토바이", "Moto"),
+        "transport_car" to listOf("車", "Car", "汽车", "汽車", "자동차", "Coche"),
+        "transport_airplane" to listOf("飛行機", "Airplane", "飞机", "飛機", "비행기", "Avión"),
+        "transport_ship" to listOf("船", "Ship", "船", "船", "배", "Barco"),
+        "transport_ropeway" to listOf("ロープウェイ", "Ropeway", "缆车", "纜車", "로프웨이", "Teleférico"),
     )
 
     private val TABLES: Map<String, Map<String, String>> = buildMap {

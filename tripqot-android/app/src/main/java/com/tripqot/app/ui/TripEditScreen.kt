@@ -526,7 +526,7 @@ private fun RouteEditCard(
                                     spot.arrivalTime?.takeIf { it.isNotBlank() },
                                     spot.departureTime?.takeIf { it.isNotBlank() },
                                 ).joinToString("-")
-                                val transport = transportationLabel(spot.transportation)
+                                val transport = transportationLabelLocalized(spot.transportation)
                                 val sub = listOf(time, transport)
                                     .filter { it.isNotBlank() }
                                     .joinToString(" / ")

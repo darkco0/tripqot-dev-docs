@@ -506,9 +506,12 @@ let transportationLabels: [String: String] = [
     "ropeway": "ロープウェイ",
 ]
 
+@MainActor
 func transportationLabel(_ key: String?) -> String {
     guard let key, !key.isEmpty else { return "" }
-    return transportationLabels[key] ?? key
+    let i18nKey = "transport_\(key)"
+    let translated = t(i18nKey)
+    return translated == i18nKey ? (transportationLabels[key] ?? key) : translated
 }
 
 // MARK: - シンプルな確認ダイアログ等の共通修飾

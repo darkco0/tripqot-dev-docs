@@ -17,9 +17,9 @@ struct TripRouteOverviewMap: View {
                     expanded.toggle()
                 } label: {
                     HStack(spacing: 0) {
-                        Text("ルート").font(.subheadline.weight(.bold))
+                        Text(t("plan_route")).font(.subheadline.weight(.bold))
                         Spacer()
-                        Text("\(stops.count)地点")
+                        Text(t("plan_route_stops", stops.count))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                             .padding(.trailing, 4)
@@ -34,7 +34,7 @@ struct TripRouteOverviewMap: View {
                 if expanded {
                     VStack(alignment: .leading, spacing: 4) {
                         ForEach(Array(stops.enumerated()), id: \.offset) { index, stop in
-                            Text(stopText(index: index, stop: stop))
+                            Text("\(index + 1). \(t("plan_day", stop.dayNumber)) \(stop.label)")
                                 .font(.footnote)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
@@ -44,7 +44,7 @@ struct TripRouteOverviewMap: View {
                 Button {
                     openGoogleMapsTimeline(stops)
                 } label: {
-                    Text("Googleマップで開く")
+                    Text(t("plan_open_google_maps"))
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
@@ -52,19 +52,12 @@ struct TripRouteOverviewMap: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
-
-    private func stopText(index: Int, stop: RouteStop) -> String {
-        var s = "\(index + 1). "
-        if !stop.dayLabel.isEmpty { s += "\(stop.dayLabel) " }
-        s += stop.label
-        return s
-    }
 }
 
 private struct RouteStop {
     let label: String
     let query: String
-    let dayLabel: String
+    let dayNumber: Int
 }
 
 /// 訪問順の地点。写真由来の住所ではなく、地点(ノード)の名称をそのまま使う。
@@ -72,7 +65,7 @@ private func collectRouteStops(_ plan: TripPlan) -> [RouteStop] {
     var out: [RouteStop] = []
     guard let routes = plan.routes else { return out }
     for (dayIndex, route) in routes.enumerated() {
-        let dayLabel = "\(dayIndex + 1)日目"
+        let dayNumber = dayIndex + 1
         for spot in route.spots ?? [] {
             let name = (spot.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let type = spot.spotType ?? ""
@@ -80,7 +73,7 @@ private func collectRouteStops(_ plan: TripPlan) -> [RouteStop] {
             if type == "home" { continue }
             // 自宅・仮地点・ホテル・宿泊施設など、場所を特定できない地点はルート概要から除外
             if excludedNameKeywords.contains(where: { name.contains($0) }) { continue }
-            out.append(RouteStop(label: name, query: name, dayLabel: dayLabel))
+            out.append(RouteStop(label: name, query: name, dayNumber: dayNumber))
             if out.count >= maxRouteStops { return out }
         }
     }

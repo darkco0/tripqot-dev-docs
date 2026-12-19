@@ -113,7 +113,7 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (vm.detailBusy) {
-            item { LoadingRow("旅程を読み込み中…") }
+            item { LoadingRow(t("plan_load_trip")) }
         }
         vm.detailError?.let { item { ErrorText(it) } }
         vm.detailMessage?.let { item { ErrorText(it) } }
@@ -121,7 +121,7 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
         if (plan == null) {
             item {
                 Text(
-                    "旅程が見つかりません。",
+                    t("plan_not_found"),
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -144,14 +144,17 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
 
         item {
             Text(
-                text = plan.tripPlanName ?: "(無題の旅程)",
+                text = plan.tripPlanName ?: t("common_untitled_trip"),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
             )
         }
         item {
             Text(
-                text = "by ${plan.displayName?.takeIf { it.isNotBlank() } ?: plan.username ?: "unknown"}",
+                text = t(
+                    "plan_by",
+                    plan.displayName?.takeIf { it.isNotBlank() } ?: plan.username ?: t("plan_unknown"),
+                ),
                 style = MaterialTheme.typography.labelMedium,
                 modifier = Modifier.clickable {
                     plan.username?.takeIf { it.isNotBlank() }?.let {
@@ -163,11 +166,12 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
         // 他人の旅程: 通報(一般ユーザー)／通報・非公開(管理者)
         if (!vm.isMyPlan(plan) && vm.canModerateUser(planOwner)) {
             item {
+                val reportTitle = plan.tripPlanName ?: t("common_untitled_trip")
                 ModerationLinks(
                     onReport = {
                         reportTarget = ReportTarget(
                             kind = ReportKind.PLAN,
-                            title = plan.tripPlanName ?: "(無題の旅程)",
+                            title = reportTitle,
                             ownerUsername = planOwner,
                             ownerLabel = plan.displayName,
                             planId = plan.tripPlanID,
@@ -181,7 +185,7 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
                     } else {
                         null
                     },
-                    secondaryLabel = "非公開",
+                    secondaryLabel = t("plan_private_label"),
                 )
             }
         }
@@ -207,7 +211,7 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
                         onClick = { translateMenu = true },
                         enabled = !vm.translateBusy,
                     ) {
-                        Text(if (vm.translateBusy) "…" else "Language")
+                        Text(if (vm.translateBusy) "…" else t("plan_translate_label"))
                     }
                     DropdownMenu(
                         expanded = translateMenu,
@@ -231,7 +235,7 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
                 }
                 if (translated != null) {
                     OutlinedButton(onClick = { vm.clearTranslation() }) {
-                        Text("原文表示")
+                        Text(t("plan_show_original"))
                     }
                 }
             }
@@ -240,7 +244,11 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
         if (translated != null) {
             item {
                 Text(
-                    text = "翻訳言語: ${TRANSLATE_LANGUAGES.firstOrNull { it.first == vm.translateTarget }?.second ?: vm.translateTarget}",
+                    text = t(
+                        "plan_translated_lang",
+                        TRANSLATE_LANGUAGES.firstOrNull { it.first == vm.translateTarget }?.second
+                            ?: vm.translateTarget ?: "",
+                    ),
                     style = MaterialTheme.typography.labelSmall,
                 )
             }
@@ -252,7 +260,7 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
             if (!owner.isNullOrBlank() && !id.isNullOrBlank()) {
                 item {
                     Text(
-                        text = "引用元: ${owner} の旅程",
+                        text = t("plan_quote_origin", owner),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.clickable {
@@ -271,7 +279,7 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
 
         item {
             Text(
-                text = "いいね ${plan.likedCount ?: 0}  引用 ${plan.quotedCount ?: 0}  閲覧 ${plan.views ?: 0}",
+                text = t("plan_stats", plan.likedCount ?: 0, plan.quotedCount ?: 0, plan.views ?: 0),
                 style = MaterialTheme.typography.labelSmall,
             )
         }
@@ -297,7 +305,7 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
                             enabled = !vm.detailBusy,
                         ) {
                             Text(
-                                text = if (recommended) "★おすすめ" else "☆おすすめ",
+                                text = if (recommended) "★${t("home_tab_recommend")}" else "☆${t("home_tab_recommend")}",
                                 style = MaterialTheme.typography.labelMedium,
                                 maxLines = 1,
                             )
@@ -310,7 +318,7 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
                         contentPadding = btnPad,
                     ) {
                         Text(
-                            text = if (liked) "いいね解除" else "いいね",
+                            text = if (liked) t("plan_unlike") else t("notif_type_like"),
                             style = MaterialTheme.typography.labelMedium,
                             maxLines = 1,
                         )
@@ -320,7 +328,7 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
                         modifier = btnMod,
                         contentPadding = btnPad,
                     ) {
-                        Text("共有", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                        Text(t("plan_share"), style = MaterialTheme.typography.labelMedium, maxLines = 1)
                     }
                     if (!vm.isMyPlan(plan)) {
                         OutlinedButton(
@@ -328,7 +336,7 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
                             modifier = btnMod,
                             contentPadding = btnPad,
                         ) {
-                            Text("引用", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                            Text(t("notif_type_quote"), style = MaterialTheme.typography.labelMedium, maxLines = 1)
                         }
                     }
                 }
@@ -338,7 +346,7 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
                         modifier = Modifier.fillMaxWidth(),
                         contentPadding = btnPad,
                     ) {
-                        Text("出力", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                        Text(t("plan_export"), style = MaterialTheme.typography.labelMedium, maxLines = 1)
                     }
                     DropdownMenu(
                         expanded = showExportMenu,
@@ -368,14 +376,14 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
                         modifier = btnMod,
                         contentPadding = btnPad,
                     ) {
-                        Text("編集", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                        Text(t("common_edit"), style = MaterialTheme.typography.labelMedium, maxLines = 1)
                     }
                     OutlinedButton(
                         onClick = { showDeleteConfirm = true },
                         modifier = btnMod,
                         contentPadding = btnPad,
                     ) {
-                        Text("削除", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                        Text(t("common_delete"), style = MaterialTheme.typography.labelMedium, maxLines = 1)
                     }
                 }
             }
@@ -385,7 +393,7 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
 
         item {
             Text(
-                text = "旅程",
+                text = t("title_trip"),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
@@ -411,22 +419,29 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
         item {
             HorizontalDivider(modifier = Modifier.padding(top = 8.dp))
             Text(
-                text = "コメント (${vm.planComments.count { it.deleted != true }})",
+                text = t("plan_comments_header", vm.planComments.count { it.deleted != true }),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
         }
-        if (vm.planCommentsBusy) item { LoadingRow("コメントを読み込み中…") }
+        if (vm.planCommentsBusy) item { LoadingRow(t("plan_comments_loading")) }
         vm.planCommentsError?.let { item { ErrorText(it) } }
         if (!vm.planCommentsBusy && vm.planComments.isEmpty()) {
-            item { Text("まだコメントはありません。", style = MaterialTheme.typography.bodySmall) }
+            item { Text(t("plan_no_comments"), style = MaterialTheme.typography.bodySmall) }
         }
         items(vm.planComments.filter { it.deleted != true }) { post ->
+            val commentLabel = t("notif_type_comment")
             CommentRow(
                 post = post,
                 vm = vm,
                 onReport = {
-                    reportTarget = commentReportTarget(post, plan.username, plan.tripPlanID, plan.tripPlanName)
+                    reportTarget = commentReportTarget(
+                        post,
+                        plan.username,
+                        plan.tripPlanID,
+                        plan.tripPlanName,
+                        fallbackTitle = commentLabel,
+                    )
                 },
             )
         }
@@ -434,7 +449,7 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
             OutlinedTextField(
                 value = commentText,
                 onValueChange = { commentText = it },
-                label = { Text("コメントを入力") },
+                label = { Text(t("plan_comment_ph")) },
                 minLines = 3,
                 enabled = vm.username != null,
                 modifier = Modifier.fillMaxWidth(),
@@ -449,13 +464,13 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
                 enabled = vm.username != null && commentText.isNotBlank() && !vm.planCommentSending,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(if (vm.planCommentSending) "送信中…" else "コメントする")
+                Text(if (vm.planCommentSending) t("common_sending") else t("plan_comment_action"))
             }
         }
         if (vm.username == null) {
             item {
                 Text(
-                    "コメントするにはログインしてください。",
+                    t("plan_login_to_comment"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )
@@ -506,15 +521,15 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
     if (showAdminHide && plan != null) {
         AlertDialog(
             onDismissRequest = { showAdminHide = false },
-            title = { Text("旅程を非公開にする") },
-            text = { Text("「${plan.tripPlanName ?: "(無題の旅程)"}」を非公開にします。公開一覧・検索に表示されなくなります。") },
+            title = { Text(t("plan_hide_title")) },
+            text = { Text(t("plan_hide_message", plan.tripPlanName ?: t("common_untitled_trip"))) },
             confirmButton = {
                 TextButton(onClick = {
                     showAdminHide = false
                     vm.adminHidePlan()
-                }) { Text("非公開にする") }
+                }) { Text(t("plan_hide_action")) }
             },
-            dismissButton = { TextButton(onClick = { showAdminHide = false }) { Text("キャンセル") } },
+            dismissButton = { TextButton(onClick = { showAdminHide = false }) { Text(t("common_cancel")) } },
         )
     }
 
@@ -523,8 +538,8 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
             onDismissRequest = {
                 if (!vm.deletePlanBusy) showDeleteConfirm = false
             },
-            title = { Text("旅程を削除") },
-            text = { Text("この旅程を削除します。よろしいですか？この操作は取り消せません。") },
+            title = { Text(t("plan_delete_title")) },
+            text = { Text(t("plan_delete_message")) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -533,7 +548,7 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
                     },
                     enabled = !vm.deletePlanBusy,
                 ) {
-                    Text("削除")
+                    Text(t("common_delete"))
                 }
             },
             dismissButton = {
@@ -541,7 +556,7 @@ fun TripDetailScreen(vm: AppViewModel, route: AppRoute.TripDetail) {
                     onClick = { showDeleteConfirm = false },
                     enabled = !vm.deletePlanBusy,
                 ) {
-                    Text("キャンセル")
+                    Text(t("common_cancel"))
                 }
             },
         )
@@ -572,10 +587,10 @@ private fun SpotCommentsDialog(vm: AppViewModel) {
     AlertDialog(
         onDismissRequest = { vm.closeSpotComments() },
         confirmButton = {
-            TextButton(onClick = { vm.closeSpotComments() }) { Text("閉じる") }
+            TextButton(onClick = { vm.closeSpotComments() }) { Text(t("common_close")) }
         },
         title = {
-            Text("${target.spotName.ifBlank { "地点" }} のコメント")
+            Text(t("plan_spot_comments_title", target.spotName.ifBlank { t("plan_spot") }))
         },
         text = {
             Column(
@@ -583,13 +598,13 @@ private fun SpotCommentsDialog(vm: AppViewModel) {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (vm.spotCommentsBusy) {
-                    LoadingRow("コメントを読み込み中…")
+                    LoadingRow(t("plan_comments_loading"))
                 }
                 vm.spotCommentsError?.let { ErrorText(it) }
 
                 val visible = vm.spotComments.filter { it.deleted != true }
                 if (!vm.spotCommentsBusy && visible.isEmpty()) {
-                    Text("まだコメントはありません。", style = MaterialTheme.typography.bodySmall)
+                    Text(t("plan_no_comments"), style = MaterialTheme.typography.bodySmall)
                 }
                 if (visible.isNotEmpty()) {
                     Column(
@@ -599,6 +614,7 @@ private fun SpotCommentsDialog(vm: AppViewModel) {
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        val commentLabel = t("notif_type_comment")
                         visible.forEach { post ->
                             CommentRow(
                                 post = post,
@@ -609,6 +625,7 @@ private fun SpotCommentsDialog(vm: AppViewModel) {
                                         vm.detailPlan?.username,
                                         vm.detailPlan?.tripPlanID,
                                         vm.detailPlan?.tripPlanName,
+                                        fallbackTitle = commentLabel,
                                     )
                                 },
                             )
@@ -624,20 +641,20 @@ private fun SpotCommentsDialog(vm: AppViewModel) {
                         onCheckedChange = { askAI = it },
                         enabled = !vm.spotCommentSending,
                     )
-                    Text("AIに質問", style = MaterialTheme.typography.bodySmall)
+                    Text(t("plan_ask_ai"), style = MaterialTheme.typography.bodySmall)
                     Spacer(modifier = Modifier.size(8.dp))
                     Checkbox(
                         checked = anonymous,
                         onCheckedChange = { anonymous = it },
                         enabled = !vm.spotCommentSending,
                     )
-                    Text("匿名", style = MaterialTheme.typography.bodySmall)
+                    Text(t("plan_anonymous"), style = MaterialTheme.typography.bodySmall)
                 }
 
                 OutlinedTextField(
                     value = text,
                     onValueChange = { text = it },
-                    label = { Text(if (askAI) "AIへの質問" else "コメントを入力") },
+                    label = { Text(if (askAI) t("plan_ai_question_ph") else t("plan_comment_ph")) },
                     minLines = 2,
                     enabled = vm.username != null && !vm.spotCommentSending,
                     modifier = Modifier.fillMaxWidth(),
@@ -652,9 +669,9 @@ private fun SpotCommentsDialog(vm: AppViewModel) {
                 ) {
                     Text(
                         when {
-                            vm.spotCommentSending -> "送信中…"
-                            askAI -> "AIに質問"
-                            else -> "コメントする"
+                            vm.spotCommentSending -> t("common_sending")
+                            askAI -> t("plan_ask_ai")
+                            else -> t("plan_comment_action")
                         },
                     )
                 }
@@ -663,7 +680,7 @@ private fun SpotCommentsDialog(vm: AppViewModel) {
                 }
                 if (vm.username == null) {
                     Text(
-                        "コメントするにはログインしてください。",
+                        t("plan_login_to_comment"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                     )
@@ -702,9 +719,10 @@ private fun commentReportTarget(
     planOwner: String?,
     planId: String?,
     planName: String?,
+    fallbackTitle: String,
 ): ReportTarget = ReportTarget(
     kind = ReportKind.COMMENT,
-    title = (post.content ?: "").take(30).ifBlank { "コメント" },
+    title = (post.content ?: "").take(30).ifBlank { fallbackTitle },
     ownerUsername = post.username,
     ownerLabel = post.displayName,
     planId = planId,
@@ -721,11 +739,12 @@ private fun ShareDialog(plan: TripPlan, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val url = planShareUrl(plan)
     var copied by remember { mutableStateOf(false) }
+    val shareChooserTitle = t("plan_share")
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        confirmButton = { TextButton(onClick = onDismiss) { Text("閉じる") } },
-        title = { Text("旅程を共有") },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(t("common_close")) } },
+        title = { Text(t("plan_share_title")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(text = url, style = MaterialTheme.typography.bodySmall)
@@ -738,10 +757,10 @@ private fun ShareDialog(plan: TripPlan, onDismiss: () -> Unit) {
                     },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("リンクをコピー")
+                    Text(t("plan_copy_link"))
                 }
                 if (copied) {
-                    Text("コピーしました", style = MaterialTheme.typography.labelSmall)
+                    Text(t("plan_copied"), style = MaterialTheme.typography.labelSmall)
                 }
                 Button(
                     onClick = {
@@ -750,11 +769,11 @@ private fun ShareDialog(plan: TripPlan, onDismiss: () -> Unit) {
                             putExtra(Intent.EXTRA_SUBJECT, plan.tripPlanName ?: "tripqot")
                             putExtra(Intent.EXTRA_TEXT, url)
                         }
-                        context.startActivity(Intent.createChooser(intent, "共有"))
+                        context.startActivity(Intent.createChooser(intent, shareChooserTitle))
                     },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("他のアプリで共有")
+                    Text(t("plan_share_other"))
                 }
             }
         },
@@ -778,18 +797,18 @@ private fun QuoteDialog(
             TextButton(
                 onClick = { onConfirm(startId, endId) },
                 enabled = startId.isNotBlank() && endId.isNotBlank(),
-            ) { Text("引用する") }
+            ) { Text(t("plan_quote_action")) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("キャンセル") } },
-        title = { Text("旅程を引用") },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(t("common_cancel")) } },
+        title = { Text(t("plan_quote_title")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "引用する範囲の開始地点と終了地点を選択してください。",
+                    t("plan_quote_hint"),
                     style = MaterialTheme.typography.bodySmall,
                 )
-                SpotDropdown("開始地点", spots, startId) { startId = it }
-                SpotDropdown("終了地点", spots, endId) { endId = it }
+                SpotDropdown(t("plan_quote_start"), spots, startId) { startId = it }
+                SpotDropdown(t("plan_quote_end"), spots, endId) { endId = it }
             }
         },
     )
@@ -803,7 +822,7 @@ private fun SpotDropdown(
     onSelect: (String) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val selectedName = spots.firstOrNull { it.spotId == selectedId }?.name ?: "未選択"
+    val selectedName = spots.firstOrNull { it.spotId == selectedId }?.name ?: t("plan_not_selected")
     Box(modifier = Modifier.fillMaxWidth()) {
         OutlinedButton(
             onClick = { expanded = true },
@@ -814,7 +833,7 @@ private fun SpotDropdown(
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             spots.forEach { spot ->
                 DropdownMenuItem(
-                    text = { Text(spot.name ?: "(名称未設定)") },
+                    text = { Text(spot.name ?: t("plan_untitled_spot")) },
                     onClick = {
                         onSelect(spot.spotId ?: "")
                         expanded = false
@@ -843,7 +862,7 @@ private fun PlanPhotoGallery(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
-            text = "写真 (${photoIDs.size})",
+            text = t("plan_photos_header", photoIDs.size),
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold,
         )
@@ -891,7 +910,7 @@ private fun RouteCard(
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                text = "${index + 1}日目",
+                text = t("plan_day", index + 1),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
             )
@@ -899,7 +918,7 @@ private fun RouteCard(
             spots.forEachIndexed { i, spot ->
                 val translatedSpot = translatedRoute?.spots?.getOrNull(i)
                 if (i > 0) {
-                    val transport = transportationLabel(spot.transportation)
+                    val transport = transportationLabelLocalized(spot.transportation)
                     if (transport.isNotBlank()) {
                         Text(
                             text = "　↓ $transport",
@@ -951,7 +970,7 @@ private fun SpotRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = translatedSpot?.name ?: spot.name ?: "(名称未設定)",
+                text = translatedSpot?.name ?: spot.name ?: t("plan_untitled_spot"),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
@@ -967,7 +986,7 @@ private fun SpotRow(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.ChatBubbleOutline,
-                        contentDescription = "コメント",
+                        contentDescription = t("notif_type_comment"),
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -1008,7 +1027,7 @@ private fun SpotRow(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "住所・駅・営業時間",
+                    text = t("plan_place_info"),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f),
@@ -1019,7 +1038,7 @@ private fun SpotRow(
                     } else {
                         Icons.Filled.ExpandMore
                     },
-                    contentDescription = if (placeInfoExpanded) "閉じる" else "開く",
+                    contentDescription = if (placeInfoExpanded) t("common_close") else t("common_open"),
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -1029,14 +1048,14 @@ private fun SpotRow(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     addressText?.let {
-                        Text(text = "住所", style = MaterialTheme.typography.labelSmall)
+                        Text(text = t("plan_address"), style = MaterialTheme.typography.labelSmall)
                         LinkifiedText(text = it, style = MaterialTheme.typography.bodySmall)
                     }
                     stationText?.let {
-                        Text(text = "最寄り駅: $it", style = MaterialTheme.typography.bodySmall)
+                        Text(text = t("plan_nearest_station", it), style = MaterialTheme.typography.bodySmall)
                     }
                     businessHour?.let {
-                        Text(text = "営業時間: $it", style = MaterialTheme.typography.bodySmall)
+                        Text(text = t("plan_business_hours", it), style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -1057,7 +1076,7 @@ private fun SpotRow(
                         "https://www.google.com/maps/search/?api=1&query=${Uri.encode(mapQuery)}",
                     )
                 },
-            ) { Text("地図で開く") }
+            ) { Text(t("plan_open_map")) }
         }
 
         (translatedSpot?.note ?: spot.note)?.takeIf { it.isNotBlank() }?.let {
@@ -1066,7 +1085,7 @@ private fun SpotRow(
         val budget = spot.budget
         if (budget != null && budget > 0) {
             Text(
-                text = "予算 ${"%,d".format(budget)}${spot.budgetUnit ?: ""}",
+                text = t("plan_budget", "%,d".format(budget), spot.budgetUnit ?: ""),
                 style = MaterialTheme.typography.labelSmall,
             )
         }
@@ -1090,7 +1109,7 @@ private fun SpotRow(
         val spotVideos = parseSpotVideos(spot.videos)
         if (spotVideos.isNotEmpty()) {
             Text(
-                text = "動画",
+                text = t("plan_videos"),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -1138,6 +1157,8 @@ private fun VideoPlayerDialog(
     var source by remember(video, planId) { mutableStateOf<SpotVideoPlayerSource?>(null) }
     var loadError by remember(video) { mutableStateOf<String?>(null) }
     var playError by remember { mutableStateOf<String?>(null) }
+    val videoUrlError = t("plan_video_url_error")
+    val videoOpenError = t("plan_video_play_error")
 
     LaunchedEffect(video, planId) {
         loadError = null
@@ -1151,12 +1172,12 @@ private fun VideoPlayerDialog(
                 is SpotVideoRef.S3 -> {
                     val key = resolveSpotVideoStorageKey(planId, ref.stored)
                     val url = vm.imageUrl(key, identityID)
-                        ?: throw IllegalStateException("動画URLの取得に失敗しました")
+                        ?: throw IllegalStateException(videoUrlError)
                     SpotVideoPlayerSource.Direct(url)
                 }
             }
         } catch (e: Exception) {
-            loadError = e.message ?: "動画を開けませんでした"
+            loadError = e.message ?: videoOpenError
             null
         }
     }
@@ -1182,7 +1203,7 @@ private fun VideoPlayerDialog(
                     style = MaterialTheme.typography.titleSmall,
                 )
                 TextButton(onClick = onDismiss) {
-                    Text("閉じる", color = Color.White)
+                    Text(t("common_close"), color = Color.White)
                 }
             }
             Box(
@@ -1222,8 +1243,8 @@ private fun VideoPlayerDialog(
                                         val controller = MediaController(ctx)
                                         controller.setAnchorView(this)
                                         setMediaController(controller)
-                                        setOnErrorListener { _, what, extra ->
-                                            playError = "再生に失敗しました ($what/$extra)"
+                                        setOnErrorListener { _, _, _ ->
+                                            playError = videoOpenError
                                             true
                                         }
                                         setOnPreparedListener { mp: MediaPlayer ->

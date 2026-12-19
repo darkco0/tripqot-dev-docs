@@ -25,7 +25,7 @@ struct TripDetailView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
                 if app.detailBusy {
-                    LoadingRow(text: "旅程を読み込み中…")
+                    LoadingRow(text: t("plan_load_trip"))
                 }
                 ErrorText(message: app.detailError)
                 ErrorText(message: app.detailMessage)
@@ -33,7 +33,7 @@ struct TripDetailView: View {
                 if let plan = app.detailPlan {
                     content(plan)
                 } else {
-                    Text("旅程が見つかりません。").font(.footnote)
+                    Text(t("plan_not_found")).font(.footnote)
                 }
             }
             .padding(16)
@@ -83,20 +83,20 @@ struct TripDetailView: View {
         // 通報シート（App Store 1.2）
         .moderationPresenters(app: app, report: $reportTarget)
         // 管理者: 非公開化の確認
-        .alert("旅程を非公開にする", isPresented: $showAdminHide) {
-            Button("非公開にする", role: .destructive) { app.adminHidePlan() }
-            Button("キャンセル", role: .cancel) {}
+        .alert(t("plan_hide_title"), isPresented: $showAdminHide) {
+            Button(t("plan_hide_action"), role: .destructive) { app.adminHidePlan() }
+            Button(t("common_cancel"), role: .cancel) {}
         } message: {
-            Text("「\(app.detailPlan?.tripPlanName ?? "(無題の旅程)")」を非公開にします。公開一覧・検索に表示されなくなります。")
+            Text(t("plan_hide_message", app.detailPlan?.tripPlanName ?? t("common_untitled_trip")))
         }
         // 削除確認
-        .alert("旅程を削除", isPresented: $showDeleteConfirm) {
-            Button("削除", role: .destructive) {
+        .alert(t("plan_delete_title"), isPresented: $showDeleteConfirm) {
+            Button(t("common_delete"), role: .destructive) {
                 Task { await app.deletePlan() }
             }
-            Button("キャンセル", role: .cancel) {}
+            Button(t("common_cancel"), role: .cancel) {}
         } message: {
-            Text("この旅程を削除します。よろしいですか？この操作は取り消せません。")
+            Text(t("plan_delete_message"))
         }
     }
 
@@ -122,11 +122,12 @@ struct TripDetailView: View {
             contentDescription: plan.tripPlanName
         )
 
-        Text(plan.tripPlanName ?? "(無題の旅程)")
+        Text(plan.tripPlanName ?? t("common_untitled_trip"))
             .font(.title2.weight(.bold))
 
         // 投稿者（タップでユーザページへ）
-        Text("by \(plan.displayName?.takeIfNotBlank ?? plan.username ?? "unknown")")
+        let author = plan.displayName?.takeIfNotBlank ?? plan.username?.takeIfNotBlank ?? t("plan_unknown")
+        Text(t("plan_by", author))
             .font(.caption)
             .onTapGesture {
                 if let u = plan.username?.takeIfNotBlank {
@@ -141,7 +142,7 @@ struct TripDetailView: View {
                 onReport: {
                     reportTarget = ReportTarget(
                         kind: .plan,
-                        title: plan.tripPlanName ?? "(無題の旅程)",
+                        title: plan.tripPlanName ?? t("common_untitled_trip"),
                         ownerUsername: plan.username,
                         ownerLabel: plan.displayName,
                         planId: plan.tripPlanID,
@@ -153,7 +154,7 @@ struct TripDetailView: View {
                 onSecondary: app.isAdmin && plan.accessLevel != "private"
                     ? { showAdminHide = true }
                     : nil,
-                secondaryLabel: "非公開"
+                secondaryLabel: t("plan_private_label")
             )
         }
 
@@ -187,13 +188,13 @@ struct TripDetailView: View {
                     }
                 }
             } label: {
-                Text(app.translateBusy ? "…" : "Language")
+                Text(app.translateBusy ? "…" : t("plan_translate_label"))
             }
             .buttonStyle(.bordered)
             .disabled(app.translateBusy)
 
             if app.translatedPlan != nil {
-                Button("原文表示") { app.clearTranslation() }
+                Button(t("plan_show_original")) { app.clearTranslation() }
                     .buttonStyle(.bordered)
             }
         }
@@ -201,14 +202,14 @@ struct TripDetailView: View {
         if app.translatedPlan != nil {
             let targetLabel = translateLanguages.first { $0.code == app.translateTarget }?.label
                 ?? app.translateTarget ?? ""
-            Text("翻訳言語: \(targetLabel)").font(.caption2)
+            Text(t("plan_translated_lang", targetLabel)).font(.caption2)
         }
 
         // 引用元リンク
         if let key = plan.quoteOriginTripPlanKey,
            let owner = key.username?.takeIfNotBlank,
            let id = key.tripPlanID?.takeIfNotBlank {
-            Text("引用元: \(owner) の旅程")
+            Text(t("plan_quote_origin", owner))
                 .font(.caption)
                 .foregroundStyle(Theme.brand)
                 .onTapGesture {
@@ -222,14 +223,14 @@ struct TripDetailView: View {
             PlanPhotoGallery(app: app, plan: plan, photoIDs: planPhotos) { enlarge = $0 }
         }
 
-        Text("いいね \(plan.likedCount ?? 0)  引用 \(plan.quotedCount ?? 0)  閲覧 \(plan.views ?? 0)")
+        Text(t("plan_stats", plan.likedCount ?? 0, plan.quotedCount ?? 0, plan.views ?? 0))
             .font(.caption2)
 
         actionButtons(plan)
 
         ErrorText(message: app.deletePlanError)
 
-        Text("旅程").font(.headline.weight(.bold))
+        Text(t("title_trip")).font(.headline.weight(.bold))
 
         let routes = plan.routes ?? []
         let owner = plan.username ?? username
@@ -249,15 +250,15 @@ struct TripDetailView: View {
 
         // ---- コメント(Web版の旅程コメント = 掲示板システムを tripPlanID で流用) ----
         Divider().padding(.top, 8)
-        Text("コメント (\(app.planComments.filter { $0.deleted != true }.count))")
+        Text(t("plan_comments_header", app.planComments.filter { $0.deleted != true }.count))
             .font(.headline.weight(.bold))
 
         if app.planCommentsBusy {
-            LoadingRow(text: "コメントを読み込み中…")
+            LoadingRow(text: t("plan_comments_loading"))
         }
         ErrorText(message: app.planCommentsError)
         if !app.planCommentsBusy && app.planComments.isEmpty {
-            Text("まだコメントはありません。").font(.footnote)
+            Text(t("plan_no_comments")).font(.footnote)
         }
         ForEach(app.planComments.filter { $0.deleted != true }) { post in
             CommentRow(
@@ -265,13 +266,14 @@ struct TripDetailView: View {
                 post: post,
                 onReport: {
                     reportTarget = commentReportTarget(
-                        post, planOwner: plan.username, planId: plan.tripPlanID, planName: plan.tripPlanName
+                        post, planOwner: plan.username, planId: plan.tripPlanID, planName: plan.tripPlanName,
+                        fallbackTitle: t("notif_type_comment")
                     )
                 }
             )
         }
 
-        TextField("コメントを入力", text: $commentText, axis: .vertical)
+        TextField(t("plan_comment_ph"), text: $commentText, axis: .vertical)
             .lineLimit(3...6)
             .textFieldStyle(.roundedBorder)
             .disabled(app.username == nil)
@@ -282,14 +284,14 @@ struct TripDetailView: View {
             app.postPlanComment(owner: username, planId: planId, content: content)
             commentText = ""
         } label: {
-            Text(app.planCommentSending ? "送信中…" : "コメントする").frame(maxWidth: .infinity)
+            Text(app.planCommentSending ? t("common_sending") : t("plan_comment_action")).frame(maxWidth: .infinity)
         }
         .buttonStyle(.borderedProminent)
         .tint(Theme.brand)
         .disabled(app.username == nil || commentText.trimmed.isEmpty || app.planCommentSending)
 
         if app.username == nil {
-            Text("コメントするにはログインしてください。")
+            Text(t("plan_login_to_comment"))
                 .font(.footnote)
                 .foregroundStyle(.red)
         }
@@ -307,20 +309,21 @@ struct TripDetailView: View {
                 // おすすめは公開旅程のみ表示(非公開には付けない)
                 if plan.accessLevel == "public" {
                     let recommended = plan.tripPlanCategories?.contains(AppState.recommendCategory) == true
-                    ActionButton(title: recommended ? "★おすすめ" : "☆おすすめ", enabled: !app.detailBusy) {
+                    let label = "\(recommended ? "★" : "☆")\(t("home_tab_recommend"))"
+                    ActionButton(title: label, enabled: !app.detailBusy) {
                         app.toggleRecommendCategory()
                     }
                 }
             } else {
                 let liked = app.isLiked(plan)
-                ActionButton(title: liked ? "いいね解除" : "いいね") {
+                ActionButton(title: liked ? t("plan_unlike") : t("notif_type_like")) {
                     app.toggleLike()
                 }
-                ActionButton(title: "共有") {
+                ActionButton(title: t("plan_share")) {
                     showShare = true
                 }
                 if !app.isMyPlan(plan) {
-                    ActionButton(title: "引用") {
+                    ActionButton(title: t("notif_type_quote")) {
                         showQuote = true
                     }
                 }
@@ -339,7 +342,7 @@ struct TripDetailView: View {
                     }
                 }
             } label: {
-                Text("出力")
+                Text(t("plan_export"))
                     .font(.caption)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
@@ -349,10 +352,10 @@ struct TripDetailView: View {
             .frame(maxWidth: .infinity)
 
             if app.isMyPlan(plan) {
-                ActionButton(title: "編集") {
+                ActionButton(title: t("common_edit")) {
                     app.navigate(.tripEdit(username: username, tripPlanID: planId))
                 }
-                ActionButton(title: "削除") {
+                ActionButton(title: t("common_delete")) {
                     showDeleteConfirm = true
                 }
             }
@@ -428,7 +431,7 @@ private struct PlanPhotoGallery: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("写真 (\(photoIDs.count))").font(.subheadline.weight(.bold))
+            Text(t("plan_photos_header", photoIDs.count)).font(.subheadline.weight(.bold))
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(Array(photoIDs.enumerated()), id: \.offset) { index, photoId in
@@ -474,7 +477,7 @@ private struct RouteCard: View {
         let spots = route.spots ?? []
 
         VStack(alignment: .leading, spacing: 8) {
-            Text("\(index + 1)日目").font(.subheadline.weight(.bold))
+            Text(t("plan_day", index + 1)).font(.subheadline.weight(.bold))
 
             ForEach(Array(spots.enumerated()), id: \.offset) { i, spot in
                 let translatedSpot = translatedRoute?.spots?.safe(i)
@@ -529,7 +532,7 @@ private struct SpotRow: View {
 
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .center) {
-                Text(translatedSpot?.name ?? spot.name ?? "(名称未設定)")
+                Text(translatedSpot?.name ?? spot.name ?? t("plan_untitled_spot"))
                     .font(.footnote.weight(.semibold))
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if canComment {
@@ -544,7 +547,7 @@ private struct SpotRow: View {
                     } label: {
                         Image(systemName: "bubble.left")
                             .font(.caption)
-                            .accessibilityLabel("コメント")
+                            .accessibilityLabel(t("notif_type_comment"))
                     }
                     .buttonStyle(.borderless)
                 }
@@ -565,7 +568,7 @@ private struct SpotRow: View {
                     placeInfoExpanded.toggle()
                 } label: {
                     HStack {
-                        Text("住所・駅・営業時間").font(.caption.weight(.semibold))
+                        Text(t("plan_place_info")).font(.caption.weight(.semibold))
                         Spacer()
                         Image(systemName: placeInfoExpanded ? "chevron.up" : "chevron.down")
                             .font(.caption)
@@ -576,14 +579,14 @@ private struct SpotRow: View {
                 if placeInfoExpanded {
                     VStack(alignment: .leading, spacing: 4) {
                         if let addressText {
-                            Text("住所").font(.caption2)
+                            Text(t("plan_address")).font(.caption2)
                             Text(linkified(addressText)).font(.footnote)
                         }
                         if let stationText {
-                            Text("最寄り駅: \(stationText)").font(.footnote)
+                            Text(t("plan_nearest_station", stationText)).font(.footnote)
                         }
                         if let businessHour {
-                            Text("営業時間: \(businessHour)").font(.footnote)
+                            Text(t("plan_business_hours", businessHour)).font(.footnote)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -592,7 +595,7 @@ private struct SpotRow: View {
 
             // 各地点で常に地図ボタンを出す(折りたたみの外)
             if let mapQuery = mapQueryText(addressText: addressText) {
-                Button("地図で開く") {
+                Button(t("plan_open_map")) {
                     let encoded = mapQuery.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? mapQuery
                     openURLString("https://www.google.com/maps/search/?api=1&query=\(encoded)")
                 }
@@ -605,7 +608,7 @@ private struct SpotRow: View {
             }
 
             if let budget = spot.budget, budget > 0 {
-                Text("予算 \(budget.decimalFormatted)\(spot.budgetUnit ?? "")").font(.caption2)
+                Text(t("plan_budget", budget.decimalFormatted, spot.budgetUnit ?? "")).font(.caption2)
             }
 
             // 地点の写真(Web版 spot-thumbnail.tsx 相当)
@@ -625,7 +628,7 @@ private struct SpotRow: View {
             // 地点の動画(Web版 spot.tsx 相当: YouTube/TikTok or アップロード動画を再生)
             let spotVideos = SpotVideo.parseList(spot.videos)
             if !spotVideos.isEmpty {
-                Text("動画").font(.caption.weight(.semibold))
+                Text(t("plan_videos")).font(.caption.weight(.semibold))
                 ForEach(spotVideos, id: \.self) { video in
                     Button("▶ \(SpotVideo.label(video))") {
                         playingVideo = VideoPlayTarget(video: video)
@@ -724,13 +727,13 @@ private struct CommentRow: View {
 
 /// コメントの通報対象を作る。
 private func commentReportTarget(
-    _ post: BbsPost, planOwner: String?, planId: String?, planName: String?
+    _ post: BbsPost, planOwner: String?, planId: String?, planName: String?, fallbackTitle: String
 ) -> ReportTarget {
     let content = post.content ?? ""
     let head = String(content.prefix(30))
     return ReportTarget(
         kind: .comment,
-        title: head.isEmpty ? "コメント" : head,
+        title: head.isEmpty ? fallbackTitle : head,
         ownerUsername: post.username,
         ownerLabel: post.displayName,
         planId: planId,
@@ -755,24 +758,24 @@ private struct SpotCommentsSheet: View {
 
     var body: some View {
         // 地点名が空なら "地点" とする
-        let title = target.spotName.trimmed.isEmpty ? "地点" : target.spotName
+        let title = target.spotName.trimmed.isEmpty ? t("plan_spot") : target.spotName
         let visible = app.spotComments.filter { $0.deleted != true }
 
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("\(title) のコメント").font(.headline)
+                Text(t("plan_spot_comments_title", title)).font(.headline)
                 Spacer()
-                Button("閉じる") { app.closeSpotComments() }
+                Button(t("common_close")) { app.closeSpotComments() }
                     .font(.footnote)
             }
 
             if app.spotCommentsBusy {
-                LoadingRow(text: "コメントを読み込み中…")
+                LoadingRow(text: t("plan_comments_loading"))
             }
             ErrorText(message: app.spotCommentsError)
 
             if !app.spotCommentsBusy && visible.isEmpty {
-                Text("まだコメントはありません。").font(.footnote)
+                Text(t("plan_no_comments")).font(.footnote)
             }
             if !visible.isEmpty {
                 ScrollView {
@@ -786,7 +789,8 @@ private struct SpotCommentsSheet: View {
                                         post,
                                         planOwner: app.detailPlan?.username,
                                         planId: app.detailPlan?.tripPlanID,
-                                        planName: app.detailPlan?.tripPlanName
+                                        planName: app.detailPlan?.tripPlanName,
+                                        fallbackTitle: t("notif_type_comment")
                                     )
                                 }
                             )
@@ -799,12 +803,12 @@ private struct SpotCommentsSheet: View {
             Divider()
 
             HStack {
-                Toggle("AIに質問", isOn: $askAI).disabled(app.spotCommentSending)
-                Toggle("匿名", isOn: $anonymous).disabled(app.spotCommentSending)
+                Toggle(t("plan_ask_ai"), isOn: $askAI).disabled(app.spotCommentSending)
+                Toggle(t("plan_anonymous"), isOn: $anonymous).disabled(app.spotCommentSending)
             }
             .font(.footnote)
 
-            TextField(askAI ? "AIへの質問" : "コメントを入力", text: $text, axis: .vertical)
+            TextField(askAI ? t("plan_ai_question_ph") : t("plan_comment_ph"), text: $text, axis: .vertical)
                 .lineLimit(2...5)
                 .textFieldStyle(.roundedBorder)
                 .disabled(app.username == nil || app.spotCommentSending)
@@ -825,7 +829,7 @@ private struct SpotCommentsSheet: View {
                 Text(message).font(.footnote)
             }
             if app.username == nil {
-                Text("コメントするにはログインしてください。")
+                Text(t("plan_login_to_comment"))
                     .font(.footnote)
                     .foregroundStyle(.red)
             }
@@ -835,9 +839,9 @@ private struct SpotCommentsSheet: View {
     }
 
     private var buttonTitle: String {
-        if app.spotCommentSending { return "送信中…" }
-        if askAI { return "AIに質問" }
-        return "コメントする"
+        if app.spotCommentSending { return t("common_sending") }
+        if askAI { return t("plan_ask_ai") }
+        return t("plan_comment_action")
     }
 }
 
@@ -855,30 +859,30 @@ private struct ShareSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("旅程を共有").font(.headline)
+            Text(t("plan_share_title")).font(.headline)
             Text(url).font(.footnote)
 
             Button {
                 UIPasteboard.general.string = url
                 copied = true
             } label: {
-                Text("リンクをコピー").frame(maxWidth: .infinity)
+                Text(t("plan_copy_link")).frame(maxWidth: .infinity)
             }
             .buttonStyle(.bordered)
 
             if copied {
-                Text("コピーしました").font(.caption2)
+                Text(t("plan_copied")).font(.caption2)
             }
 
             Button {
                 activity = ActivityShareItem(items: [url])
             } label: {
-                Text("他のアプリで共有").frame(maxWidth: .infinity)
+                Text(t("plan_share_other")).frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
             .tint(Theme.brand)
 
-            Button("閉じる", action: onClose)
+            Button(t("common_close"), action: onClose)
         }
         .padding(20)
         .presentationDetents([.medium])
@@ -904,16 +908,16 @@ private struct QuoteSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("旅程を引用").font(.headline)
-            Text("引用する範囲の開始地点と終了地点を選択してください。").font(.footnote)
-            SpotSelectMenu(label: "開始地点", spots: spots, selectedId: startId) { startId = $0 }
-            SpotSelectMenu(label: "終了地点", spots: spots, selectedId: endId) { endId = $0 }
+            Text(t("plan_quote_title")).font(.headline)
+            Text(t("plan_quote_hint")).font(.footnote)
+            SpotSelectMenu(label: t("plan_quote_start"), spots: spots, selectedId: startId) { startId = $0 }
+            SpotSelectMenu(label: t("plan_quote_end"), spots: spots, selectedId: endId) { endId = $0 }
 
             HStack {
-                Button("キャンセル", action: onClose)
+                Button(t("common_cancel"), action: onClose)
                     .buttonStyle(.bordered)
                 Spacer()
-                Button("引用する") {
+                Button(t("plan_quote_action")) {
                     app.quotePlan(origin: plan, startSpotId: startId, endSpotId: endId)
                     onClose()
                 }
@@ -935,13 +939,13 @@ private struct SpotSelectMenu: View {
     let onSelect: (String) -> Void
 
     private var selectedName: String {
-        spots.first { $0.spotId == selectedId }?.name ?? "未選択"
+        spots.first { $0.spotId == selectedId }?.name ?? t("plan_not_selected")
     }
 
     var body: some View {
         Menu {
             ForEach(spots, id: \.spotId) { spot in
-                Button(spot.name ?? "(名称未設定)") { onSelect(spot.spotId ?? "") }
+                Button(spot.name ?? t("plan_untitled_spot")) { onSelect(spot.spotId ?? "") }
             }
         } label: {
             Text("\(label): \(selectedName)").frame(maxWidth: .infinity)
@@ -969,7 +973,7 @@ private struct VideoPlayerSheet: View {
             HStack {
                 Text(SpotVideo.label(video)).font(.subheadline.weight(.semibold))
                 Spacer()
-                Button("閉じる", action: onClose)
+                Button(t("common_close"), action: onClose)
             }
 
             ZStack {
@@ -1007,7 +1011,7 @@ private struct VideoPlayerSheet: View {
             if let url = await app.imageUrl(key: key, identityId: identityID) {
                 directURL = url
             } else {
-                loadError = "動画URLの取得に失敗しました"
+                loadError = t("plan_video_url_error")
             }
         }
     }
