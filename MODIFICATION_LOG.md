@@ -3,6 +3,16 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-19 — iOS 2.0 正式提审 App Store（build 69、审核通过后自动上线）
+
+- 版本：iOS `MARKETING_VERSION 2.0` / `build 69`（CI `GITHUB_RUN_NUMBER`）
+- 范围：iOS（App Store 提审；源码无改动）
+- 内容：将最新 TestFlight 构建 **2.0 (build 69)** 创建为 App Store 产品版本并提交审核。
+  - 通过 App Store Connect API（`tripqot-ios/_credentials/AuthKey_USVDRDVW3F.p8`）程序化完成：创建 `appStoreVersion 2.0`（id `254eb799-…`）→ 挂载 build 69 → 写入 6 语言（ja/en-US/zh-Hans/zh-Hant/ko/es-ES）「这次的新功能」→ 用 `reviewSubmissions` API 提交审核。
+  - `releaseType = AFTER_APPROVAL`（审核通过后**自动上线**）。
+- 结果：版本状态 **WAITING_FOR_REVIEW**（提交时间 2026-12-19 11:26 JST / reviewSubmission `afd9b5cf-…`）。
+- 备注：既有文档记载「提审无法由 CI/API 完成」已过时——旧 `appStoreVersionSubmissions` 端点现仅允许 DELETE；改用新 `reviewSubmissions` API（create → add item → submitted=true）可程序化提交审核。
+
 ## 2026-12-19 — Web(app.tripqot.com)：モバイルブラウザ向けアプリダウンロード誘導モーダルを追加
 
 - 版本：変更なし（Web ソースのみ。`app/` は独立リポジトリ、CodeCommit `tripqot-app` → Amplify）
