@@ -54,26 +54,26 @@ fun NotificationsScreen(vm: AppViewModel) {
     ) {
         item {
             Text(
-                text = "通知",
+                text = t("title_notifications"),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
             )
         }
 
         if (vm.notificationsBusy) {
-            item { LoadingRow("通知を読み込み中…") }
+            item { LoadingRow(t("notif_loading")) }
         }
         vm.notificationsError?.let { item { ErrorText(it) } }
 
         if (vm.username == null) {
             item {
-                Text("通知を表示するにはログインしてください。", style = MaterialTheme.typography.bodySmall)
+                Text(t("notif_login"), style = MaterialTheme.typography.bodySmall)
             }
             return@LazyColumn
         }
 
         if (!vm.notificationsBusy && vm.notifications.isEmpty()) {
-            item { Text("新しい通知はありません。", style = MaterialTheme.typography.bodySmall) }
+            item { Text(t("notif_empty"), style = MaterialTheme.typography.bodySmall) }
         }
 
         items(vm.notifications) { n ->
@@ -86,7 +86,7 @@ fun NotificationsScreen(vm: AppViewModel) {
                 enabled = !vm.notificationsBusy,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text("再読み込み")
+                Text(t("notif_reload"))
             }
         }
     }
@@ -182,47 +182,51 @@ private fun NotificationCard(n: AppNotification, vm: AppViewModel) {
 }
 
 /** 通知の種類(短いラベル) */
+@Composable
 private fun notificationTitle(n: AppNotification): String = when (n.type) {
-    "like" -> "いいね"
-    "quote" -> "引用"
-    "comment" -> "コメント"
-    "bbs" -> "掲示板"
-    "block" -> "運営からのお知らせ"
-    "report" -> "通報"
-    else -> "通知"
+    "like" -> t("notif_type_like")
+    "quote" -> t("notif_type_quote")
+    "comment" -> t("notif_type_comment")
+    "bbs" -> t("tab_bbs")
+    "block" -> t("title_notices")
+    "report" -> t("common_report")
+    else -> t("title_notifications")
 }
 
 /** 通知の本文(Web版 user-notification.tsx と同様に type と関連データから組み立てる) */
+@Composable
 private fun notificationBody(n: AppNotification): String {
     val from = notificationFrom(n)
     val plan = n.tripPlanName?.takeIf { it.isNotBlank() }
         ?: n.fromTripPlanName?.takeIf { it.isNotBlank() }
-        ?: "旅程"
+        ?: t("title_trip")
     return when (n.type) {
-        "like" -> "$from さんが「$plan」にいいねしました。"
-        "quote" -> "$from さんが「${n.fromTripPlanName?.takeIf { it.isNotBlank() } ?: plan}」を引用して新しい旅程を作成しました。"
-        "comment" -> "$from さんが「$plan」にコメントしました。"
-        "bbs" -> "$from さんが掲示板に投稿しました。"
-        "block" -> "運営により「$plan」が非公開にされました。"
+        "like" -> t("notif_body_like", from, plan)
+        "quote" -> t("notif_body_quote", from, n.fromTripPlanName?.takeIf { it.isNotBlank() } ?: plan)
+        "comment" -> t("notif_body_comment", from, plan)
+        "bbs" -> t("notif_body_bbs", from)
+        "block" -> t("notif_body_block", plan)
         "report" -> {
-            val target = n.fromTripPlanName?.takeIf { it.isNotBlank() } ?: "旅程"
-            "$from さんが「$target」を通報しました。"
+            val target = n.fromTripPlanName?.takeIf { it.isNotBlank() } ?: t("title_trip")
+            t("notif_body_report", from, target)
         }
-        else -> "$from さんから「$plan」に関する通知があります。"
+        else -> t("notif_body_default", from, plan)
     }
 }
 
 /** 補足の詳細(引用先の旅程名など) */
+@Composable
 private fun notificationDetail(n: AppNotification): String {
     if (n.type != "quote") return ""
     val quoted = n.tripPlanName?.takeIf { it.isNotBlank() } ?: return ""
-    return "引用先: $quoted"
+    return t("notif_detail_quote", quoted)
 }
 
+@Composable
 private fun notificationFrom(n: AppNotification): String =
     n.fromDisplayName?.takeIf { it.isNotBlank() }
         ?: n.fromUsername?.takeIf { it.isNotBlank() }
-        ?: "誰か"
+        ?: t("notif_someone")
 
 private fun notificationIcon(type: String?): ImageVector = when (type) {
     "like" -> Icons.Filled.Favorite

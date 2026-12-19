@@ -530,7 +530,7 @@ fun BbsTopicScreen(vm: AppViewModel, route: AppRoute.BbsTopic) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("匿名で投稿", style = MaterialTheme.typography.bodyMedium)
+                Text(t("topic_anonymous"), style = MaterialTheme.typography.bodyMedium)
                 Switch(checked = anonymous, onCheckedChange = { anonymous = it })
             }
         }

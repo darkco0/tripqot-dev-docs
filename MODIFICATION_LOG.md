@@ -3,6 +3,21 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-19 — Android / iOS 2.0：6 か国語ローカライズ・旅程 AI 翻訳・写真ピンチズーム・お知らせ/要望の掲示板同期
+
+- 版本：**Android `versionCode 31` / `versionName 2.0`**、**iOS `MARKETING_VERSION 2.0`**（`CURRENT_PROJECT_VERSION` は CI 自增）。跨端大版本，目标为 closed testing / TestFlight。
+- 范围：Android + iOS（Web・バックエンドは変更なし。既存の `getTranslatedTripPlan` Lambda を利用）。
+- 内容：
+  1. **写真拡大のピンチ(2 本指)ズーム**：拡大表示で双指外扩/捏合による拡大縮小と拡大中のドラッグ移動に対応（ダブルタップ拡大と併用）。Android `Components.kt` / iOS `AppComponents.swift`。
+  2. **6 か国語ローカライズ**：`ja/en/zh-CN/zh-TW/ko/es`。設定の言語切替に追従して固定文言（メニュー・タブ・設定・共通ボタン）が切り替わる。文言は機械翻訳ではなく言語ごとの言い回しで用意。
+     - Android：`ui/I18n.kt`（`LocalAppLanguage` + `t()`）、`MainActivity.kt` の `CompositionLocalProvider`。
+     - iOS：`Core/UI/I18n.swift`（`I18n` + グローバル `t()`、`AppState.shared.appLanguage` を参照）。
+     - 今回追加：共通ボタン（前へ/次へ/OK/キャンセル/閉じる 等）、個人ページ（`AuthScreen.kt` / `AccountView.swift`）、通知（`NotificationsScreen.kt` / `NotificationsView.swift`）、共通部品（`Components.kt` / `AppComponents.swift`：画像プレースホルダ・読み込み中・旅程カード・写真枚数・旅費/人 等）。
+  3. **旅程の自動 AI 翻訳**：言語設定に合わせてバックグラウンドで旅程を AI 翻訳して表示。翻訳結果は言語ごとにローカルキャッシュし、次回以降はキャッシュを読込。原文が設定言語と一致する場合は翻訳をスキップ（`AppState+Detail.swift` / `TripLocalCache.swift` / `AppViewModel.kt`）。
+  4. **運営からの知らせ / 機能要望の掲示板同期**：個人設定の「運営からの知らせ」は掲示板 `announce` 板（admin のみ投稿）を読み込み。「機能の要望」の投稿は匿名で掲示板 `request`（機能要望、改善）板へ投稿（`AppState+BbsSettings.swift` / `SettingsViews.swift` / `BbsScreen.kt`）。
+- 验证：Android `.\gradlew.bat :app:compileDebugKotlin` **BUILD SUCCESSFUL**。iOS はローカルに swift 系ツールが無いため、GitHub Actions（`macos-26`）の `build` で検証。
+- 备注：エラーメッセージ等の動的文言（`AppViewModel.kt`）および AI 相談画面等の一部サブ画面、交通手段ラベルは本回のローカライズ対象外。
+
 ## 2026-12-17 — iOS：アカウント画面の旅程リストが右にずれる（中央寄せされない）問題を修正
 
 - 版本：変更なし（iOS `MARKETING_VERSION 1.0.5` のまま。ソースのみ。CI `build` 番号で判別）

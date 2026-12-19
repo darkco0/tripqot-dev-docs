@@ -8,6 +8,7 @@ enum TripLocalCache {
 
     private static let detailDirName = "trip_detail_cache"
     private static let mapDirName = "trip_route_map_cache"
+    private static let transDirName = "trip_translation_cache"
     /// 2週間(ミリ秒)
     private static let ttlMillis: Int64 = 14 * 24 * 60 * 60 * 1000
     /// ファイル名の最大長
@@ -18,6 +19,13 @@ enum TripLocalCache {
     /// 旅程詳細キャッシュ。
     struct DetailPayload: Codable, Sendable {
         var savedAt: Int64 = nowMillis()
+        var plan: TripPlan?
+    }
+
+    /// 指定言語へ翻訳済みの旅程キャッシュ。
+    struct TranslationPayload: Codable, Sendable {
+        var savedAt: Int64 = nowMillis()
+        var lang: String?
         var plan: TripPlan?
     }
 
@@ -61,6 +69,42 @@ enum TripLocalCache {
         }
         do {
             let data = try SafeJson.encoder.encode(DetailPayload(savedAt: nowMillis(), plan: plan))
+            try data.write(to: file, options: .atomic)
+            prune()
+        } catch {
+            // 保存失敗は無視する
+        }
+    }
+
+    /// 指定言語へ翻訳済みの旅程を読み込む。言語不一致・期限切れは nil を返す。
+    static func loadTranslation(owner: String, planId: String, lang: String) -> TripPlan? {
+        prune()
+        guard let file = transFile(owner: owner, planId: planId, lang: lang),
+              FileManager.default.fileExists(atPath: file.path),
+              let data = try? Data(contentsOf: file),
+              let payload = try? SafeJson.decoder.decode(TranslationPayload.self, from: data) else {
+            return nil
+        }
+        if isExpired(payload.savedAt) {
+            try? FileManager.default.removeItem(at: file)
+            return nil
+        }
+        if payload.lang != lang { return nil }
+        return payload.plan
+    }
+
+    /// 指定言語へ翻訳済みの旅程を保存する。
+    static func saveTranslation(owner: String, planId: String, lang: String, plan: TripPlan) {
+        guard !owner.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !planId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !lang.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              let file = transFile(owner: owner, planId: planId, lang: lang) else {
+            return
+        }
+        do {
+            let data = try SafeJson.encoder.encode(
+                TranslationPayload(savedAt: nowMillis(), lang: lang, plan: plan)
+            )
             try data.write(to: file, options: .atomic)
             prune()
         } catch {
@@ -120,6 +164,7 @@ enum TripLocalCache {
         let now = nowMillis()
         pruneDir(subdirectory(detailDirName), now: now)
         pruneDir(subdirectory(mapDirName), now: now)
+        pruneDir(subdirectory(transDirName), now: now)
     }
 
     // MARK: - 内部処理
@@ -175,6 +220,10 @@ enum TripLocalCache {
         subdirectory(mapDirName)?.appendingPathComponent(mapFileName(planId: planId))
     }
 
+    private static func transFile(owner: String, planId: String, lang: String) -> URL? {
+        subdirectory(transDirName)?.appendingPathComponent(transFileName(owner: owner, planId: planId, lang: lang))
+    }
+
     private static func subdirectory(_ name: String) -> URL? {
         guard let root = cacheRootDirectory() else { return nil }
         let fm = FileManager.default
@@ -191,6 +240,10 @@ enum TripLocalCache {
 
     private static func mapFileName(planId: String) -> String {
         "\(safe(planId)).json"
+    }
+
+    private static func transFileName(owner: String, planId: String, lang: String) -> String {
+        "\(safe(owner))__\(safe(planId))__\(safe(lang)).json"
     }
 
     /// ファイル名に使えない文字を `_` に置換し最大 120 文字に切り詰める。

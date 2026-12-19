@@ -385,12 +385,18 @@ extension AppState {
 
     func changeAppLanguage(code: String) {
         appLanguage = code
+        UserDefaults.standard.set(code, forKey: "app_language")
         publishedCountries = []
+        // 言語が変わったら翻訳表示を解除し、表示中の旅程を新言語で翻訳し直す
+        clearTranslation()
+        if let plan = detailPlan, let owner = plan.username, let planId = plan.tripPlanID {
+            maybeAutoTranslate(owner: owner, planId: planId, accessCode: detailAccessCode, plan: plan)
+        }
     }
 
-    /// 機能要望/お問い合わせを送信する(Web版 feature-request.tsx)。
+    /// 機能要望を送信する。匿名で掲示板の機能要望（改善）チャンネルへ投稿する。
     func sendFeatureRequest(abstract: String, detail: String) async {
-        guard let user = username else {
+        guard username != nil else {
             featureRequestMessage = "ログインしてください"
             return
         }
@@ -403,12 +409,13 @@ extension AppState {
         featureRequestMessage = nil
         defer { featureRequestBusy = false }
         do {
-            _ = try await repo.createUserRequest(input: [
-                "username": user,
-                "requestID": repo.newId(),
-                "abstract": abstractTrimmed,
-                "detail": trimmed(detail),
-            ])
+            _ = try await repo.postBbs(
+                channelId: AppState.cnlRequest,
+                topic: abstractTrimmed,
+                content: trimmed(detail),
+                askAI: false,
+                anonymous: true
+            )
             featureRequestMessage = "送信しました。ありがとうございます。"
         } catch is CancellationError {
             return
@@ -449,17 +456,27 @@ extension AppState {
         withdrawalMessage = nil
     }
 
-    /// 運営からのお知らせ一覧を取得する(Web版 notification-list.tsx)。
-    func loadNotices() async {
-        noticesBusy = true
-        noticesError = nil
-        defer { noticesBusy = false }
+    /// 運営からのお知らせ（掲示板 announce チャンネルのトピック）を取得する。
+    /// pinTop を先頭に、更新日時の新しい順で並べる。
+    func loadAnnounceTopics() async {
+        announceBusy = true
+        announceError = nil
+        defer { announceBusy = false }
         do {
-            notices = try await repo.listTranslatedNtfsFromMng(target: appLanguage)
+            let topics = try await repo.listChannelTopics(
+                channelId: AppState.cnlAnnounce,
+                member: username != nil
+            )
+            announceTopics = topics.sorted { a, b in
+                let ap = a.pinTop == true ? 0 : 1
+                let bp = b.pinTop == true ? 0 : 1
+                if ap != bp { return ap < bp }
+                return (a.lastPostedOn ?? "") > (b.lastPostedOn ?? "")
+            }
         } catch is CancellationError {
             return
         } catch {
-            noticesError = messageOr(error, "お知らせの読み込みに失敗しました")
+            announceError = messageOr(error, "お知らせの読み込みに失敗しました")
         }
     }
 

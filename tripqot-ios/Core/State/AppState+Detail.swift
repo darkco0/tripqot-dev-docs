@@ -25,6 +25,7 @@ extension AppState {
                 self.detailPlan = loaded
                 self.persistDetailCache(plan: loaded)
                 await self.loadSpotCommentCounts(owner: owner, planId: planId)
+                self.maybeAutoTranslate(owner: owner, planId: planId, accessCode: accessCode, plan: loaded)
                 if countView && owner != self.username {
                     _ = try? await self.repo.addTripPlanViews(username: owner, tripPlanID: planId)
                 }
@@ -56,6 +57,7 @@ extension AppState {
                     // 旅程が変わったのでルート概要は作り直す
                     TripLocalCache.invalidateMap(planId: planId)
                     await self.loadSpotCommentCounts(owner: owner, planId: planId)
+                    self.maybeAutoTranslate(owner: owner, planId: planId, accessCode: accessCode, plan: loaded)
                 }
             } catch is CancellationError {
                 return
@@ -374,6 +376,8 @@ extension AppState {
                     )
                 }
                 self.translatedPlan = translated
+                // 翻訳結果を端末に保存し、次回同じ言語で開いた時にそのまま表示する
+                TripLocalCache.saveTranslation(owner: owner, planId: planId, lang: target, plan: translated)
             } catch is CancellationError {
                 return
             } catch {
@@ -627,6 +631,45 @@ extension AppState {
     }
 
     // MARK: - 内部補助
+
+    /// 旅程が設定言語と異なる場合のみバックグラウンドで AI 翻訳する。
+    /// 同一言語（誤翻訳防止含む）や既に訳がある場合は何もしない。
+    func maybeAutoTranslate(owner: String, planId: String, accessCode: String?, plan: TripPlan?) {
+        guard let plan else { return }
+        if translateBusy { return }
+        if translatedPlan != nil { return }
+        if !shouldAutoTranslate(plan) { return }
+        translatePlan(owner: owner, planId: planId, accessCode: accessCode, target: appLanguage)
+    }
+
+    /// zh 系は全て zh に正規化する。
+    private func normalizeLang(_ code: String) -> String {
+        code.hasPrefix("zh") ? "zh" : code
+    }
+
+    /// 本文の言語を簡易判定する（クライアント側のみ、バックエンドは変更しない）。
+    /// かな→ja、ハングル→ko、漢字のみ/空→ja（正文は日本語中心）、それ以外→en。
+    private func detectLang(_ text: String) -> String {
+        if text.isEmpty { return "ja" }
+        if text.unicodeScalars.contains(where: { (0x3040...0x30FF).contains($0.value) }) { return "ja" }
+        if text.unicodeScalars.contains(where: { (0xAC00...0xD7A3).contains($0.value) }) { return "ko" }
+        if text.unicodeScalars.contains(where: { (0x4E00...0x9FFF).contains($0.value) }) { return "ja" }
+        return "en"
+    }
+
+    /// 旅程本文をサンプリングして、設定言語と異なる場合のみ翻訳対象とする。
+    private func shouldAutoTranslate(_ plan: TripPlan) -> Bool {
+        var sample = ""
+        if let name = plan.tripPlanName { sample += name + "\n" }
+        if let desc = plan.description { sample += desc + "\n" }
+        plan.routes?.forEach { route in
+            route.spots?.forEach { spot in
+                if let name = spot.name { sample += name + "\n" }
+                if let note = spot.note { sample += note + "\n" }
+            }
+        }
+        return detectLang(sample) != normalizeLang(appLanguage)
+    }
 
     /// エラーから表示用メッセージを取り出す。空ならフォールバックを返す（Android の `e.message ?: fallback`）。
     private func localizedPlanError(_ error: Error, fallback: String) -> String {

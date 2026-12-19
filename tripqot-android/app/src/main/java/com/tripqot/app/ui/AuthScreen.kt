@@ -115,7 +115,7 @@ private fun ProfileScreen(vm: AppViewModel) {
         item {
             // 現在のポイント(Web版 point-info.tsx)
             Text(
-                text = "保有ポイント: ${vm.myPoints ?: 0}pt",
+                text = t("account_points", vm.myPoints ?: 0),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Bold,
             )
@@ -129,7 +129,7 @@ private fun ProfileScreen(vm: AppViewModel) {
 
         item {
             Text(
-                text = "基本情報",
+                text = t("account_basic_info"),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
@@ -140,10 +140,10 @@ private fun ProfileScreen(vm: AppViewModel) {
 
         item {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                ProfileMenuRow("プロフィール編集") { vm.navigate(AppRoute.ProfileEdit) }
-                ProfileMenuRow("いいねした旅程") { vm.navigate(AppRoute.LikedPlans) }
-                ProfileMenuRow("コメントした旅程") { vm.navigate(AppRoute.CommentedPlans) }
-                ProfileMenuRow("設定") { vm.navigate(AppRoute.Settings) }
+                ProfileMenuRow(t("title_profile_edit")) { vm.navigate(AppRoute.ProfileEdit) }
+                ProfileMenuRow(t("title_liked")) { vm.navigate(AppRoute.LikedPlans) }
+                ProfileMenuRow(t("title_commented")) { vm.navigate(AppRoute.CommentedPlans) }
+                ProfileMenuRow(t("title_settings")) { vm.navigate(AppRoute.Settings) }
             }
         }
 
@@ -151,7 +151,7 @@ private fun ProfileScreen(vm: AppViewModel) {
         if (sns.isNotEmpty()) {
             item {
                 Text(
-                    text = "SNS",
+                    text = t("account_sns"),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
@@ -175,7 +175,7 @@ private fun ProfileScreen(vm: AppViewModel) {
         item {
             Text(
                 // 自分の旅程は非公開のものも含めて全て表示する(Web版個人ページと同じ)
-                text = "自分の旅程",
+                text = t("account_my_trips"),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
@@ -186,7 +186,7 @@ private fun ProfileScreen(vm: AppViewModel) {
                 onClick = { vm.navigate(AppRoute.TripCreate) },
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text("新しい旅程を作成")
+                Text(t("home_create_trip"))
             }
         }
 
@@ -197,12 +197,12 @@ private fun ProfileScreen(vm: AppViewModel) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     CircularProgressIndicator(modifier = Modifier.size(20.dp))
-                    Text("読み込み中…", style = MaterialTheme.typography.bodySmall)
+                    Text(t("common_loading"), style = MaterialTheme.typography.bodySmall)
                 }
             }
         } else if (vm.myPlans.isEmpty()) {
             item {
-                Text("旅程がまだありません。", style = MaterialTheme.typography.bodySmall)
+                Text(t("account_my_empty"), style = MaterialTheme.typography.bodySmall)
             }
         } else {
             items(vm.myPlans) { plan ->
@@ -224,7 +224,7 @@ private fun ProfileScreen(vm: AppViewModel) {
                 enabled = !vm.authBusy,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text("ログアウト")
+                Text(t("settings_logout"))
             }
         }
 
@@ -253,7 +253,7 @@ private fun ProfileHeader(vm: AppViewModel) {
             if (avatar != null) {
                 AsyncImage(
                     model = avatar,
-                    contentDescription = "プロフィール画像",
+                    contentDescription = t("account_avatar"),
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -305,12 +305,12 @@ private fun ProfileMenuRow(label: String, onClick: () -> Unit) {
 private fun StatisticsGrid(statistics: UserStatistics?, busy: Boolean) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatCell("旅程作成数", statistics?.createdTripPlansCount, busy, Modifier.weight(1f))
-            StatCell("コメント数", statistics?.commentsCount, busy, Modifier.weight(1f))
+            StatCell(t("stat_created"), statistics?.createdTripPlansCount, busy, Modifier.weight(1f))
+            StatCell(t("stat_comments"), statistics?.commentsCount, busy, Modifier.weight(1f))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatCell("いいねされた回数", statistics?.likedTripPlansCount, busy, Modifier.weight(1f))
-            StatCell("引用された回数", statistics?.quotedTripPlansCount, busy, Modifier.weight(1f))
+            StatCell(t("stat_liked"), statistics?.likedTripPlansCount, busy, Modifier.weight(1f))
+            StatCell(t("stat_quoted"), statistics?.quotedTripPlansCount, busy, Modifier.weight(1f))
         }
     }
 }
@@ -362,7 +362,7 @@ private fun MyTripPlanCard(vm: AppViewModel, plan: TripPlanOverview, onClick: ()
             contentAlignment = Alignment.Center,
         ) {
             when {
-                thumbId.isNullOrBlank() -> Text("画像なし", style = MaterialTheme.typography.labelSmall)
+                thumbId.isNullOrBlank() -> Text(t("common_image_none"), style = MaterialTheme.typography.labelSmall)
                 url != null -> AsyncImage(
                     model = url,
                     contentDescription = plan.tripPlanName,
@@ -374,12 +374,12 @@ private fun MyTripPlanCard(vm: AppViewModel, plan: TripPlanOverview, onClick: ()
         }
         Column(modifier = Modifier.padding(12.dp)) {
             Text(
-                text = plan.tripPlanName ?: "(無題の旅程)",
+                text = plan.tripPlanName ?: t("common_untitled_trip"),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                text = "いいね ${plan.likedCount ?: 0}  引用 ${plan.quotedCount ?: 0}",
+                text = t("my_plan_stats", plan.likedCount ?: 0, plan.quotedCount ?: 0),
                 style = MaterialTheme.typography.labelSmall,
             )
         }
@@ -441,19 +441,19 @@ private fun SignInScreen(vm: AppViewModel) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
-            text = "tripqot アカウント",
+            text = t("signin_title"),
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
         )
         Text(
-            text = "ログインすると旅程の作成・編集や掲示板への投稿ができます。新規の方はメールアドレスを入力して「新規登録」を押してください。",
+            text = t("signin_intro"),
             style = MaterialTheme.typography.bodySmall,
         )
 
         OutlinedTextField(
             value = user,
             onValueChange = { user = it },
-            label = { Text("ユーザー名") },
+            label = { Text(t("signin_username")) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Text,
@@ -471,7 +471,7 @@ private fun SignInScreen(vm: AppViewModel) {
         OutlinedTextField(
             value = password,
             onValueChange = { password = it },
-            label = { Text("パスワード") },
+            label = { Text(t("signin_password")) },
             singleLine = true,
             visualTransformation = if (passwordVisible) {
                 VisualTransformation.None
@@ -482,7 +482,7 @@ private fun SignInScreen(vm: AppViewModel) {
                 IconButton(onClick = { passwordVisible = !passwordVisible }) {
                     Icon(
                         imageVector = if (passwordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                        contentDescription = if (passwordVisible) "パスワードを隠す" else "パスワードを表示",
+                        contentDescription = if (passwordVisible) t("signin_hide_password") else t("signin_show_password"),
                     )
                 }
             },
@@ -500,7 +500,7 @@ private fun SignInScreen(vm: AppViewModel) {
                 ),
         )
         Text(
-            text = "パスワードは8文字以上で、英大文字・英小文字・数字をそれぞれ1文字以上含めてください。",
+            text = t("signin_password_hint"),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -508,7 +508,7 @@ private fun SignInScreen(vm: AppViewModel) {
         OutlinedTextField(
             value = email,
             onValueChange = { email = it },
-            label = { Text("メールアドレス（新規登録時・必須）") },
+            label = { Text(t("signin_email")) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Email,
@@ -541,17 +541,17 @@ private fun SignInScreen(vm: AppViewModel) {
                 )
                 androidx.compose.foundation.layout.Spacer(modifier = Modifier.size(8.dp))
             }
-            Text(if (vm.authBusy) "処理中…" else "ログイン")
+            Text(if (vm.authBusy) t("common_processing") else t("signin_login"))
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             androidx.compose.material3.Checkbox(checked = agreeTerms, onCheckedChange = { agreeTerms = it })
             Column {
                 Text(
-                    text = "利用規約に同意し、不適切な投稿（誹謗中傷・わいせつ・暴力・スパム等）を行いません（新規登録時・必須）",
+                    text = t("signin_terms_agree"),
                     style = MaterialTheme.typography.labelMedium,
                 )
                 Text(
-                    text = "利用規約を読む",
+                    text = t("signin_terms_read"),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
@@ -565,14 +565,14 @@ private fun SignInScreen(vm: AppViewModel) {
             enabled = !vm.authBusy && agreeTerms,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text("新規登録")
+            Text(t("signin_signup"))
         }
 
         if (vm.needConfirm) {
             OutlinedTextField(
                 value = code,
                 onValueChange = { code = it },
-                label = { Text("確認コード") },
+                label = { Text(t("signin_code")) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -581,7 +581,7 @@ private fun SignInScreen(vm: AppViewModel) {
                 enabled = !vm.authBusy,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text("確認する")
+                Text(t("signin_confirm"))
             }
         }
 
@@ -594,18 +594,18 @@ private fun SignInScreen(vm: AppViewModel) {
             enabled = !vm.authBusy && !vm.resetBusy,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text(if (showReset) "パスワード再設定を閉じる" else "パスワードをお忘れですか")
+            Text(if (showReset) t("signin_reset_close") else t("signin_forgot"))
         }
 
         if (showReset) {
             Text(
-                text = "パスワード再設定",
+                text = t("signin_reset_title"),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
             if (!vm.resetCodeSent) {
                 Text(
-                    text = "登録したユーザー名を入力してください。確認コードをメールで送信します。",
+                    text = t("signin_reset_intro"),
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Button(
@@ -613,20 +613,20 @@ private fun SignInScreen(vm: AppViewModel) {
                     enabled = !vm.resetBusy,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(if (vm.resetBusy) "送信中…" else "確認コードを送信")
+                    Text(if (vm.resetBusy) t("common_sending") else t("signin_send_code"))
                 }
             } else {
                 OutlinedTextField(
                     value = code,
                     onValueChange = { code = it },
-                    label = { Text("確認コード") },
+                    label = { Text(t("signin_code")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = newPassword,
                     onValueChange = { newPassword = it },
-                    label = { Text("新しいパスワード") },
+                    label = { Text(t("signin_new_password")) },
                     singleLine = true,
                     visualTransformation = if (newPasswordVisible) {
                         VisualTransformation.None
@@ -642,9 +642,9 @@ private fun SignInScreen(vm: AppViewModel) {
                                     Icons.Filled.Visibility
                                 },
                                 contentDescription = if (newPasswordVisible) {
-                                    "パスワードを隠す"
+                                    t("signin_hide_password")
                                 } else {
-                                    "パスワードを表示"
+                                    t("signin_show_password")
                                 },
                             )
                         }
@@ -661,7 +661,7 @@ private fun SignInScreen(vm: AppViewModel) {
                         ),
                 )
                 Text(
-                    text = "パスワードは8文字以上で、英大文字・英小文字・数字をそれぞれ1文字以上含めてください。",
+                    text = t("signin_password_hint"),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -670,7 +670,7 @@ private fun SignInScreen(vm: AppViewModel) {
                     enabled = !vm.resetBusy,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(if (vm.resetBusy) "変更中…" else "パスワードを変更")
+                    Text(if (vm.resetBusy) t("common_changing") else t("signin_change_password"))
                 }
             }
             vm.resetMessage?.let {

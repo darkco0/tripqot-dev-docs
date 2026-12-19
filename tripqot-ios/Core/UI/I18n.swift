@@ -1,0 +1,492 @@
+import Foundation
+
+/// アプリ内固定文言の多言語テーブル（Android 版 `ui/I18n.kt` の移植）。
+///
+/// 機械翻訳ではなく、各言語の言い回しに合わせて翻訳した静的テーブル。
+/// 生データ [raw] は ja/en/zh-CN/zh-TW/ko/es の順に文言を並べる。
+enum I18n {
+
+    /// 列挙順: ja / en / zh-CN / zh-TW / ko / es
+    static let langOrder = ["ja", "en", "zh-CN", "zh-TW", "ko", "es"]
+
+    /// 固定文言を現在の言語で取得する。未定義は日本語へフォールバックし、キーすら無ければキーを返す。
+    static func get(_ key: String, _ lang: String) -> String {
+        let table = tables[lang] ?? tables["ja"] ?? [:]
+        return table[key] ?? tables["ja"]?[key] ?? key
+    }
+
+    /// プレースホルダ({0}, {1} …)を置換して取得する。
+    static func format(_ key: String, _ lang: String, _ args: [CVarArg]) -> String {
+        var s = get(key, lang)
+        for (i, a) in args.enumerated() {
+            s = s.replacingOccurrences(of: "{\(i)}", with: "\(a)")
+        }
+        return s
+    }
+
+    // ja, en, zh-CN, zh-TW, ko, es の順で並べる。
+    private static let raw: [String: [String]] = [
+        // ---- ナビゲーション / タブ ----
+        "tab_home": ["ホーム", "Home", "首页", "首頁", "홈", "Inicio"],
+        "tab_bbs": ["掲示板", "Forum", "论坛", "論壇", "게시판", "Foro"],
+        "tab_account": ["アカウント", "Account", "账户", "帳戶", "계정", "Cuenta"],
+        "nav_back": ["戻る", "Back", "返回", "返回", "뒤로", "Atrás"],
+        "title_trip": ["旅程", "Trip", "旅程", "旅程", "여행", "Viaje"],
+        "title_trip_edit": ["旅程を編集", "Edit trip", "编辑旅程", "編輯旅程", "여행 편집", "Editar viaje"],
+        "title_trip_create": ["新しい旅程", "New trip", "新建旅程", "新增旅程", "새 여행", "Nuevo viaje"],
+        "title_notifications": ["通知", "Notifications", "通知", "通知", "알림", "Notificaciones"],
+        "title_ai": ["AIアドバイザー", "AI advisor", "AI 顾问", "AI 顧問", "AI 어드바이저", "Asesor de IA"],
+        "title_liked": ["いいねした旅程", "Liked trips", "点赞的旅程", "按讚的旅程", "좋아요한 여행", "Viajes que me gustan"],
+        "title_commented": ["コメントした旅程", "Commented trips", "评论过的旅程", "留言過的旅程", "댓글 단 여행", "Viajes comentados"],
+        "title_profile_edit": ["プロフィール編集", "Edit profile", "编辑个人资料", "編輯個人資料", "프로필 편집", "Editar perfil"],
+        "title_settings": ["設定", "Settings", "设置", "設定", "설정", "Ajustes"],
+        "title_notices": ["運営からのお知らせ", "Notices from tripqot", "tripqot 公告", "tripqot 公告", "운영 공지사항", "Avisos de tripqot"],
+        "title_feature_request": ["機能のご要望", "Feature requests", "功能建议", "功能建議", "기능 요청", "Solicitudes de funciones"],
+        "title_withdrawal": ["アカウント削除（退会）", "Delete account", "注销账户", "刪除帳戶", "계정 삭제(탈퇴)", "Eliminar cuenta"],
+        "title_topic": ["トピック", "Topic", "话题", "話題", "토픽", "Tema"],
+
+        // ---- 設定 ----
+        "settings_language": ["言語", "Language", "语言", "語言", "언어", "Idioma"],
+        "settings_account": ["アカウント", "Account", "账户", "帳戶", "계정", "Cuenta"],
+        "settings_points": ["保有ポイント", "Points", "持有积分", "持有點數", "보유 포인트", "Puntos"],
+        "settings_show_unread": [
+            "未読マークを表示する", "Show unread marks", "显示未读标记", "顯示未讀標記",
+            "읽지 않음 표시", "Mostrar marcas de no leído",
+        ],
+        "settings_no_magazine": [
+            "メールマガジンを配信しない", "Don't send me newsletters", "不接收电子报",
+            "不接收電子報", "뉴스레터 수신 안 함", "No recibir boletines",
+        ],
+        "settings_support": ["サポート", "Support", "支持", "支援", "지원", "Soporte"],
+        "settings_logout": ["ログアウト", "Log out", "退出登录", "登出", "로그아웃", "Cerrar sesión"],
+
+        // ---- 機能のご要望 ----
+        "feature_request_hint": [
+            "tripqot への機能のご要望をお送りください。",
+            "Send us your feature requests for tripqot.",
+            "欢迎向我们提交对 tripqot 的功能建议。",
+            "歡迎向我們提交對 tripqot 的功能建議。",
+            "tripqot에 대한 기능 요청을 보내주세요.",
+            "Envíanos tus solicitudes de funciones para tripqot.",
+        ],
+        "feature_request_subject": ["件名", "Subject", "标题", "主旨", "제목", "Asunto"],
+        "feature_request_detail": ["詳細", "Details", "详细内容", "詳細內容", "상세 내용", "Detalles"],
+
+        // ---- 退会 ----
+        "withdrawal_warning": [
+            "アカウントを削除（退会）すると、アカウントと作成した旅程・コメント・掲示板投稿などのデータが削除されます。申請後はログアウトされ、運営が削除処理を行います。",
+            "Deleting your account removes your account and all related data, such as the trips, comments and forum posts you created. After you apply, you will be logged out and our team will process the deletion.",
+            "注销账户后，账户及你创建的旅程、评论、论坛帖子等数据都会被删除。申请后将会退出登录，由运营方进行删除处理。",
+            "刪除帳戶後，帳戶及你建立的旅程、留言、論壇貼文等資料都會被刪除。申請後將會登出，由營運方進行刪除處理。",
+            "계정을 삭제(탈퇴)하면 계정과 작성한 여행, 댓글, 게시판 게시글 등의 데이터가 삭제됩니다. 신청 후에는 로그아웃되며 운영진이 삭제 처리를 진행합니다.",
+            "Si eliminas tu cuenta, se borrarán la cuenta y todos los datos asociados, como los viajes, comentarios y publicaciones del foro que hayas creado. Tras solicitarlo, se cerrará tu sesión y nuestro equipo procesará la eliminación.",
+        ],
+        "withdrawal_do": [
+            "退会する", "Delete my account", "注销账户", "刪除帳戶", "탈퇴하기", "Eliminar mi cuenta",
+        ],
+        "withdrawal_confirm": [
+            "本当に退会しますか？この操作は取り消せません。",
+            "Are you sure you want to delete your account? This action cannot be undone.",
+            "确定要注销账户吗？此操作无法撤销。",
+            "確定要刪除帳戶嗎？此操作無法復原。",
+            "정말 탈퇴하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
+            "¿Seguro que quieres eliminar tu cuenta? Esta acción no se puede deshacer.",
+        ],
+        "withdrawal_submit": [
+            "退会を申請", "Request deletion", "申请注销", "申請刪除", "탈퇴 신청", "Solicitar eliminación",
+        ],
+
+        // ---- 運営からのお知らせ ----
+        "notices_empty": [
+            "お知らせはありません。", "No notices.", "暂无公告。", "暫無公告。",
+            "공지사항이 없습니다.", "No hay avisos.",
+        ],
+
+        // ---- 共通 ----
+        "common_cancel": ["キャンセル", "Cancel", "取消", "取消", "취소", "Cancelar"],
+        "common_send": ["送信", "Send", "发送", "送出", "보내기", "Enviar"],
+        "common_loading": ["読み込み中…", "Loading…", "加载中…", "載入中…", "불러오는 중…", "Cargando…"],
+        "common_close": ["閉じる", "Close", "关闭", "關閉", "닫기", "Cerrar"],
+        "common_ok": ["OK", "OK", "确定", "確定", "확인", "OK"],
+        "common_prev": ["前へ", "Previous", "上一个", "上一個", "이전", "Anterior"],
+        "common_next": ["次へ", "Next", "下一个", "下一個", "다음", "Siguiente"],
+        "common_calendar": ["カレンダー", "Calendar", "日历", "日曆", "달력", "Calendario"],
+        "common_time": ["時刻", "Time", "时间", "時間", "시간", "Hora"],
+        "photos_count": ["{0}枚", "{0}", "{0} 张", "{0} 張", "{0}장", "{0}"],
+        "expenses_per_person": ["{0}/人", "{0}/person", "{0}/人", "{0}/人", "{0}/인", "{0}/persona"],
+        "common_create": ["作成", "Create", "创建", "建立", "만들기", "Crear"],
+        "common_save": ["保存", "Save", "保存", "儲存", "저장", "Guardar"],
+        "common_delete": ["削除", "Delete", "删除", "刪除", "삭제", "Eliminar"],
+        "common_edit": ["編集", "Edit", "编辑", "編輯", "편집", "Editar"],
+        "common_report": ["通報", "Report", "举报", "檢舉", "신고", "Reportar"],
+
+        // ---- ホーム ----
+        "home_title": ["みんなの旅程", "Everyone's trips", "大家的旅程", "大家的旅程", "모두의 여행", "Viajes de todos"],
+        "home_subtitle": [
+            "tripqot に公開された旅程をチェックできます。",
+            "Browse the trips shared on tripqot.",
+            "可以浏览在 tripqot 上公开的旅程。",
+            "可以瀏覽在 tripqot 上公開的旅程。",
+            "tripqot에 공개된 여행을 확인할 수 있습니다.",
+            "Explora los viajes compartidos en tripqot.",
+        ],
+        "home_tab_my": ["マイ旅程", "My trips", "我的旅程", "我的旅程", "내 여행", "Mis viajes"],
+        "home_tab_new": ["新着", "New", "最新", "最新", "최신", "Recientes"],
+        "home_tab_recommend": ["おすすめ", "Recommended", "推荐", "推薦", "추천", "Recomendados"],
+        "home_tab_liked": ["いいね順", "Most liked", "按点赞数", "按讚數", "좋아요순", "Más gustados"],
+        "home_tab_quoted": ["引用順", "Most quoted", "按引用数", "按引用數", "인용순", "Más citados"],
+        "home_search_keyword": ["キーワード", "Keyword", "关键词", "關鍵字", "키워드", "Palabra clave"],
+        "home_search_tag": ["タグ", "Tag", "标签", "標籤", "태그", "Etiqueta"],
+        "home_search_prefecture": ["都道府県", "Prefecture", "都道府县", "都道府縣", "도도부현", "Prefectura"],
+        "home_search_ph_keyword": [
+            "キーワードで検索", "Search by keyword", "用关键词搜索", "用關鍵字搜尋",
+            "키워드로 검색", "Buscar por palabra clave",
+        ],
+        "home_search_ph_tag": [
+            "タグで検索", "Search by tag", "用标签搜索", "用標籤搜尋", "태그로 검색", "Buscar por etiqueta",
+        ],
+        "home_search_action": ["検索", "Search", "搜索", "搜尋", "검색", "Buscar"],
+        "home_search_clear": ["検索をクリア", "Clear search", "清除搜索", "清除搜尋", "검색 지우기", "Borrar búsqueda"],
+        "home_create_trip": [
+            "新しい旅程を作成", "Create a new trip", "创建新旅程", "建立新旅程", "새 여행 만들기", "Crear un viaje nuevo",
+        ],
+        "home_ask_ai": [
+            "AIアドバイザーに相談する", "Ask the AI advisor", "咨询 AI 顾问", "諮詢 AI 顧問",
+            "AI 어드바이저에게 상담하기", "Consultar al asesor de IA",
+        ],
+        "home_empty": [
+            "公開中の旅程がまだありません。", "No trips have been published yet.", "暂无公开的旅程。",
+            "暫無公開的旅程。", "아직 공개된 여행이 없습니다.", "Aún no se ha publicado ningún viaje.",
+        ],
+        "home_my_empty": [
+            "作成した旅程がまだありません。", "You haven't created any trips yet.", "你还没有创建旅程。",
+            "你還沒有建立旅程。", "아직 만든 여행이 없습니다.", "Aún no has creado ningún viaje.",
+        ],
+        "home_search_empty": [
+            "該当する旅程が見つかりませんでした。", "No matching trips were found.", "未找到符合条件的旅程。",
+            "找不到符合條件的旅程。", "해당하는 여행을 찾을 수 없습니다.", "No se encontraron viajes coincidentes.",
+        ],
+        "home_end": [
+            "すべての旅程を表示しました。", "You've seen all the trips.", "已显示全部旅程。",
+            "已顯示全部旅程。", "모든 여행을 표시했습니다.", "Has visto todos los viajes.",
+        ],
+        "home_searching": ["検索中…", "Searching…", "搜索中…", "搜尋中…", "검색 중…", "Buscando…"],
+        "home_recommend_loading": [
+            "おすすめを読み込み中…", "Loading recommendations…", "正在加载推荐…", "正在載入推薦…",
+            "추천 불러오는 중…", "Cargando recomendaciones…",
+        ],
+        "home_my_loading": [
+            "マイ旅程を読み込み中…", "Loading your trips…", "正在加载我的旅程…", "正在載入我的旅程…",
+            "내 여행 불러오는 중…", "Cargando tus viajes…",
+        ],
+        "home_load_more": [
+            "さらに読み込み中…", "Loading more…", "正在加载更多…", "正在載入更多…", "더 불러오는 중…", "Cargando más…",
+        ],
+        "home_prefecture_title": [
+            "都道府県で探す", "Search by prefecture", "按都道府县查找", "依都道府縣搜尋",
+            "도도부현으로 찾기", "Buscar por prefectura",
+        ],
+        "home_search_result": [
+            "「{0}」の検索結果 {1} 件", "Results for “{0}”: {1}", "“{0}”的搜索结果 {1} 条",
+            "「{0}」的搜尋結果 {1} 筆", "\"{0}\" 검색 결과 {1}건", "Resultados de “{0}”: {1}",
+        ],
+
+        // ---- 掲示板 ----
+        "bbs_subtitle": [
+            "tripqot の掲示板です。AI への相談もここから行えます。",
+            "This is the tripqot forum. You can also consult the AI here.",
+            "这里是 tripqot 论坛，也可以在这里咨询 AI。",
+            "這裡是 tripqot 論壇，也可以在這裡諮詢 AI。",
+            "tripqot 게시판입니다. AI 상담도 여기서 할 수 있습니다.",
+            "Este es el foro de tripqot. Aquí también puedes consultar a la IA.",
+        ],
+        "bbs_loading": [
+            "掲示板を読み込み中…", "Loading the forum…", "正在加载论坛…", "正在載入論壇…",
+            "게시판 불러오는 중…", "Cargando el foro…",
+        ],
+        "bbs_no_channels": ["チャンネルがありません。", "No channels.", "暂无频道。", "暫無頻道。", "채널이 없습니다.", "No hay canales."],
+        "bbs_topic_unit": ["{0} トピック", "{0} topics", "{0} 个话题", "{0} 個話題", "토픽 {0}개", "{0} temas"],
+        "bbs_post_unit": ["{0} 投稿", "{0} posts", "{0} 条帖子", "{0} 則貼文", "게시글 {0}개", "{0} publicaciones"],
+        "bbs_new_topic": ["新しいトピック", "New topic", "新话题", "新話題", "새 토픽", "Nuevo tema"],
+        "bbs_login_to_post": [
+            "投稿するにはログインしてください。", "Please log in to post.", "请登录后再发布。",
+            "請登入後再發佈。", "게시하려면 로그인하세요.", "Inicia sesión para publicar.",
+        ],
+        "bbs_admin_only": [
+            "お知らせは管理者のみ投稿できます。", "Only administrators can post announcements.",
+            "仅管理员可以发布公告。", "僅管理員可以發佈公告。",
+            "공지는 관리자만 게시할 수 있습니다.", "Solo los administradores pueden publicar avisos.",
+        ],
+        "bbs_loading_topics": [
+            "トピックを読み込み中…", "Loading topics…", "正在加载话题…", "正在載入話題…",
+            "토픽 불러오는 중…", "Cargando temas…",
+        ],
+        "bbs_no_topics": ["トピックがありません。", "No topics.", "暂无话题。", "暫無話題。", "토픽이 없습니다.", "No hay temas."],
+        "bbs_loading_posts": [
+            "投稿を読み込み中…", "Loading posts…", "正在加载帖子…", "正在載入貼文…",
+            "게시글 불러오는 중…", "Cargando publicaciones…",
+        ],
+        "bbs_subchannels": ["サブチャンネル", "Subchannels", "子频道", "子頻道", "하위 채널", "Subcanales"],
+        "bbs_untitled": ["(無題)", "(Untitled)", "（无标题）", "（無標題）", "(제목 없음)", "(Sin título)"],
+        "bbs_breadcrumb": ["掲示板 › {0}", "Forum › {0}", "论坛 › {0}", "論壇 › {0}", "게시판 › {0}", "Foro › {0}"],
+        "topic_title_ph": [
+            "タイトル（{0}文字以内）", "Title (up to {0} characters)", "标题（{0} 字以内）",
+            "標題（{0} 字以內）", "제목 ({0}자 이내)", "Título (máx. {0} caracteres)",
+        ],
+        "topic_body_ph": [
+            "本文（Markdown 可）", "Body (Markdown supported)", "正文（支持 Markdown）",
+            "內容（支援 Markdown）", "본문 (Markdown 지원)", "Cuerpo (compatible con Markdown)",
+        ],
+        "topic_ask_ai": [
+            "AI に回答させる", "Let the AI answer", "让 AI 回答", "讓 AI 回答",
+            "AI가 답변하도록 하기", "Permitir que la IA responda",
+        ],
+        "topic_anonymous": [
+            "匿名で投稿", "Post anonymously", "匿名发布", "匿名發佈", "익명으로 게시", "Publicar de forma anónima",
+        ],
+        "bbs_reply": ["返信", "Reply", "回复", "回覆", "답글", "Responder"],
+        "bbs_reply_to": ["{0} への返信", "Reply to {0}", "回复 {0}", "回覆 {0}", "{0}에게 답글", "Responder a {0}"],
+        "bbs_reply_release": ["解除", "Cancel", "取消", "取消", "해제", "Cancelar"],
+        "bbs_reply_ph": [
+            "返信を入力（Markdown 可）", "Enter a reply (Markdown supported)", "输入回复（支持 Markdown）",
+            "輸入回覆（支援 Markdown）", "답글 입력 (Markdown 지원)", "Escribe una respuesta (compatible con Markdown)",
+        ],
+        "bbs_reply_ph_short": [
+            "返信を入力", "Enter a reply", "输入回复", "輸入回覆", "답글 입력", "Escribe una respuesta",
+        ],
+        "bbs_sending": ["送信中…", "Sending…", "发送中…", "傳送中…", "보내는 중…", "Enviando…"],
+        "bbs_reply_action": ["返信する", "Post reply", "发布回复", "發佈回覆", "답글 달기", "Responder"],
+        "bbs_login_to_reply": [
+            "返信するにはログインしてください。", "Please log in to reply.", "请登录后再回复。",
+            "請登入後再回覆。", "답글을 달려면 로그인하세요.", "Inicia sesión para responder.",
+        ],
+        "bbs_edit_post": ["投稿を編集", "Edit post", "编辑帖子", "編輯貼文", "게시글 편집", "Editar publicación"],
+        "bbs_pin": ["ピン留め", "Pinned", "已置顶", "已置頂", "고정됨", "Fijado"],
+        "bbs_menu": ["メニュー", "Menu", "菜单", "選單", "메뉴", "Menú"],
+        "bbs_reply_mark": ["（返信）", "(Reply)", "（回复）", "（回覆）", "(답글)", "(Respuesta)"],
+        "bbs_anon_name": ["名無しさん", "Anonymous", "匿名", "匿名", "익명", "Anónimo"],
+
+        // ---- 共通部品(カード / 読み込み / 画像) ----
+        "common_image_none": ["画像なし", "No image", "无图片", "無圖片", "이미지 없음", "Sin imagen"],
+        "common_image_error": [
+            "画像を読み込めません", "Couldn't load image", "无法加载图片", "無法載入圖片",
+            "이미지를 불러올 수 없습니다", "No se pudo cargar la imagen",
+        ],
+        "common_untitled_trip": [
+            "(無題の旅程)", "(Untitled trip)", "（无标题旅程）", "（無標題旅程）",
+            "(제목 없는 여행)", "(Viaje sin título)",
+        ],
+        "common_processing": ["処理中…", "Processing…", "处理中…", "處理中…", "처리 중…", "Procesando…"],
+        "common_sending": ["送信中…", "Sending…", "发送中…", "傳送中…", "보내는 중…", "Enviando…"],
+        "common_changing": ["変更中…", "Saving…", "修改中…", "變更中…", "변경 중…", "Guardando…"],
+        "plan_by": ["by {0}", "by {0}", "作者 {0}", "作者 {0}", "작성자 {0}", "por {0}"],
+        "plan_unknown": ["不明", "unknown", "未知", "未知", "알 수 없음", "desconocido"],
+        "plan_stats": [
+            "いいね {0}  引用 {1}  閲覧 {2}",
+            "Likes {0}  Quotes {1}  Views {2}",
+            "点赞 {0}  引用 {1}  浏览 {2}",
+            "讚 {0}  引用 {1}  瀏覽 {2}",
+            "좋아요 {0}  인용 {1}  조회 {2}",
+            "Me gusta {0}  Citas {1}  Vistas {2}",
+        ],
+        "my_plan_stats": [
+            "いいね {0}  引用 {1}", "Likes {0}  Quotes {1}", "点赞 {0}  引用 {1}",
+            "讚 {0}  引用 {1}", "좋아요 {0}  인용 {1}", "Me gusta {0}  Citas {1}",
+        ],
+
+        // ---- アカウント / 個人ページ ----
+        "account_points": [
+            "保有ポイント: {0}pt", "Points: {0}pt", "持有积分: {0}pt", "持有點數: {0}pt",
+            "보유 포인트: {0}pt", "Puntos: {0}pt",
+        ],
+        "account_basic_info": [
+            "基本情報", "Basic info", "基本信息", "基本資料", "기본 정보", "Información básica",
+        ],
+        "account_sns": ["SNS", "Social", "社交账号", "社群帳號", "SNS", "Redes sociales"],
+        "account_my_trips": ["自分の旅程", "My trips", "我的旅程", "我的旅程", "내 여행", "Mis viajes"],
+        "account_my_empty": [
+            "旅程がまだありません。", "You don't have any trips yet.", "还没有旅程。", "還沒有旅程。",
+            "아직 여행이 없습니다.", "Aún no tienes viajes.",
+        ],
+        "account_avatar": [
+            "プロフィール画像", "Profile image", "头像", "頭像", "프로필 이미지", "Imagen de perfil",
+        ],
+        "stat_created": [
+            "旅程作成数", "Trips created", "创建旅程数", "建立的旅程數", "작성한 여행 수", "Viajes creados",
+        ],
+        "stat_comments": ["コメント数", "Comments", "评论数", "留言數", "댓글 수", "Comentarios"],
+        "stat_liked": [
+            "いいねされた回数", "Times liked", "被点赞数", "獲得的讚數", "좋아요 받은 수",
+            "Veces que te han dado me gusta",
+        ],
+        "stat_quoted": ["引用された回数", "Times quoted", "被引用数", "被引用數", "인용된 수", "Veces citado"],
+
+        // ---- サインイン / 登録 ----
+        "signin_title": [
+            "tripqot アカウント", "tripqot account", "tripqot 账户", "tripqot 帳戶", "tripqot 계정",
+            "Cuenta de tripqot",
+        ],
+        "signin_intro": [
+            "ログインすると旅程の作成・編集や掲示板への投稿ができます。新規の方はメールアドレスを入力して「新規登録」を押してください。",
+            "Log in to create and edit trips and post on the forum. New here? Enter your email address and tap “Sign up”.",
+            "登录后即可创建、编辑旅程以及在论坛发帖。新用户请输入邮箱地址并点击“注册”。",
+            "登入後即可建立、編輯旅程以及在論壇發佈內容。新用戶請輸入電子郵件地址並點擊「註冊」。",
+            "로그인하면 여행을 만들고 편집하거나 게시판에 글을 올릴 수 있습니다. 처음이시라면 이메일 주소를 입력하고 “회원가입”을 눌러주세요.",
+            "Inicia sesión para crear y editar viajes y publicar en el foro. ¿Eres nuevo? Introduce tu correo electrónico y pulsa “Registrarse”.",
+        ],
+        "signin_username": ["ユーザー名", "Username", "用户名", "使用者名稱", "사용자 이름", "Nombre de usuario"],
+        "signin_password": ["パスワード", "Password", "密码", "密碼", "비밀번호", "Contraseña"],
+        "signin_password_hint": [
+            "パスワードは8文字以上で、英大文字・英小文字・数字をそれぞれ1文字以上含めてください。",
+            "Your password must be at least 8 characters and include at least one uppercase letter, one lowercase letter and one number.",
+            "密码需至少 8 位，并至少包含 1 个大写字母、1 个小写字母和 1 个数字。",
+            "密碼需至少 8 位，並至少包含 1 個大寫字母、1 個小寫字母和 1 個數字。",
+            "비밀번호는 8자 이상이며 영문 대문자, 소문자, 숫자를 각각 1자 이상 포함해야 합니다.",
+            "La contraseña debe tener al menos 8 caracteres e incluir al menos una mayúscula, una minúscula y un número.",
+        ],
+        "signin_email": [
+            "メールアドレス（新規登録時・必須）", "Email address (required to sign up)", "邮箱地址（注册时必填）",
+            "電子郵件地址（註冊時必填）", "이메일 주소 (회원가입 시 필수)",
+            "Correo electrónico (obligatorio para registrarse)",
+        ],
+        "signin_login": ["ログイン", "Log in", "登录", "登入", "로그인", "Iniciar sesión"],
+        "signin_signup": ["新規登録", "Sign up", "注册", "註冊", "회원가입", "Registrarse"],
+        "signin_terms_agree": [
+            "利用規約に同意し、不適切な投稿（誹謗中傷・わいせつ・暴力・スパム等）を行いません（新規登録時・必須）",
+            "I agree to the Terms and will not post inappropriate content (defamation, obscenity, violence, spam, etc.). (Required to sign up)",
+            "我同意使用条款，并不会发布不当内容（诽谤、色情、暴力、垃圾信息等）。（注册时必填）",
+            "我同意使用條款，並不會發佈不當內容（誹謗、色情、暴力、垃圾訊息等）。（註冊時必填）",
+            "이용약관에 동의하며, 부적절한 게시물(비방, 음란, 폭력, 스팸 등)을 작성하지 않습니다. (회원가입 시 필수)",
+            "Acepto los Términos y no publicaré contenido inapropiado (difamación, obscenidad, violencia, spam, etc.). (Obligatorio para registrarse)",
+        ],
+        "signin_terms_read": [
+            "利用規約を読む", "Read the Terms", "阅读使用条款", "閱讀使用條款", "이용약관 읽기", "Leer los Términos",
+        ],
+        "signin_code": [
+            "確認コード", "Verification code", "验证码", "驗證碼", "인증 코드", "Código de verificación",
+        ],
+        "signin_confirm": ["確認する", "Confirm", "确认", "確認", "확인", "Confirmar"],
+        "signin_forgot": [
+            "パスワードをお忘れですか", "Forgot your password?", "忘记密码？", "忘記密碼？",
+            "비밀번호를 잊으셨나요?", "¿Olvidaste tu contraseña?",
+        ],
+        "signin_reset_close": [
+            "パスワード再設定を閉じる", "Close password reset", "关闭密码重置", "關閉密碼重設",
+            "비밀번호 재설정 닫기", "Cerrar el restablecimiento de contraseña",
+        ],
+        "signin_reset_title": [
+            "パスワード再設定", "Reset password", "重置密码", "重設密碼", "비밀번호 재설정", "Restablecer contraseña",
+        ],
+        "signin_reset_intro": [
+            "登録したユーザー名を入力してください。確認コードをメールで送信します。",
+            "Enter your registered username. We'll email you a verification code.",
+            "请输入注册的用户名，我们将通过邮件发送验证码。",
+            "請輸入註冊的使用者名稱，我們將透過電子郵件傳送驗證碼。",
+            "등록한 사용자 이름을 입력해 주세요. 인증 코드를 이메일로 보내드립니다.",
+            "Introduce tu nombre de usuario registrado. Te enviaremos un código de verificación por correo.",
+        ],
+        "signin_send_code": [
+            "確認コードを送信", "Send verification code", "发送验证码", "傳送驗證碼",
+            "인증 코드 보내기", "Enviar código de verificación",
+        ],
+        "signin_new_password": [
+            "新しいパスワード", "New password", "新密码", "新密碼", "새 비밀번호", "Nueva contraseña",
+        ],
+        "signin_change_password": [
+            "パスワードを変更", "Change password", "修改密码", "變更密碼", "비밀번호 변경", "Cambiar contraseña",
+        ],
+        "signin_hide_password": [
+            "パスワードを隠す", "Hide password", "隐藏密码", "隱藏密碼", "비밀번호 숨기기", "Ocultar contraseña",
+        ],
+        "signin_show_password": [
+            "パスワードを表示", "Show password", "显示密码", "顯示密碼", "비밀번호 표시", "Mostrar contraseña",
+        ],
+
+        // ---- 通知 ----
+        "notif_loading": [
+            "通知を読み込み中…", "Loading notifications…", "正在加载通知…", "正在載入通知…",
+            "알림 불러오는 중…", "Cargando notificaciones…",
+        ],
+        "notif_login": [
+            "通知を表示するにはログインしてください。", "Please log in to view your notifications.",
+            "请登录后查看通知。", "請登入後查看通知。", "알림을 보려면 로그인하세요.",
+            "Inicia sesión para ver tus notificaciones.",
+        ],
+        "notif_empty": [
+            "新しい通知はありません。", "You have no new notifications.", "没有新的通知。", "沒有新的通知。",
+            "새로운 알림이 없습니다.", "No tienes notificaciones nuevas.",
+        ],
+        "notif_reload": ["再読み込み", "Reload", "重新加载", "重新載入", "다시 불러오기", "Recargar"],
+        "notif_type_like": ["いいね", "Like", "点赞", "讚", "좋아요", "Me gusta"],
+        "notif_type_quote": ["引用", "Quote", "引用", "引用", "인용", "Cita"],
+        "notif_type_comment": ["コメント", "Comment", "评论", "留言", "댓글", "Comentario"],
+        "notif_body_like": [
+            "{0} さんが「{1}」にいいねしました。", "{0} liked “{1}”.", "{0} 赞了「{1}」。",
+            "{0} 對「{1}」按了讚。", "{0}님이 「{1}」을(를) 좋아합니다.", "A {0} le gusta “{1}”.",
+        ],
+        "notif_body_quote": [
+            "{0} さんが「{1}」を引用して新しい旅程を作成しました。",
+            "{0} quoted “{1}” and created a new trip.",
+            "{0} 引用了「{1}」并创建了新旅程。",
+            "{0} 引用了「{1}」並建立了新旅程。",
+            "{0}님이 「{1}」을(를) 인용해 새 여행을 만들었습니다.",
+            "{0} citó “{1}” y creó un viaje nuevo.",
+        ],
+        "notif_body_comment": [
+            "{0} さんが「{1}」にコメントしました。", "{0} commented on “{1}”.", "{0} 评论了「{1}」。",
+            "{0} 在「{1}」留言了。", "{0}님이 「{1}」에 댓글을 남겼습니다.", "{0} comentó “{1}”.",
+        ],
+        "notif_body_bbs": [
+            "{0} さんが掲示板に投稿しました。", "{0} posted on the forum.", "{0} 在论坛发帖了。",
+            "{0} 在論壇發佈了內容。", "{0}님이 게시판에 글을 올렸습니다.", "{0} publicó en el foro.",
+        ],
+        "notif_body_block": [
+            "運営により「{0}」が非公開にされました。", "“{0}” was made private by the team.",
+            "运营已将「{0}」设为非公开。", "營運已將「{0}」設為非公開。",
+            "운영진에 의해 「{0}」이(가) 비공개로 전환되었습니다.", "El equipo puso “{0}” como privado.",
+        ],
+        "notif_body_report": [
+            "{0} さんが「{1}」を通報しました。", "{0} reported “{1}”.", "{0} 举报了「{1}」。",
+            "{0} 檢舉了「{1}」。", "{0}님이 「{1}」을(를) 신고했습니다.", "{0} reportó “{1}”.",
+        ],
+        "notif_body_default": [
+            "{0} さんから「{1}」に関する通知があります。",
+            "You have a notification from {0} about “{1}”.",
+            "你有一条来自 {0} 关于「{1}」的通知。",
+            "你有一則來自 {0} 關於「{1}」的通知。",
+            "{0}님으로부터 「{1}」에 관한 알림이 있습니다.",
+            "Tienes una notificación de {0} sobre “{1}”.",
+        ],
+        "notif_detail_quote": [
+            "引用先: {0}", "Quoted from: {0}", "引用自：{0}", "引用自：{0}", "인용 출처: {0}", "Citado de: {0}",
+        ],
+        "notif_someone": ["誰か", "Someone", "某人", "某人", "누군가", "Alguien"],
+    ]
+
+    private static let tables: [String: [String: String]] = {
+        var result: [String: [String: String]] = [:]
+        for (index, code) in langOrder.enumerated() {
+            var table: [String: String] = [:]
+            for (key, values) in raw {
+                table[key] = index < values.count ? values[index] : (values.first ?? "")
+            }
+            result[code] = table
+        }
+        return result
+    }()
+}
+
+/// 固定文言を現在の設定言語で取得する。
+/// `AppState.shared.appLanguage` を参照するため、言語変更時に描画中の画面が再評価される。
+/// `AppState` は `@MainActor` のため、本関数も MainActor 上でのみ呼び出せる
+/// （呼び出し元は SwiftUI の View body など MainActor コンテキスト）。
+@MainActor
+func t(_ key: String) -> String {
+    I18n.get(key, AppState.shared.appLanguage)
+}
+
+/// プレースホルダ({0}, {1} …)を置換して現在の設定言語で取得する。
+@MainActor
+func t(_ key: String, _ args: CVarArg...) -> String {
+    I18n.format(key, AppState.shared.appLanguage, args)
+}

@@ -13,13 +13,14 @@ private struct LanguageOption: Identifiable {
     var id: String { code }
 }
 
-/// 対応言語の一覧（Android `LANGUAGES` 相当）。
+/// 対応言語の一覧（Android `APP_LANGUAGES` 相当）。
 private let languageOptions: [LanguageOption] = [
     LanguageOption(code: "ja", label: "日本語"),
     LanguageOption(code: "en", label: "English"),
     LanguageOption(code: "zh-CN", label: "简体中文"),
     LanguageOption(code: "zh-TW", label: "繁體中文"),
     LanguageOption(code: "ko", label: "한국어"),
+    LanguageOption(code: "es", label: "Español"),
 ]
 
 // ------------------------------------------------------------------ 設定
@@ -32,7 +33,7 @@ struct SettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 // ---- 言語 ----
-                Text("言語")
+                Text(t("settings_language"))
                     .font(.headline.weight(.bold))
 
                 HStack(spacing: 8) {
@@ -49,24 +50,24 @@ struct SettingsView: View {
                 Divider()
 
                 // ---- アカウント ----
-                Text("アカウント")
+                Text(t("settings_account"))
                     .font(.headline.weight(.bold))
 
                 // 現在のポイント（Web版 point-info.tsx）
                 HStack {
-                    Text("保有ポイント")
+                    Text(t("settings_points"))
                     Spacer()
                     Text("\(app.myPoints ?? 0)pt")
                         .font(.body.weight(.bold))
                 }
                 .padding(.vertical, 8)
 
-                SettingRow(label: "プロフィール編集") { app.navigate(.profileEdit) }
-                SettingRow(label: "いいねした旅程") { app.navigate(.likedPlans) }
-                SettingRow(label: "コメントした旅程") { app.navigate(.commentedPlans) }
+                SettingRow(label: t("title_profile_edit")) { app.navigate(.profileEdit) }
+                SettingRow(label: t("title_liked")) { app.navigate(.likedPlans) }
+                SettingRow(label: t("title_commented")) { app.navigate(.commentedPlans) }
 
                 HStack {
-                    Text("未読マークを表示する")
+                    Text(t("settings_show_unread"))
                     Spacer()
                     Toggle("", isOn: Binding(
                         get: { app.profile?.isDisplayUnreadMark != false },
@@ -78,7 +79,7 @@ struct SettingsView: View {
 
                 // メールマガジン配信の拒否（Web版 edit-magazine.tsx:「配信を拒否」）
                 HStack {
-                    Text("メールマガジンを配信しない")
+                    Text(t("settings_no_magazine"))
                     Spacer()
                     Toggle("", isOn: Binding(
                         get: { app.profile?.noMagazine == true },
@@ -91,19 +92,19 @@ struct SettingsView: View {
                 Divider()
 
                 // ---- サポート ----
-                Text("サポート")
+                Text(t("settings_support"))
                     .font(.headline.weight(.bold))
 
-                SettingRow(label: "運営からのお知らせ") { app.navigate(.notices) }
-                SettingRow(label: "機能のご要望") { app.navigate(.featureRequest) }
-                SettingRow(label: "アカウント削除（退会）") { app.navigate(.withdrawal) }
+                SettingRow(label: t("title_notices")) { app.navigate(.notices) }
+                SettingRow(label: t("title_feature_request")) { app.navigate(.featureRequest) }
+                SettingRow(label: t("title_withdrawal")) { app.navigate(.withdrawal) }
 
                 Divider()
 
                 Button {
                     Task { await app.signOut() }
                 } label: {
-                    Text("ログアウト").frame(maxWidth: .infinity)
+                    Text(t("settings_logout")).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
                 .disabled(app.authBusy)
@@ -166,67 +167,86 @@ private struct SettingRow: View {
 // ------------------------------------------------------------ 運営からのお知らせ
 
 /// 運営からのお知らせ一覧。Android 版 `NoticesScreen` を移植。
+/// 掲示板(BBS)の「お知らせ」チャンネルのトピックを表示する（admin のみ投稿可）。
 struct NoticesView: View {
     let app: AppState
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
-                if app.noticesBusy && app.notices.isEmpty {
-                    LoadingRow(text: "読み込み中…")
+                if app.announceBusy && app.announceTopics.isEmpty {
+                    LoadingRow(text: t("common_loading"))
                 }
-                ErrorText(message: app.noticesError)
+                ErrorText(message: app.announceError)
 
-                if !app.noticesBusy && app.notices.isEmpty && app.noticesError == nil {
-                    Text("お知らせはありません。")
+                if !app.announceBusy && app.announceTopics.isEmpty && app.announceError == nil {
+                    Text(t("notices_empty"))
                         .font(.footnote)
                 }
 
-                ForEach(app.notices) { notice in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(noticeTitle(notice))
-                            .font(.headline.weight(.bold))
-                        if let notifyOn = notice.notifyOn {
-                            Text(notifyOn)
-                                .font(.caption2)
+                ForEach(app.announceTopics) { topic in
+                    Button {
+                        app.navigate(.bbsTopic(
+                            channelId: AppState.cnlAnnounce,
+                            ownername: topic.ownername ?? "",
+                            topicId: topic.topicId ?? "",
+                            topicTitle: topic.topic ?? ""
+                        ))
+                    } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(topicTitle(topic))
+                                .font(.headline.weight(.bold))
+                                .foregroundStyle(Color.primary)
+                            let date = announceFormatDateMdhs(topic.lastPostedOn)
+                            if !date.isEmpty {
+                                Text(date)
+                                    .font(.caption2)
+                                    .foregroundStyle(Color.secondary)
+                            }
                         }
-                        if let body = noticeBody(notice), !body.isBlank {
-                            MarkdownText(text: body)
-                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(12)
+                        .background(Theme.surfaceLight)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(12)
-                    .background(Theme.surfaceLight)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .buttonStyle(.plain)
                 }
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .task {
-            // LaunchedEffect(Unit) { vm.loadNotices() }
-            await app.loadNotices()
+            // LaunchedEffect(Unit) { vm.loadAnnounceTopics() }
+            await app.loadAnnounceTopics()
         }
     }
 
-    /// 表示タイトル（翻訳があれば優先）。
-    private func noticeTitle(_ notice: TranslatedNtfFromMng) -> String {
-        if let translated = notice.translatedTitle, !translated.isBlank {
-            return translated
+    /// 表示タイトル（無題ならプレースホルダ）。
+    private func topicTitle(_ topic: BbsTopic) -> String {
+        if let name = topic.topic, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return name
         }
-        return notice.title ?? ""
+        return t("bbs_untitled")
     }
+}
 
-    /// 本文（翻訳があれば優先し、無ければ原文を連結）。
-    private func noticeBody(_ notice: TranslatedNtfFromMng) -> String? {
-        if let translated = notice.translatedBody, !translated.isEmpty {
-            return translated.joined(separator: "\n")
-        }
-        if let bodies = notice.bodies {
-            return bodies.joined(separator: "\n")
-        }
-        return nil
-    }
+/// AWSDateTime(ISO8601) を Web版 formatDateMdhs と同じ形式で整形する。
+/// 同年は "mon/d h:min"、跨年は "y/mon/d h:min"。
+private func announceFormatDateMdhs(_ value: String?) -> String {
+    guard let value, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return "" }
+    let withFractional = ISO8601DateFormatter()
+    withFractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    let plain = ISO8601DateFormatter()
+    plain.formatOptions = [.withInternetDateTime]
+    guard let date = withFractional.date(from: value) ?? plain.date(from: value) else { return "" }
+    let cal = Calendar.current
+    let y = cal.component(.year, from: date)
+    let mon = cal.component(.month, from: date)
+    let d = cal.component(.day, from: date)
+    let h = cal.component(.hour, from: date)
+    let min = cal.component(.minute, from: date)
+    let prefix = y == cal.component(.year, from: Date()) ? "" : "\(y)/"
+    return "\(prefix)\(mon)/\(d) \(h):" + String(format: "%02d", min)
 }
 
 // ---------------------------------------------------------------- 機能のご要望
@@ -241,10 +261,10 @@ struct FeatureRequestView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Text("tripqot への機能のご要望をお送りください。")
+                Text(t("feature_request_hint"))
                     .font(.body)
 
-                TextField("件名", text: $subject)
+                TextField(t("feature_request_subject"), text: $subject)
                     .textFieldStyle(.roundedBorder)
 
                 TextEditor(text: $detail)
@@ -256,7 +276,7 @@ struct FeatureRequestView: View {
                     )
                     .overlay(alignment: .topLeading) {
                         if detail.isEmpty {
-                            Text("詳細")
+                            Text(t("feature_request_detail"))
                                 .foregroundStyle(.secondary)
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 12)
@@ -270,7 +290,7 @@ struct FeatureRequestView: View {
                     if app.featureRequestBusy {
                         ProgressView().frame(maxWidth: .infinity)
                     } else {
-                        Text("送信").frame(maxWidth: .infinity)
+                        Text(t("common_send")).frame(maxWidth: .infinity)
                     }
                 }
                 .buttonStyle(.borderedProminent)
@@ -301,21 +321,21 @@ struct WithdrawalView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Text("アカウントを削除（退会）すると、アカウントと作成した旅程・コメント・掲示板投稿などのデータが削除されます。申請後はログアウトされ、運営が削除処理を行います。")
+                Text(t("withdrawal_warning"))
                     .font(.body)
                     .foregroundStyle(.red)
 
                 Button {
                     confirming = true
                 } label: {
-                    Text("退会する").frame(maxWidth: .infinity)
+                    Text(t("withdrawal_do")).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(.red)
                 .disabled(app.withdrawalBusy)
-                .alert("本当に退会しますか？この操作は取り消せません。", isPresented: $confirming) {
-                    Button("キャンセル", role: .cancel) {}
-                    Button("退会を申請", role: .destructive) {
+                .alert(t("withdrawal_confirm"), isPresented: $confirming) {
+                    Button(t("common_cancel"), role: .cancel) {}
+                    Button(t("withdrawal_submit"), role: .destructive) {
                         Task { await app.requestWithdrawal() }
                     }
                 }
@@ -333,14 +353,7 @@ struct WithdrawalView: View {
     }
 }
 
-// MARK: - 文字列補助
-
-private extension String {
-    /// nil または空白のみでないかどうか（Kotlin の `isNotBlank()` 相当）。
-    var isBlank: Bool {
-        trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-}
+// MARK: - プレビュー
 
 #Preview {
     SettingsView(app: AppState.shared)

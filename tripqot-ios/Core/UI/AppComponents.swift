@@ -76,7 +76,7 @@ struct S3ImageView: View {
                             image.resizable()
                                 .aspectRatio(contentMode: contentMode)
                         case .failure:
-                            placeholder("画像を読み込めません")
+                            placeholder(t("common_image_error"))
                         default:
                             ProgressView()
                         }
@@ -85,7 +85,7 @@ struct S3ImageView: View {
                     ProgressView()
                 }
             } else {
-                placeholder("画像なし")
+                placeholder(t("common_image_none"))
             }
         }
         .frame(maxWidth: fill ? .infinity : nil, maxHeight: fill ? .infinity : nil)
@@ -107,11 +107,11 @@ struct S3ImageView: View {
 // MARK: - 共通部品
 
 struct LoadingRow: View {
-    var text: String = "読み込み中…"
+    var text: String? = nil
     var body: some View {
         HStack(spacing: 8) {
             ProgressView()
-            Text(text).font(.footnote).foregroundStyle(.secondary)
+            Text(text ?? t("common_loading")).font(.footnote).foregroundStyle(.secondary)
         }
         .padding(.vertical, 8)
     }
@@ -162,12 +162,13 @@ struct TripPlanThumbnail: View {
         }
     }
 
+    @MainActor
     private func expensesLabel(_ expenses: Int, _ unit: String?) -> String {
         let u = unit ?? ""
         let prefix = expenses == 5000 ? "～" : ""
         let suffix = expenses == 100000 ? "～" : ""
         let formatted = NumberFormatter.localizedString(from: NSNumber(value: expenses), number: .decimal)
-        return "\(prefix)\(u)\(formatted)\(suffix)/人"
+        return t("expenses_per_person", "\(prefix)\(u)\(formatted)\(suffix)")
     }
 }
 
@@ -201,10 +202,10 @@ struct PlanOverviewCard: View {
                     contentDescription: plan.tripPlanName,
                 )
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(plan.tripPlanName ?? "(無題の旅程)")
+                    Text(plan.tripPlanName ?? t("common_untitled_trip"))
                         .font(.headline)
                         .lineLimit(2)
-                    Text("by \(nonBlank(plan.displayName) ?? nonBlank(plan.username) ?? "unknown")")
+                    Text(t("plan_by", nonBlank(plan.displayName) ?? nonBlank(plan.username) ?? t("plan_unknown")))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                     if let tags = plan.tripPlanTags, !tags.isEmpty {
@@ -217,7 +218,7 @@ struct PlanOverviewCard: View {
                             .font(.footnote)
                             .lineLimit(3)
                     }
-                    Text("いいね \(plan.likedCount ?? 0)  引用 \(plan.quotedCount ?? 0)  閲覧 \(plan.views ?? 0)")
+                    Text(t("plan_stats", plan.likedCount ?? 0, plan.quotedCount ?? 0, plan.views ?? 0))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
@@ -266,7 +267,7 @@ struct SpotThumbnail: View {
                 if count > 0 {
                     HStack(spacing: 4) {
                         Image(systemName: "plus.magnifyingglass").font(.caption2)
-                        Text("\(count)枚").font(.caption2)
+                        Text(t("photos_count", count)).font(.caption2)
                     }
                     .foregroundStyle(.white)
                     .padding(.horizontal, 8)
@@ -385,10 +386,10 @@ struct EnlargePhotosView: View {
                 Spacer()
                 if photoIDs.count > 1 {
                     HStack {
-                        Button("前へ") { current = (current - 1 + photoIDs.count) % photoIDs.count }
+                        Button(t("common_prev")) { current = (current - 1 + photoIDs.count) % photoIDs.count }
                             .foregroundStyle(.white)
                         Spacer()
-                        Button("次へ") { current = (current + 1) % photoIDs.count }
+                        Button(t("common_next")) { current = (current + 1) % photoIDs.count }
                             .foregroundStyle(.white)
                     }
                     .padding(.horizontal, 20)
@@ -516,7 +517,7 @@ extension View {
     /// 押すとアラートを出す補助（必要な画面で使う）。
     func alertMessage(_ message: String?, isPresented: Binding<Bool>) -> some View {
         alert("tripqot", isPresented: isPresented) {
-            Button("OK", role: .cancel) {}
+            Button(t("common_ok"), role: .cancel) {}
         } message: {
             Text(message ?? "")
         }

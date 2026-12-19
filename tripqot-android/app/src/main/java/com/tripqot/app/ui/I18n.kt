@@ -135,6 +135,13 @@ object I18n {
         "common_send" to listOf("送信", "Send", "发送", "送出", "보내기", "Enviar"),
         "common_loading" to listOf("読み込み中…", "Loading…", "加载中…", "載入中…", "불러오는 중…", "Cargando…"),
         "common_close" to listOf("閉じる", "Close", "关闭", "關閉", "닫기", "Cerrar"),
+        "common_ok" to listOf("OK", "OK", "确定", "確定", "확인", "OK"),
+        "common_prev" to listOf("前へ", "Previous", "上一个", "上一個", "이전", "Anterior"),
+        "common_next" to listOf("次へ", "Next", "下一个", "下一個", "다음", "Siguiente"),
+        "common_calendar" to listOf("カレンダー", "Calendar", "日历", "日曆", "달력", "Calendario"),
+        "common_time" to listOf("時刻", "Time", "时间", "時間", "시간", "Hora"),
+        "photos_count" to listOf("{0}枚", "{0}", "{0} 张", "{0} 張", "{0}장", "{0}"),
+        "expenses_per_person" to listOf("{0}/人", "{0}/person", "{0}/人", "{0}/人", "{0}/인", "{0}/persona"),
         "common_create" to listOf("作成", "Create", "创建", "建立", "만들기", "Crear"),
         "common_save" to listOf("保存", "Save", "保存", "儲存", "저장", "Guardar"),
         "common_delete" to listOf("削除", "Delete", "删除", "刪除", "삭제", "Eliminar"),
@@ -286,6 +293,201 @@ object I18n {
         "bbs_menu" to listOf("メニュー", "Menu", "菜单", "選單", "메뉴", "Menú"),
         "bbs_reply_mark" to listOf("（返信）", "(Reply)", "（回复）", "（回覆）", "(답글)", "(Respuesta)"),
         "bbs_anon_name" to listOf("名無しさん", "Anonymous", "匿名", "匿名", "익명", "Anónimo"),
+
+        // ---- 共通部品(カード / 読み込み / 画像) ----
+        "common_image_none" to listOf("画像なし", "No image", "无图片", "無圖片", "이미지 없음", "Sin imagen"),
+        "common_image_error" to listOf(
+            "画像を読み込めません", "Couldn't load image", "无法加载图片", "無法載入圖片",
+            "이미지를 불러올 수 없습니다", "No se pudo cargar la imagen",
+        ),
+        "common_untitled_trip" to listOf(
+            "(無題の旅程)", "(Untitled trip)", "（无标题旅程）", "（無標題旅程）",
+            "(제목 없는 여행)", "(Viaje sin título)",
+        ),
+        "common_processing" to listOf("処理中…", "Processing…", "处理中…", "處理中…", "처리 중…", "Procesando…"),
+        "common_sending" to listOf("送信中…", "Sending…", "发送中…", "傳送中…", "보내는 중…", "Enviando…"),
+        "common_changing" to listOf("変更中…", "Saving…", "修改中…", "變更中…", "변경 중…", "Guardando…"),
+        "plan_by" to listOf("by {0}", "by {0}", "作者 {0}", "作者 {0}", "작성자 {0}", "por {0}"),
+        "plan_unknown" to listOf("不明", "unknown", "未知", "未知", "알 수 없음", "desconocido"),
+        "plan_stats" to listOf(
+            "いいね {0}  引用 {1}  閲覧 {2}",
+            "Likes {0}  Quotes {1}  Views {2}",
+            "点赞 {0}  引用 {1}  浏览 {2}",
+            "讚 {0}  引用 {1}  瀏覽 {2}",
+            "좋아요 {0}  인용 {1}  조회 {2}",
+            "Me gusta {0}  Citas {1}  Vistas {2}",
+        ),
+        "my_plan_stats" to listOf(
+            "いいね {0}  引用 {1}", "Likes {0}  Quotes {1}", "点赞 {0}  引用 {1}",
+            "讚 {0}  引用 {1}", "좋아요 {0}  인용 {1}", "Me gusta {0}  Citas {1}",
+        ),
+
+        // ---- アカウント / 個人ページ ----
+        "account_points" to listOf(
+            "保有ポイント: {0}pt", "Points: {0}pt", "持有积分: {0}pt", "持有點數: {0}pt",
+            "보유 포인트: {0}pt", "Puntos: {0}pt",
+        ),
+        "account_basic_info" to listOf(
+            "基本情報", "Basic info", "基本信息", "基本資料", "기본 정보", "Información básica",
+        ),
+        "account_sns" to listOf("SNS", "Social", "社交账号", "社群帳號", "SNS", "Redes sociales"),
+        "account_my_trips" to listOf("自分の旅程", "My trips", "我的旅程", "我的旅程", "내 여행", "Mis viajes"),
+        "account_my_empty" to listOf(
+            "旅程がまだありません。", "You don't have any trips yet.", "还没有旅程。", "還沒有旅程。",
+            "아직 여행이 없습니다.", "Aún no tienes viajes.",
+        ),
+        "account_avatar" to listOf(
+            "プロフィール画像", "Profile image", "头像", "頭像", "프로필 이미지", "Imagen de perfil",
+        ),
+        "stat_created" to listOf(
+            "旅程作成数", "Trips created", "创建旅程数", "建立的旅程數", "작성한 여행 수", "Viajes creados",
+        ),
+        "stat_comments" to listOf("コメント数", "Comments", "评论数", "留言數", "댓글 수", "Comentarios"),
+        "stat_liked" to listOf(
+            "いいねされた回数", "Times liked", "被点赞数", "獲得的讚數", "좋아요 받은 수",
+            "Veces que te han dado me gusta",
+        ),
+        "stat_quoted" to listOf("引用された回数", "Times quoted", "被引用数", "被引用數", "인용된 수", "Veces citado"),
+
+        // ---- サインイン / 登録 ----
+        "signin_title" to listOf(
+            "tripqot アカウント", "tripqot account", "tripqot 账户", "tripqot 帳戶", "tripqot 계정", "Cuenta de tripqot",
+        ),
+        "signin_intro" to listOf(
+            "ログインすると旅程の作成・編集や掲示板への投稿ができます。新規の方はメールアドレスを入力して「新規登録」を押してください。",
+            "Log in to create and edit trips and post on the forum. New here? Enter your email address and tap “Sign up”.",
+            "登录后即可创建、编辑旅程以及在论坛发帖。新用户请输入邮箱地址并点击“注册”。",
+            "登入後即可建立、編輯旅程以及在論壇發佈內容。新用戶請輸入電子郵件地址並點擊「註冊」。",
+            "로그인하면 여행을 만들고 편집하거나 게시판에 글을 올릴 수 있습니다. 처음이시라면 이메일 주소를 입력하고 “회원가입”을 눌러주세요.",
+            "Inicia sesión para crear y editar viajes y publicar en el foro. ¿Eres nuevo? Introduce tu correo electrónico y pulsa “Registrarse”.",
+        ),
+        "signin_username" to listOf("ユーザー名", "Username", "用户名", "使用者名稱", "사용자 이름", "Nombre de usuario"),
+        "signin_password" to listOf("パスワード", "Password", "密码", "密碼", "비밀번호", "Contraseña"),
+        "signin_password_hint" to listOf(
+            "パスワードは8文字以上で、英大文字・英小文字・数字をそれぞれ1文字以上含めてください。",
+            "Your password must be at least 8 characters and include at least one uppercase letter, one lowercase letter and one number.",
+            "密码需至少 8 位，并至少包含 1 个大写字母、1 个小写字母和 1 个数字。",
+            "密碼需至少 8 位，並至少包含 1 個大寫字母、1 個小寫字母和 1 個數字。",
+            "비밀번호는 8자 이상이며 영문 대문자, 소문자, 숫자를 각각 1자 이상 포함해야 합니다.",
+            "La contraseña debe tener al menos 8 caracteres e incluir al menos una mayúscula, una minúscula y un número.",
+        ),
+        "signin_email" to listOf(
+            "メールアドレス（新規登録時・必須）", "Email address (required to sign up)", "邮箱地址（注册时必填）",
+            "電子郵件地址（註冊時必填）", "이메일 주소 (회원가입 시 필수)",
+            "Correo electrónico (obligatorio para registrarse)",
+        ),
+        "signin_login" to listOf("ログイン", "Log in", "登录", "登入", "로그인", "Iniciar sesión"),
+        "signin_signup" to listOf("新規登録", "Sign up", "注册", "註冊", "회원가입", "Registrarse"),
+        "signin_terms_agree" to listOf(
+            "利用規約に同意し、不適切な投稿（誹謗中傷・わいせつ・暴力・スパム等）を行いません（新規登録時・必須）",
+            "I agree to the Terms and will not post inappropriate content (defamation, obscenity, violence, spam, etc.). (Required to sign up)",
+            "我同意使用条款，并不会发布不当内容（诽谤、色情、暴力、垃圾信息等）。（注册时必填）",
+            "我同意使用條款，並不會發佈不當內容（誹謗、色情、暴力、垃圾訊息等）。（註冊時必填）",
+            "이용약관에 동의하며, 부적절한 게시물(비방, 음란, 폭력, 스팸 등)을 작성하지 않습니다. (회원가입 시 필수)",
+            "Acepto los Términos y no publicaré contenido inapropiado (difamación, obscenidad, violencia, spam, etc.). (Obligatorio para registrarse)",
+        ),
+        "signin_terms_read" to listOf(
+            "利用規約を読む", "Read the Terms", "阅读使用条款", "閱讀使用條款", "이용약관 읽기", "Leer los Términos",
+        ),
+        "signin_code" to listOf(
+            "確認コード", "Verification code", "验证码", "驗證碼", "인증 코드", "Código de verificación",
+        ),
+        "signin_confirm" to listOf("確認する", "Confirm", "确认", "確認", "확인", "Confirmar"),
+        "signin_forgot" to listOf(
+            "パスワードをお忘れですか", "Forgot your password?", "忘记密码？", "忘記密碼？",
+            "비밀번호를 잊으셨나요?", "¿Olvidaste tu contraseña?",
+        ),
+        "signin_reset_close" to listOf(
+            "パスワード再設定を閉じる", "Close password reset", "关闭密码重置", "關閉密碼重設",
+            "비밀번호 재설정 닫기", "Cerrar el restablecimiento de contraseña",
+        ),
+        "signin_reset_title" to listOf(
+            "パスワード再設定", "Reset password", "重置密码", "重設密碼", "비밀번호 재설정", "Restablecer contraseña",
+        ),
+        "signin_reset_intro" to listOf(
+            "登録したユーザー名を入力してください。確認コードをメールで送信します。",
+            "Enter your registered username. We'll email you a verification code.",
+            "请输入注册的用户名，我们将通过邮件发送验证码。",
+            "請輸入註冊的使用者名稱，我們將透過電子郵件傳送驗證碼。",
+            "등록한 사용자 이름을 입력해 주세요. 인증 코드를 이메일로 보내드립니다.",
+            "Introduce tu nombre de usuario registrado. Te enviaremos un código de verificación por correo.",
+        ),
+        "signin_send_code" to listOf(
+            "確認コードを送信", "Send verification code", "发送验证码", "傳送驗證碼",
+            "인증 코드 보내기", "Enviar código de verificación",
+        ),
+        "signin_new_password" to listOf(
+            "新しいパスワード", "New password", "新密码", "新密碼", "새 비밀번호", "Nueva contraseña",
+        ),
+        "signin_change_password" to listOf(
+            "パスワードを変更", "Change password", "修改密码", "變更密碼", "비밀번호 변경", "Cambiar contraseña",
+        ),
+        "signin_hide_password" to listOf(
+            "パスワードを隠す", "Hide password", "隐藏密码", "隱藏密碼", "비밀번호 숨기기", "Ocultar contraseña",
+        ),
+        "signin_show_password" to listOf(
+            "パスワードを表示", "Show password", "显示密码", "顯示密碼", "비밀번호 표시", "Mostrar contraseña",
+        ),
+
+        // ---- 通知 ----
+        "notif_loading" to listOf(
+            "通知を読み込み中…", "Loading notifications…", "正在加载通知…", "正在載入通知…",
+            "알림 불러오는 중…", "Cargando notificaciones…",
+        ),
+        "notif_login" to listOf(
+            "通知を表示するにはログインしてください。", "Please log in to view your notifications.",
+            "请登录后查看通知。", "請登入後查看通知。", "알림을 보려면 로그인하세요.",
+            "Inicia sesión para ver tus notificaciones.",
+        ),
+        "notif_empty" to listOf(
+            "新しい通知はありません。", "You have no new notifications.", "没有新的通知。", "沒有新的通知。",
+            "새로운 알림이 없습니다.", "No tienes notificaciones nuevas.",
+        ),
+        "notif_reload" to listOf("再読み込み", "Reload", "重新加载", "重新載入", "다시 불러오기", "Recargar"),
+        "notif_type_like" to listOf("いいね", "Like", "点赞", "讚", "좋아요", "Me gusta"),
+        "notif_type_quote" to listOf("引用", "Quote", "引用", "引用", "인용", "Cita"),
+        "notif_type_comment" to listOf("コメント", "Comment", "评论", "留言", "댓글", "Comentario"),
+        "notif_body_like" to listOf(
+            "{0} さんが「{1}」にいいねしました。", "{0} liked “{1}”.", "{0} 赞了「{1}」。",
+            "{0} 對「{1}」按了讚。", "{0}님이 「{1}」을(를) 좋아합니다.", "A {0} le gusta “{1}”.",
+        ),
+        "notif_body_quote" to listOf(
+            "{0} さんが「{1}」を引用して新しい旅程を作成しました。",
+            "{0} quoted “{1}” and created a new trip.",
+            "{0} 引用了「{1}」并创建了新旅程。",
+            "{0} 引用了「{1}」並建立了新旅程。",
+            "{0}님이 「{1}」을(를) 인용해 새 여행을 만들었습니다.",
+            "{0} citó “{1}” y creó un viaje nuevo.",
+        ),
+        "notif_body_comment" to listOf(
+            "{0} さんが「{1}」にコメントしました。", "{0} commented on “{1}”.", "{0} 评论了「{1}」。",
+            "{0} 在「{1}」留言了。", "{0}님이 「{1}」에 댓글을 남겼습니다.", "{0} comentó “{1}”.",
+        ),
+        "notif_body_bbs" to listOf(
+            "{0} さんが掲示板に投稿しました。", "{0} posted on the forum.", "{0} 在论坛发帖了。",
+            "{0} 在論壇發佈了內容。", "{0}님이 게시판에 글을 올렸습니다.", "{0} publicó en el foro.",
+        ),
+        "notif_body_block" to listOf(
+            "運営により「{0}」が非公開にされました。", "“{0}” was made private by the team.",
+            "运营已将「{0}」设为非公开。", "營運已將「{0}」設為非公開。",
+            "운영진에 의해 「{0}」이(가) 비공개로 전환되었습니다.", "El equipo puso “{0}” como privado.",
+        ),
+        "notif_body_report" to listOf(
+            "{0} さんが「{1}」を通報しました。", "{0} reported “{1}”.", "{0} 举报了「{1}」。",
+            "{0} 檢舉了「{1}」。", "{0}님이 「{1}」을(를) 신고했습니다.", "{0} reportó “{1}”.",
+        ),
+        "notif_body_default" to listOf(
+            "{0} さんから「{1}」に関する通知があります。",
+            "You have a notification from {0} about “{1}”.",
+            "你有一条来自 {0} 关于「{1}」的通知。",
+            "你有一則來自 {0} 關於「{1}」的通知。",
+            "{0}님으로부터 「{1}」에 관한 알림이 있습니다.",
+            "Tienes una notificación de {0} sobre “{1}”.",
+        ),
+        "notif_detail_quote" to listOf(
+            "引用先: {0}", "Quoted from: {0}", "引用自：{0}", "引用自：{0}", "인용 출처: {0}", "Citado de: {0}",
+        ),
+        "notif_someone" to listOf("誰か", "Someone", "某人", "某人", "누군가", "Alguien"),
     )
 
     private val TABLES: Map<String, Map<String, String>> = buildMap {

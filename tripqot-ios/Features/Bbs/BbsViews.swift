@@ -8,7 +8,6 @@ import SwiftUI
 
 private let bbsAiName = "TripGPT"
 private let bbsMaxTopicLength = 60
-private let bbsAnonymousName = "名無しさん"
 
 /// お知らせチャンネル。管理者のみ投稿可能（Web版 Constant.ts の cnlAnnounce と同じ）。
 private let bbsCnlAnnounce = "announce"
@@ -95,18 +94,18 @@ struct BbsHomeView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 8) {
-                Text("掲示板")
+                Text(t("tab_bbs"))
                     .font(.title2.weight(.bold))
-                Text("tripqot の掲示板です。AI への相談もここから行えます。")
+                Text(t("bbs_subtitle"))
                     .font(.footnote)
 
                 if app.bbsBusy {
-                    LoadingRow(text: "掲示板を読み込み中…")
+                    LoadingRow(text: t("bbs_loading"))
                 }
                 ErrorText(message: app.bbsError)
 
                 if !app.bbsBusy && app.bbsTopChannels.isEmpty {
-                    Text("チャンネルがありません。")
+                    Text(t("bbs_no_channels"))
                         .font(.footnote)
                 }
 
@@ -165,7 +164,7 @@ private struct BbsChannelRow: View {
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
-                Text("\(channel.topicCount ?? 0) トピック")
+                Text(t("bbs_topic_unit", channel.topicCount ?? 0))
                     .font(.caption2)
             }
             .padding(12)
@@ -192,7 +191,7 @@ struct BbsChannelView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 8) {
                 // パンくずリスト（Web版の breadcrumb 相当）
-                Text("掲示板 › \(channelName)")
+                Text(t("bbs_breadcrumb", channelName))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Text(channelName)
@@ -200,7 +199,7 @@ struct BbsChannelView: View {
 
                 // 子チャンネル一覧
                 if !app.bbsChildChannels.isEmpty {
-                    Text("サブチャンネル")
+                    Text(t("bbs_subchannels"))
                         .font(.caption)
                     ForEach(app.bbsChildChannels) { child in
                         BbsChannelRow(app: app, channel: child)
@@ -213,18 +212,18 @@ struct BbsChannelView: View {
                 Button {
                     showCreate = true
                 } label: {
-                    Text("新しいトピック").frame(maxWidth: .infinity)
+                    Text(t("bbs_new_topic")).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
                 .disabled(!canCreateTopic)
                 if !canCreateTopic {
-                    Text(app.username == nil ? "投稿するにはログインしてください。" : "お知らせは管理者のみ投稿できます。")
+                    Text(app.username == nil ? t("bbs_login_to_post") : t("bbs_admin_only"))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
 
                 if app.bbsTopicsBusy {
-                    LoadingRow(text: "トピックを読み込み中…")
+                    LoadingRow(text: t("bbs_loading_topics"))
                 }
                 ErrorText(message: app.bbsTopicsError)
                 if let message = app.bbsPostMessage {
@@ -233,7 +232,7 @@ struct BbsChannelView: View {
                 }
 
                 if !app.bbsTopicsBusy && app.bbsTopics.isEmpty {
-                    Text("トピックがありません。")
+                    Text(t("bbs_no_topics"))
                         .font(.footnote)
                 }
 
@@ -299,9 +298,9 @@ private struct BbsTopicRow: View {
                         if topic.pinTop == true {
                             Image(systemName: "pin.fill")
                                 .font(.caption)
-                                .accessibilityLabel("ピン留め")
+                                .accessibilityLabel(t("bbs_pin"))
                         }
-                        Text(topic.topic ?? "(無題)")
+                        Text(topic.topic ?? t("bbs_untitled"))
                             .font(.subheadline.weight(.semibold))
                     }
                     HStack(spacing: 8) {
@@ -312,7 +311,7 @@ private struct BbsTopicRow: View {
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                         }
-                        Text("\(topic.postCount ?? 0) 投稿")
+                        Text(t("bbs_post_unit", topic.postCount ?? 0))
                             .font(.caption2)
                     }
                 }
@@ -348,16 +347,14 @@ private struct BbsCreateTopicSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("タイトル（\(bbsMaxTopicLength)文字以内）")
-                        .font(.caption)
-                    TextField("タイトル", text: $title)
+                    TextField(t("topic_title_ph", bbsMaxTopicLength), text: $title)
                         .textFieldStyle(.roundedBorder)
                         .overlay(
                             RoundedRectangle(cornerRadius: 6)
                                 .stroke(titleError ? Color.red : Color.clear, lineWidth: 1)
                         )
 
-                    Text("本文（Markdown 可）")
+                    Text(t("topic_body_ph"))
                         .font(.caption)
                     TextEditor(text: $content)
                         .frame(minHeight: 140)
@@ -366,19 +363,19 @@ private struct BbsCreateTopicSheet: View {
                                 .stroke(Color.gray.opacity(0.35), lineWidth: 1)
                         )
 
-                    Toggle("AI に回答させる", isOn: $askAI)
-                    Toggle("匿名で投稿", isOn: $anonymous)
+                    Toggle(t("topic_ask_ai"), isOn: $askAI)
+                    Toggle(t("topic_anonymous"), isOn: $anonymous)
                 }
                 .padding(16)
             }
-            .navigationTitle("新しいトピック")
+            .navigationTitle(t("bbs_new_topic"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("キャンセル") { onDismiss() }
+                    Button(t("common_cancel")) { onDismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("作成") {
+                    Button(t("common_create")) {
                         onCreate(title.trimmingCharacters(in: .whitespacesAndNewlines), content, askAI, anonymous)
                     }
                     .disabled(!canCreate)
@@ -409,14 +406,14 @@ struct BbsTopicView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 8) {
                 // パンくずリスト（Web版の breadcrumb 相当）
-                Text("掲示板 › \(channelId)")
+                Text(t("bbs_breadcrumb", channelId))
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Text(topicTitle.isEmpty ? "トピック" : topicTitle)
+                Text(topicTitle.isEmpty ? t("title_topic") : topicTitle)
                     .font(.title2.weight(.bold))
 
                 if app.bbsPostsBusy {
-                    LoadingRow(text: "投稿を読み込み中…")
+                    LoadingRow(text: t("bbs_loading_posts"))
                 }
                 ErrorText(message: app.bbsPostsError)
 
@@ -439,7 +436,7 @@ struct BbsTopicView: View {
                         onReport: {
                             reportTarget = ReportTarget(
                                 kind: .bbsPost,
-                                title: topicTitle.isEmpty ? "トピック" : topicTitle,
+                                title: topicTitle.isEmpty ? t("title_topic") : topicTitle,
                                 ownerUsername: post.username,
                                 ownerLabel: post.displayName,
                                 postId: post.postId,
@@ -453,15 +450,15 @@ struct BbsTopicView: View {
                 // ---- 返信欄 ----
                 if let target = replyTo {
                     HStack {
-                        Text("\(bbsPostDisplayName(target)) への返信")
+                        Text(t("bbs_reply_to", bbsPostDisplayName(target)))
                             .font(.caption)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                        Button("解除") { replyTo = nil }
+                        Button(t("bbs_reply_release")) { replyTo = nil }
                             .font(.footnote)
                     }
                 }
 
-                Text(replyTo == nil ? "返信を入力（Markdown 可）" : "返信を入力")
+                Text(replyTo == nil ? t("bbs_reply_ph") : t("bbs_reply_ph_short"))
                     .font(.caption)
                 TextEditor(text: $reply)
                     .frame(minHeight: 90)
@@ -471,7 +468,7 @@ struct BbsTopicView: View {
                     )
                     .disabled(app.username == nil)
 
-                Toggle("匿名で投稿", isOn: $anonymous)
+                Toggle(t("topic_anonymous"), isOn: $anonymous)
 
                 Button {
                     if let target = replyTo {
@@ -487,14 +484,14 @@ struct BbsTopicView: View {
                     reply = ""
                     replyTo = nil
                 } label: {
-                    Text(app.bbsPostBusy ? "送信中…" : "返信する").frame(maxWidth: .infinity)
+                    Text(app.bbsPostBusy ? t("bbs_sending") : t("bbs_reply_action")).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(Theme.brand)
                 .disabled(app.username == nil || reply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || app.bbsPostBusy)
 
                 if app.username == nil {
-                    Text("返信するにはログインしてください。")
+                    Text(t("bbs_login_to_reply"))
                         .font(.footnote)
                         .foregroundStyle(.red)
                 }
@@ -547,7 +544,7 @@ private struct BbsPostCard: View {
         if let dn = post.displayName, !dn.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return dn
         }
-        return post.username ?? bbsAnonymousName
+        return post.username ?? t("bbs_anon_name")
     }
 
     var body: some View {
@@ -558,18 +555,18 @@ private struct BbsPostCard: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if post.postId != nil {
                     Menu {
-                        Button("返信", action: onReply)
+                        Button(t("bbs_reply"), action: onReply)
                         if isMine {
-                            Button("編集", action: onEdit)
-                            Button("削除", action: onDelete)
+                            Button(t("common_edit"), action: onEdit)
+                            Button(t("common_delete"), action: onDelete)
                         } else {
-                            Button("通報", action: onReport)
+                            Button(t("common_report"), action: onReport)
                         }
                     } label: {
                         Image(systemName: "ellipsis")
                             .font(.body)
                             .foregroundStyle(.secondary)
-                            .accessibilityLabel("メニュー")
+                            .accessibilityLabel(t("bbs_menu"))
                     }
                 }
             }
@@ -580,7 +577,7 @@ private struct BbsPostCard: View {
             Text(post.createdOn ?? "")
                 .font(.caption2)
             if post.replyPostId != nil {
-                Text("（返信）")
+                Text(t("bbs_reply_mark"))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
@@ -614,14 +611,14 @@ private struct BbsEditPostSheet: View {
                     )
                     .padding(16)
             }
-            .navigationTitle("投稿を編集")
+            .navigationTitle(t("bbs_edit_post"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("キャンセル") { onDismiss() }
+                    Button(t("common_cancel")) { onDismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") {
+                    Button(t("common_save")) {
                         let content = text
                         Task { await app.updateBbsPost(ownername: ownername, topicId: topicId, postId: postId, content: content) }
                         onDismiss()

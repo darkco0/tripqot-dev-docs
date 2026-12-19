@@ -163,7 +163,7 @@ fun S3Image(
         contentAlignment = Alignment.Center,
     ) {
         when {
-            key.isNullOrBlank() -> Text("画像なし", style = MaterialTheme.typography.labelSmall)
+            key.isNullOrBlank() -> Text(t("common_image_none"), style = MaterialTheme.typography.labelSmall)
             url != null -> AsyncImage(
                 model = url,
                 contentDescription = contentDescription,
@@ -204,7 +204,7 @@ fun TripPlanThumbnail(
             val prefix = if (expenses == 5000) "～" else ""
             val suffix = if (expenses == 100000) "～" else ""
             Text(
-                text = "$prefix$unit${"%,d".format(expenses)}$suffix/人",
+                text = t("expenses_per_person", "$prefix$unit${"%,d".format(expenses)}$suffix"),
                 style = MaterialTheme.typography.labelSmall,
                 color = Color.White,
                 modifier = Modifier
@@ -218,14 +218,14 @@ fun TripPlanThumbnail(
 }
 
 @Composable
-fun LoadingRow(text: String = "読み込み中…") {
+fun LoadingRow(text: String? = null) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.padding(vertical = 8.dp),
     ) {
         CircularProgressIndicator(modifier = Modifier.size(20.dp))
-        Text(text, style = MaterialTheme.typography.bodySmall)
+        Text(text ?: t("common_loading"), style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -266,12 +266,17 @@ fun PlanOverviewCard(vm: AppViewModel, plan: com.tripqot.app.data.model.TripPlan
         )
         Column(modifier = Modifier.padding(12.dp)) {
             Text(
-                text = plan.tripPlanName ?: "(無題の旅程)",
+                text = plan.tripPlanName ?: t("common_untitled_trip"),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
             )
             Text(
-                text = "by ${plan.displayName?.takeIf { it.isNotBlank() } ?: plan.username?.takeIf { it.isNotBlank() } ?: "unknown"}",
+                text = t(
+                    "plan_by",
+                    plan.displayName?.takeIf { it.isNotBlank() }
+                        ?: plan.username?.takeIf { it.isNotBlank() }
+                        ?: t("plan_unknown"),
+                ),
                 style = MaterialTheme.typography.labelSmall,
             )
             val tags = plan.tripPlanTags?.joinToString(" ") { "#" + com.tripqot.app.data.CountryNames.displayForTag(it) }
@@ -282,7 +287,7 @@ fun PlanOverviewCard(vm: AppViewModel, plan: com.tripqot.app.data.model.TripPlan
                 Text(text = it, style = MaterialTheme.typography.bodySmall)
             }
             Text(
-                text = "いいね ${plan.likedCount ?: 0}  引用 ${plan.quotedCount ?: 0}  閲覧 ${plan.views ?: 0}",
+                text = t("plan_stats", plan.likedCount ?: 0, plan.quotedCount ?: 0, plan.views ?: 0),
                 style = MaterialTheme.typography.labelSmall,
             )
         }
@@ -345,7 +350,7 @@ fun DatePickerField(
             readOnly = true,
             enabled = enabled,
             label = { Text(label) },
-            trailingIcon = { Icon(Icons.Filled.DateRange, contentDescription = "カレンダー") },
+            trailingIcon = { Icon(Icons.Filled.DateRange, contentDescription = t("common_calendar")) },
             modifier = Modifier.fillMaxWidth(),
         )
         Box(
@@ -365,10 +370,10 @@ fun DatePickerField(
                 TextButton(onClick = {
                     pickerState.selectedDateMillis?.let { onValueChange(utcMillisToIsoDate(it)) }
                     showPicker = false
-                }) { Text("OK") }
+                }) { Text(t("common_ok")) }
             },
             dismissButton = {
-                TextButton(onClick = { showPicker = false }) { Text("キャンセル") }
+                TextButton(onClick = { showPicker = false }) { Text(t("common_cancel")) }
             },
         ) {
             DatePicker(state = pickerState)
@@ -398,7 +403,7 @@ fun TimePickerField(
             readOnly = true,
             enabled = enabled,
             label = { Text(label) },
-            trailingIcon = { Icon(Icons.Filled.Schedule, contentDescription = "時刻") },
+            trailingIcon = { Icon(Icons.Filled.Schedule, contentDescription = t("common_time")) },
             modifier = Modifier.fillMaxWidth(),
         )
         Box(
@@ -421,10 +426,10 @@ fun TimePickerField(
                 TextButton(onClick = {
                     onValueChange("%02d:%02d".format(pickerState.hour, pickerState.minute))
                     showPicker = false
-                }) { Text("OK") }
+                }) { Text(t("common_ok")) }
             },
             dismissButton = {
-                TextButton(onClick = { showPicker = false }) { Text("キャンセル") }
+                TextButton(onClick = { showPicker = false }) { Text(t("common_cancel")) }
             },
             title = { Text(label) },
             text = { TimePicker(state = pickerState) },
@@ -478,7 +483,7 @@ fun SpotThumbnail(
                 )
                 Spacer(modifier = Modifier.size(4.dp))
                 Text(
-                    text = "${count}枚",
+                    text = t("photos_count", count),
                     color = Color.White,
                     style = MaterialTheme.typography.labelMedium,
                 )
@@ -619,7 +624,7 @@ fun EnlargePhotoDialog(
                     IconButton(onClick = onDismiss) {
                         Icon(
                             imageVector = Icons.Filled.Close,
-                            contentDescription = "閉じる",
+                            contentDescription = t("common_close"),
                             tint = Color.White,
                         )
                     }
@@ -656,7 +661,7 @@ fun EnlargePhotoDialog(
                                 }
                             },
                         ) {
-                            Text("前へ", color = Color.White)
+                            Text(t("common_prev"), color = Color.White)
                         }
                         TextButton(
                             onClick = {
@@ -666,7 +671,7 @@ fun EnlargePhotoDialog(
                                 }
                             },
                         ) {
-                            Text("次へ", color = Color.White)
+                            Text(t("common_next"), color = Color.White)
                         }
                     }
                 }

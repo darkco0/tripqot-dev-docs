@@ -10,21 +10,21 @@ struct NotificationsView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 8) {
                 // ---- タイトル ----
-                Text("通知")
+                Text(t("title_notifications"))
                     .font(.title2.bold())
 
                 if app.notificationsBusy {
-                    LoadingRow(text: "通知を読み込み中…")
+                    LoadingRow(text: t("notif_loading"))
                 }
                 ErrorText(message: app.notificationsError)
 
                 if app.username == nil {
                     // 未ログイン時は以降の一覧を表示しない（Android の return@LazyColumn 相当）。
-                    Text("通知を表示するにはログインしてください。")
+                    Text(t("notif_login"))
                         .font(.footnote)
                 } else {
                     if !app.notificationsBusy && app.notifications.isEmpty {
-                        Text("新しい通知はありません。")
+                        Text(t("notif_empty"))
                             .font(.footnote)
                     }
 
@@ -35,7 +35,7 @@ struct NotificationsView: View {
                     Button {
                         Task { await app.loadNotifications() }
                     } label: {
-                        Text("再読み込み").frame(maxWidth: .infinity)
+                        Text(t("notif_reload")).frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.bordered)
                     .disabled(app.notificationsBusy)
@@ -158,50 +158,54 @@ private enum NotificationTap {
 // MARK: - 通知の文言組み立て（Web版 user-notification.tsx と同じ）
 
 /// 通知の種類（短いラベル）。
+@MainActor
 private func notificationTitle(_ n: AppNotification) -> String {
     switch n.type {
-    case "like": return "いいね"
-    case "quote": return "引用"
-    case "comment": return "コメント"
-    case "bbs": return "掲示板"
-    case "block": return "運営からのお知らせ"
-    case "report": return "通報"
-    default: return "通知"
+    case "like": return t("notif_type_like")
+    case "quote": return t("notif_type_quote")
+    case "comment": return t("notif_type_comment")
+    case "bbs": return t("tab_bbs")
+    case "block": return t("title_notices")
+    case "report": return t("common_report")
+    default: return t("title_notifications")
     }
 }
 
 /// 通知の本文。type と関連データから組み立てる。
+@MainActor
 private func notificationBody(_ n: AppNotification) -> String {
     let from = notificationFrom(n)
-    let plan = nonBlank(n.tripPlanName) ?? nonBlank(n.fromTripPlanName) ?? "旅程"
+    let plan = nonBlank(n.tripPlanName) ?? nonBlank(n.fromTripPlanName) ?? t("title_trip")
     switch n.type {
     case "like":
-        return "\(from) さんが「\(plan)」にいいねしました。"
+        return t("notif_body_like", from, plan)
     case "quote":
-        return "\(from) さんが「\(nonBlank(n.fromTripPlanName) ?? plan)」を引用して新しい旅程を作成しました。"
+        return t("notif_body_quote", from, nonBlank(n.fromTripPlanName) ?? plan)
     case "comment":
-        return "\(from) さんが「\(plan)」にコメントしました。"
+        return t("notif_body_comment", from, plan)
     case "bbs":
-        return "\(from) さんが掲示板に投稿しました。"
+        return t("notif_body_bbs", from)
     case "block":
-        return "運営により「\(plan)」が非公開にされました。"
+        return t("notif_body_block", plan)
     case "report":
-        let target = nonBlank(n.fromTripPlanName) ?? "旅程"
-        return "\(from) さんが「\(target)」を通報しました。"
+        let target = nonBlank(n.fromTripPlanName) ?? t("title_trip")
+        return t("notif_body_report", from, target)
     default:
-        return "\(from) さんから「\(plan)」に関する通知があります。"
+        return t("notif_body_default", from, plan)
     }
 }
 
 /// 補足の詳細（引用先の旅程名など）。quote 以外は空。
+@MainActor
 private func notificationDetail(_ n: AppNotification) -> String {
     if n.type != "quote" { return "" }
     guard let quoted = nonBlank(n.tripPlanName) else { return "" }
-    return "引用先: \(quoted)"
+    return t("notif_detail_quote", quoted)
 }
 
+@MainActor
 private func notificationFrom(_ n: AppNotification) -> String {
-    nonBlank(n.fromDisplayName) ?? nonBlank(n.fromUsername) ?? "誰か"
+    nonBlank(n.fromDisplayName) ?? nonBlank(n.fromUsername) ?? t("notif_someone")
 }
 
 private func notificationIcon(_ type: String?) -> String {

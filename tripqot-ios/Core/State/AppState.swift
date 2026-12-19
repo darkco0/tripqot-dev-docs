@@ -276,14 +276,16 @@ final class AppState {
     var countriesBusy = false
 
     // ---- 言語/設定 ----
-    var appLanguage = "ja"
+    /// 表示言語。端末に保存し、アプリ再起動後も選択言語を維持する。
+    var appLanguage = UserDefaults.standard.string(forKey: "app_language") ?? "ja"
     var featureRequestBusy = false
     var featureRequestMessage: String?
     var withdrawalBusy = false
     var withdrawalMessage: String?
-    var notices: [TranslatedNtfFromMng] = []
-    var noticesBusy = false
-    var noticesError: String?
+    /// 運営からのお知らせ（掲示板の announce チャンネルのトピック）。
+    var announceTopics: [BbsTopic] = []
+    var announceBusy = false
+    var announceError: String?
 
     // ---- 旅程削除 ----
     var deletePlanBusy = false
@@ -330,6 +332,10 @@ final class AppState {
     static let aiPhotosPerNode = 3
     static let recommendCategory = "おすすめ"
     static let adminUsername = "admin"
+    /// 掲示板の運営お知らせチャンネル（admin のみ投稿可）。
+    static let cnlAnnounce = "announce"
+    /// 掲示板の機能要望・改善チャンネル。
+    static let cnlRequest = "request"
     static let maxSpotNameLength = 30
 
     /// 地点の動画の最大秒数（Android ImageUtils.MAX_SPOT_VIDEO_SECONDS と同一）。
@@ -897,6 +903,12 @@ final class AppState {
         detailError = nil
         detailMessage = nil
         detailAccessCode = accessCode
+        clearTranslation()
+        // 設定言語へ翻訳済みのキャッシュがあれば先に適用（再表示時は翻訳内容を直接表示）
+        if let cachedTranslation = TripLocalCache.loadTranslation(owner: owner, planId: planId, lang: appLanguage) {
+            translatedPlan = cachedTranslation
+            translateTarget = appLanguage
+        }
         defer { detailBusy = false }
         let isMine = (owner == username)
         do {
@@ -927,8 +939,11 @@ final class AppState {
                 return
             }
             detailPlan = plan
+            persistDetailCache(plan: plan)
             await addTripPlanViewsIfNeeded(owner: owner, planId: planId)
             await loadSpotCommentCounts(owner: owner, planId: planId)
+            // 原文が設定言語と異なる場合のみバックグラウンドで AI 翻訳する
+            maybeAutoTranslate(owner: owner, planId: planId, accessCode: accessCode, plan: plan)
         } catch is CancellationError {
             return
         } catch {

@@ -41,27 +41,27 @@ private struct AccountProfileContent: View {
                 ProfileHeader(app: app)
 
                 // 現在のポイント（Web版 point-info.tsx）
-                Text("保有ポイント: \(app.myPoints ?? 0)pt")
+                Text(t("account_points", app.myPoints ?? 0))
                     .font(.subheadline.weight(.bold))
 
                 if let error = app.profileError, !error.isEmpty {
                     ErrorText(message: error)
                 }
 
-                Text("基本情報")
+                Text(t("account_basic_info"))
                     .font(.headline.weight(.bold))
 
                 StatisticsGrid(statistics: app.statistics, busy: app.profileBusy)
 
                 VStack(spacing: 4) {
-                    ProfileMenuRow(label: "プロフィール編集") { app.navigate(.profileEdit) }
-                    ProfileMenuRow(label: "いいねした旅程") { app.navigate(.likedPlans) }
-                    ProfileMenuRow(label: "コメントした旅程") { app.navigate(.commentedPlans) }
-                    ProfileMenuRow(label: "設定") { app.navigate(.settings) }
+                    ProfileMenuRow(label: t("title_profile_edit")) { app.navigate(.profileEdit) }
+                    ProfileMenuRow(label: t("title_liked")) { app.navigate(.likedPlans) }
+                    ProfileMenuRow(label: t("title_commented")) { app.navigate(.commentedPlans) }
+                    ProfileMenuRow(label: t("title_settings")) { app.navigate(.settings) }
                 }
 
                 if !sns.isEmpty {
-                    Text("SNS")
+                    Text(t("account_sns"))
                         .font(.headline.weight(.bold))
                     VStack(spacing: 4) {
                         ForEach(Array(sns.enumerated()), id: \.offset) { _, item in
@@ -81,13 +81,13 @@ private struct AccountProfileContent: View {
                 }
 
                 // 自分の旅程は非公開のものも含めて全て表示する（Web版個人ページと同じ）
-                Text("自分の旅程")
+                Text(t("account_my_trips"))
                     .font(.headline.weight(.bold))
 
                 Button {
                     app.navigate(.tripCreate)
                 } label: {
-                    Text("新しい旅程を作成").frame(maxWidth: .infinity)
+                    Text(t("home_create_trip")).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(Theme.brand)
@@ -95,7 +95,7 @@ private struct AccountProfileContent: View {
                 if app.profileBusy && app.myPlans.isEmpty {
                     LoadingRow()
                 } else if app.myPlans.isEmpty {
-                    Text("旅程がまだありません。")
+                    Text(t("account_my_empty"))
                         .font(.footnote)
                 } else {
                     VStack(spacing: 12) {
@@ -108,7 +108,7 @@ private struct AccountProfileContent: View {
                 Button {
                     Task { await app.signOut() }
                 } label: {
-                    Text("ログアウト").frame(maxWidth: .infinity)
+                    Text(t("settings_logout")).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
                 .disabled(app.authBusy)
@@ -204,12 +204,12 @@ private struct StatisticsGrid: View {
     var body: some View {
         VStack(spacing: 8) {
             HStack(spacing: 8) {
-                StatCell(label: "旅程作成数", value: statistics?.createdTripPlansCount, busy: busy)
-                StatCell(label: "コメント数", value: statistics?.commentsCount, busy: busy)
+                StatCell(label: t("stat_created"), value: statistics?.createdTripPlansCount, busy: busy)
+                StatCell(label: t("stat_comments"), value: statistics?.commentsCount, busy: busy)
             }
             HStack(spacing: 8) {
-                StatCell(label: "いいねされた回数", value: statistics?.likedTripPlansCount, busy: busy)
-                StatCell(label: "引用された回数", value: statistics?.quotedTripPlansCount, busy: busy)
+                StatCell(label: t("stat_liked"), value: statistics?.likedTripPlansCount, busy: busy)
+                StatCell(label: t("stat_quoted"), value: statistics?.quotedTripPlansCount, busy: busy)
             }
         }
     }
@@ -278,24 +278,24 @@ private struct AccountSignInContent: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Text("tripqot アカウント")
+                Text(t("signin_title"))
                     .font(.title2.weight(.bold))
-                Text("ログインすると旅程の作成・編集や掲示板への投稿ができます。新規の方はメールアドレスを入力して「新規登録」を押してください。")
+                Text(t("signin_intro"))
                     .font(.footnote)
 
-                TextField("ユーザー名", text: $user)
+                TextField(t("signin_username"), text: $user)
                     .textFieldStyle(.roundedBorder)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
 
-                SecureFieldRow(label: "パスワード", text: $password)
+                SecureFieldRow(label: t("signin_password"), text: $password)
 
-                Text("パスワードは8文字以上で、英大文字・英小文字・数字をそれぞれ1文字以上含めてください。")
+                Text(t("signin_password_hint"))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
 
                 // メール欄は新規登録用。
-                TextField("メールアドレス（新規登録時・必須）", text: $email)
+                TextField(t("signin_email"), text: $email)
                     .textFieldStyle(.roundedBorder)
                     .keyboardType(.emailAddress)
                     .autocorrectionDisabled()
@@ -313,11 +313,11 @@ private struct AccountSignInContent: View {
                     if app.authBusy {
                         HStack(spacing: 8) {
                             ProgressView().tint(.white)
-                            Text("処理中…")
+                            Text(t("common_processing"))
                         }
                         .frame(maxWidth: .infinity)
                     } else {
-                        Text("ログイン").frame(maxWidth: .infinity)
+                        Text(t("signin_login")).frame(maxWidth: .infinity)
                     }
                 }
                 .buttonStyle(.borderedProminent)
@@ -326,9 +326,9 @@ private struct AccountSignInContent: View {
 
                 Toggle(isOn: $agreeTerms) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("利用規約に同意し、不適切な投稿（誹謗中傷・わいせつ・暴力・スパム等）を行いません（新規登録時・必須）")
+                        Text(t("signin_terms_agree"))
                             .font(.caption)
-                        Link("利用規約を読む", destination: URL(string: "https://tripqot.com/terms")!)
+                        Link(t("signin_terms_read"), destination: URL(string: "https://tripqot.com/terms")!)
                             .font(.caption)
                     }
                 }
@@ -337,20 +337,20 @@ private struct AccountSignInContent: View {
                 Button {
                     Task { await app.signUp(user: user, password: password, email: email) }
                 } label: {
-                    Text("新規登録").frame(maxWidth: .infinity)
+                    Text(t("signin_signup")).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
                 .disabled(app.authBusy || !agreeTerms)
 
                 if app.needConfirm && !showReset {
-                    TextField("確認コード", text: $code)
+                    TextField(t("signin_code"), text: $code)
                         .textFieldStyle(.roundedBorder)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
                     Button {
                         Task { await app.confirmSignUp(user: user, code: code, password: password) }
                     } label: {
-                        Text("確認する").frame(maxWidth: .infinity)
+                        Text(t("signin_confirm")).frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(Theme.brand)
@@ -362,7 +362,7 @@ private struct AccountSignInContent: View {
                     showReset.toggle()
                     app.clearPasswordReset()
                 } label: {
-                    Text(showReset ? "パスワード再設定を閉じる" : "パスワードをお忘れですか")
+                    Text(showReset ? t("signin_reset_close") : t("signin_forgot"))
                         .foregroundStyle(Theme.brand)
                         .frame(maxWidth: .infinity)
                 }
@@ -370,28 +370,28 @@ private struct AccountSignInContent: View {
                 .disabled(app.authBusy)
 
                 if showReset {
-                    Text("パスワード再設定")
+                    Text(t("signin_reset_title"))
                         .font(.headline.weight(.bold))
 
                     if !app.needConfirm {
-                        Text("登録したユーザー名を入力してください。確認コードをメールで送信します。")
+                        Text(t("signin_reset_intro"))
                             .font(.footnote)
                         Button {
                             Task { await app.requestPasswordReset(userInput: user) }
                         } label: {
-                            Text(app.authBusy ? "送信中…" : "確認コードを送信")
+                            Text(app.authBusy ? t("common_sending") : t("signin_send_code"))
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(Theme.brand)
                         .disabled(app.authBusy)
                     } else {
-                        TextField("確認コード", text: $code)
+                        TextField(t("signin_code"), text: $code)
                             .textFieldStyle(.roundedBorder)
                             .autocorrectionDisabled()
                             .textInputAutocapitalization(.never)
-                        SecureFieldRow(label: "新しいパスワード", text: $newPassword)
-                        Text("パスワードは8文字以上で、英大文字・英小文字・数字をそれぞれ1文字以上含めてください。")
+                        SecureFieldRow(label: t("signin_new_password"), text: $newPassword)
+                        Text(t("signin_password_hint"))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                         Button {
@@ -403,7 +403,7 @@ private struct AccountSignInContent: View {
                                 )
                             }
                         } label: {
-                            Text(app.authBusy ? "変更中…" : "パスワードを変更")
+                            Text(app.authBusy ? t("common_changing") : t("signin_change_password"))
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)

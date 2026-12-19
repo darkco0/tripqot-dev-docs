@@ -72,24 +72,27 @@ enum AppRoute: Hashable, Identifiable {
     }
 
     /// 上部バーに表示するタイトル。ニルはタブ(ロゴ表示)であることを示す。
+    /// 固定文言は設定言語に追従する（`t()` は AppState.appLanguage を参照）。
+    /// `t()` が `@MainActor` のため本プロパティも MainActor 上でのみ参照できる（View body から利用）。
+    @MainActor
     var title: String? {
         switch self {
         case .home, .bbs, .account: return nil
-        case .notifications: return "通知"
-        case .bbsChannel: return "掲示板"
+        case .notifications: return t("title_notifications")
+        case .bbsChannel: return t("tab_bbs")
         case .bbsTopic(_, _, _, let topicTitle): return topicTitle
-        case .tripDetail: return "旅程"
-        case .tripEdit: return "旅程の編集"
-        case .tripCreate: return "旅程の作成"
-        case .aiChat: return "AI アドバイザー"
+        case .tripDetail: return t("title_trip")
+        case .tripEdit: return t("title_trip_edit")
+        case .tripCreate: return t("title_trip_create")
+        case .aiChat: return t("title_ai")
         case .userPage(let username): return username
-        case .likedPlans: return "いいねした旅程"
-        case .commentedPlans: return "コメントした旅程"
-        case .profileEdit: return "プロフィール編集"
-        case .settings: return "設定"
-        case .notices: return "お知らせ"
-        case .featureRequest: return "ご意見・ご要望"
-        case .withdrawal: return "アカウント削除（退会）"
+        case .likedPlans: return t("title_liked")
+        case .commentedPlans: return t("title_commented")
+        case .profileEdit: return t("title_profile_edit")
+        case .settings: return t("title_settings")
+        case .notices: return t("title_notices")
+        case .featureRequest: return t("title_feature_request")
+        case .withdrawal: return t("title_withdrawal")
         }
     }
 }

@@ -65,9 +65,9 @@ struct HomeView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 8) {
                     // ---- タイトル ----
-                    Text("みんなの旅程")
+                    Text(t("home_title"))
                         .font(.title2.bold())
-                    Text("tripqot に公開された旅程をチェックできます。")
+                    Text(t("home_subtitle"))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
 
@@ -87,7 +87,7 @@ struct HomeView: View {
                         Button {
                             app.navigate(.tripCreate)
                         } label: {
-                            Text("新しい旅程を作成").frame(maxWidth: .infinity)
+                            Text(t("home_create_trip")).frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.bordered)
                     }
@@ -95,7 +95,7 @@ struct HomeView: View {
                     Button {
                         app.navigate(.aiChat)
                     } label: {
-                        Text("AIアドバイザーに相談する").frame(maxWidth: .infinity)
+                        Text(t("home_ask_ai")).frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.bordered)
 
@@ -119,7 +119,7 @@ struct HomeView: View {
                     if !searching && !recommend && !myTab && app.plansLoadingMore {
                         HStack {
                             Spacer()
-                            LoadingRow(text: "さらに読み込み中…")
+                            LoadingRow(text: t("home_load_more"))
                             Spacer()
                         }
                         .padding(.vertical, 8)
@@ -127,7 +127,7 @@ struct HomeView: View {
 
                     if !searching && !recommend && !myTab
                         && !app.plansHasMore && !app.plans.isEmpty {
-                        Text("すべての旅程を表示しました。")
+                        Text(t("home_end"))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                             .padding(8)
@@ -168,23 +168,23 @@ struct HomeView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 if app.username != nil {
-                    chip("マイ旅程", selected: myTab) {
+                    chip(t("home_tab_my"), selected: myTab) {
                         Task { await app.setPlansOrder("my") }
                     }
                 }
-                chip("新着", selected: !recommend && !myTab && app.plansOrderBy == "firstPublishedOn") {
+                chip(t("home_tab_new"), selected: !recommend && !myTab && app.plansOrderBy == "firstPublishedOn") {
                     Task { await app.setPlansOrder("firstPublishedOn") }
                 }
-                chip("おすすめ", selected: recommend) {
+                chip(t("home_tab_recommend"), selected: recommend) {
                     Task {
                         await app.setPlansOrder("recommend")
                         await app.loadRecommendPlans()
                     }
                 }
-                chip("いいね順", selected: !recommend && !myTab && app.plansOrderBy == "likedCount") {
+                chip(t("home_tab_liked"), selected: !recommend && !myTab && app.plansOrderBy == "likedCount") {
                     Task { await app.setPlansOrder("likedCount") }
                 }
-                chip("引用順", selected: !recommend && !myTab && app.plansOrderBy == "quotedCount") {
+                chip(t("home_tab_quoted"), selected: !recommend && !myTab && app.plansOrderBy == "quotedCount") {
                     Task { await app.setPlansOrder("quotedCount") }
                 }
             }
@@ -193,29 +193,29 @@ struct HomeView: View {
 
     private var searchTypeRow: some View {
         HStack(spacing: 8) {
-            chip("キーワード", selected: searchType == "FREE_WORD") { searchType = "FREE_WORD" }
-            chip("タグ", selected: searchType == "TAG") { searchType = "TAG" }
-            Button("都道府県") { showPrefecturePicker = true }
+            chip(t("home_search_keyword"), selected: searchType == "FREE_WORD") { searchType = "FREE_WORD" }
+            chip(t("home_search_tag"), selected: searchType == "TAG") { searchType = "TAG" }
+            Button(t("home_search_prefecture")) { showPrefecturePicker = true }
                 .font(.footnote)
         }
     }
 
     private var searchInputRow: some View {
         HStack(spacing: 8) {
-            TextField(searchType == "FREE_WORD" ? "キーワードで検索" : "タグで検索", text: $queryInput)
+            TextField(searchType == "FREE_WORD" ? t("home_search_ph_keyword") : t("home_search_ph_tag"), text: $queryInput)
                 .textFieldStyle(.roundedBorder)
                 .submitLabel(.search)
                 .onSubmit { submitSearch() }
-            Button("検索") { submitSearch() }
+            Button(t("home_search_action")) { submitSearch() }
                 .buttonStyle(.borderedProminent)
         }
     }
 
     private var searchResultRow: some View {
         HStack(spacing: 8) {
-            Text("「\(app.searchQuery)」の検索結果 \(app.searchResults.count) 件")
+            Text(t("home_search_result", app.searchQuery, app.searchResults.count))
                 .font(.caption)
-            Button("検索をクリア") {
+            Button(t("home_search_clear")) {
                 app.clearSearch()
                 queryInput = ""
             }
@@ -228,30 +228,30 @@ struct HomeView: View {
     @ViewBuilder
     private var statusRows: some View {
         if searching && app.searchBusy && app.searchResults.isEmpty {
-            LoadingRow(text: "検索中…")
+            LoadingRow(text: t("home_searching"))
         } else if recommend && app.recommendBusy && app.recommendPlans.isEmpty {
-            LoadingRow(text: "おすすめを読み込み中…")
+            LoadingRow(text: t("home_recommend_loading"))
         } else if myTab && app.myTabBusy && app.myTabPlans.isEmpty {
-            LoadingRow(text: "マイ旅程を読み込み中…")
+            LoadingRow(text: t("home_my_loading"))
         } else if !searching && !recommend && !myTab && app.plansBusy && app.plans.isEmpty {
-            LoadingRow(text: "読み込み中…")
+            LoadingRow(text: t("common_loading"))
         } else if !searching && !recommend && !myTab
                     && !app.plansBusy && app.plans.isEmpty && app.plansError == nil {
-            Text("公開中の旅程がまだありません。")
+            Text(t("home_empty"))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .padding(8)
         }
 
         if myTab && !app.myTabBusy && app.myTabPlans.isEmpty && app.myTabError == nil {
-            Text("作成した旅程がまだありません。")
+            Text(t("home_my_empty"))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .padding(8)
         }
 
         if searching && !app.searchBusy && app.searchResults.isEmpty && app.searchError == nil {
-            Text("該当する旅程が見つかりませんでした。")
+            Text(t("home_search_empty"))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .padding(8)
@@ -272,11 +272,11 @@ struct HomeView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            .navigationTitle("都道府県で探す")
+            .navigationTitle(t("home_prefecture_title"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("閉じる") { showPrefecturePicker = false }
+                    Button(t("common_close")) { showPrefecturePicker = false }
                 }
             }
         }

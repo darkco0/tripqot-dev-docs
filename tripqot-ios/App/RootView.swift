@@ -97,9 +97,9 @@ private struct BottomTabs: View {
 
     var body: some View {
         HStack {
-            TabButton(app: app, route: .home, systemImage: "house", label: "ホーム")
-            TabButton(app: app, route: .bbs, systemImage: "bubble.left.and.bubble.right", label: "掲示板")
-            TabButton(app: app, route: .account, systemImage: "person", label: "アカウント")
+            TabButton(app: app, route: .home, systemImage: "house", label: t("tab_home"))
+            TabButton(app: app, route: .bbs, systemImage: "bubble.left.and.bubble.right", label: t("tab_bbs"))
+            TabButton(app: app, route: .account, systemImage: "person", label: t("tab_account"))
         }
         .padding(.top, 6)
         .padding(.bottom, 2)
