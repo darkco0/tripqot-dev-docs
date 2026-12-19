@@ -3,6 +3,19 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-19 — iOS/Android：旅程詳細画面の未翻訳ボタン/ラベルを6言語化 → 両端を製品版へ发布
+
+- 版本：**Android `versionCode 32` / `versionName 2.0`**、**iOS `MARKETING_VERSION 2.0` / `build 71`**（CI `GITHUB_RUN_NUMBER`）。
+- 范围：iOS + Android（Web・バックエンドは変更なし）。
+- 现象：旅程詳細画面で「Googleマップで開く / 原文表示 / 写真(n) / いいね解除 / 共有 / 引用 / 出力 / 旅程 / n日目 / 地図で開く / 交通手段（電車 等）」などがハードコード日本語のまま未翻訳だった。
+- 内容：
+  1. **i18n キー追加（約70キー・6言語）**：`plan_*` / `transport_*` を iOS [`I18n.swift`](tripqot-ios/Core/UI/I18n.swift) と Android [`I18n.kt`](tripqot-android/app/src/main/java/com/tripqot/app/ui/I18n.kt) に追加。
+  2. **画面の文言を `t()` 化**：iOS [`TripDetailView.swift`](tripqot-ios/Features/Trips/TripDetailView.swift) / [`TripRouteOverviewMap.swift`](tripqot-ios/Core/UI/TripRouteOverviewMap.swift) / [`AppComponents.swift`](tripqot-ios/Core/UI/AppComponents.swift)（`transportationLabel` を `@MainActor` 化）、Android [`TripDetailScreen.kt`](tripqot-android/app/src/main/java/com/tripqot/app/ui/TripDetailScreen.kt) / [`TripRouteOverviewMap.kt`](tripqot-android/app/src/main/java/com/tripqot/app/ui/TripRouteOverviewMap.kt) / [`TripEditScreen.kt`](tripqot-android/app/src/main/java/com/tripqot/app/ui/TripEditScreen.kt) / [`Components.kt`](tripqot-android/app/src/main/java/com/tripqot/app/ui/Components.kt)（Composable 版 `transportationLabelLocalized` 追加）。
+- 验证：Android `:app:compileReleaseKotlin` 通过；iOS 由 GitHub Actions `ios-release`（run 70/71）编译并上传 TestFlight。
+- 发布（用户指示「跳过测试环节」）：
+  - **Android**：`versionCode 31→32`，`bundleRelease`+`assembleRelease` 后经 Play Developer API **直接发布到 production 轨道**（`status=completed`，`play-store-assets/publish_production_200_vc32.py`）。
+  - **iOS**：TestFlight **build 71**（含修复）挂载到 2.0 版本；取消原 build 69 的在审提交（reviewSubmission `afd9b5cf-…` 取消 → 版本 `DEVELOPER_REJECTED`），重新提交为 **WAITING_FOR_REVIEW**（reviewSubmission `0bd61d89-…`，`releaseType=AFTER_APPROVAL`）。
+
 ## 2026-12-19 — iOS 2.0 正式提审 App Store（build 69、审核通过后自动上线）
 
 - 版本：iOS `MARKETING_VERSION 2.0` / `build 69`（CI `GITHUB_RUN_NUMBER`）

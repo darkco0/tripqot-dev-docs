@@ -34,8 +34,8 @@
 
 | 端 | 版本号来源 | 当前版本 | 构建 / 轨道 | 更新日期 |
 |---|---|---|---|---|
-| **Android（APK）** | `tripqot-android\app\build.gradle.kts` → `versionCode` / `versionName` | `versionCode 31` / `versionName 2.0`（大版本：多语言/AI翻訳/写真ピンチズーム/お知らせ同期） | Play：本次发布为 closed testing（alpha）；确认后转 production | 2026-12-19 |
-| **iOS（App）** | `tripqot-ios\project.yml` → `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` | `MARKETING_VERSION 2.0` / `build 69`（CI `GITHUB_RUN_NUMBER`） | App Store 提审中：**2.0 (build 69) WAITING_FOR_REVIEW**（releaseType `AFTER_APPROVAL` ＝审核通过自动上线） | 2026-12-19 |
+| **Android（APK）** | `tripqot-android\app\build.gradle.kts` → `versionCode` / `versionName` | `versionCode 32` / `versionName 2.0`（旅程詳細画面の未翻訳ボタン/ラベルを6言語化） | Play：**production 轨道已发布（status=completed）** | 2026-12-19 |
+| **iOS（App）** | `tripqot-ios\project.yml` → `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` | `MARKETING_VERSION 2.0` / `build 71`（CI `GITHUB_RUN_NUMBER`） | App Store 提审中：**2.0 (build 71) WAITING_FOR_REVIEW**（releaseType `AFTER_APPROVAL` ＝审核通过自动上线） | 2026-12-19 |
 
 **规则：**
 1. 任一端发版时，**先更新上表对应行**（版本号、构建号、日期），再确认另一端是否需要同步发版。
