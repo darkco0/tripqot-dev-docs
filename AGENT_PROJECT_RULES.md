@@ -238,7 +238,7 @@ git commit -m "…"
 ## 6. iOS（tripqot-ios）构建与发布流程
 
 > iOS 工程采用 **Swift + SwiftUI + AWS Amplify Swift + XcodeGen**；`.xcodeproj` **不入库**，由 `project.yml` 生成。
-> 本机为 Windows（**无 swift / xcodegen / ruby / xcodebuild**），**构建与发布一律走云端 GitHub Actions `macos-26`**（Xcode 26 / iOS 26 SDK）。
+> 本机为 Windows（**无 swift / xcodegen / ruby / xcodebuild**），**构建与发布一律走云端 GitHub Actions `xcode-27`**（Xcode 27 / iOS 27 SDK）。
 
 ### 6.1 目录
 

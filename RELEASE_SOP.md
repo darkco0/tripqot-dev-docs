@@ -30,7 +30,7 @@
 
 ## 1. iOS 正式发布（App Store）
 
-> 本机为 Windows，**无 Xcode**，构建/签名/上传/元数据**一律走云端 GitHub Actions `macos-26`**。
+> 本机为 Windows，**无 Xcode**，构建/签名/上传/元数据**一律走云端 GitHub Actions `xcode-27`**（Xcode 27 / iOS 27 SDK）。
 
 ### 1.1 流程总览
 
@@ -82,7 +82,7 @@ git push github main
 - 登录必须支持**端内完整注销账号**（`Amplify.Auth.deleteUser()`）。
 - UGC 必须具备**举报 / 拉黑 / 敏感词过滤**。
 - `Info.plist` 权限文案齐备（照片/定位/相机，日文）。
-- 使用 **iOS 26 SDK / Xcode 26** 构建（`macos-26`），否则上传报 `must be built with the iOS 26 SDK or later`。
+- 使用 **iOS 27 SDK / Xcode 27** 构建（`xcode-27`）。Apple 规定 **2027 年 4 月起**上传必须为 iOS 27 SDK+（此前 iOS 26 SDK 仍被接受），故 CI 已切换为 `xcode-27`。
 
 ### 1.4 一次性人工前置（仅首次/环境变更时）
 - App Store Connect 上**必须已存在** `com.tripqot.app` 的 App 记录；**该记录无法由 API/CI 创建**（`POST /v1/apps` = 403）。若缺失，先人工网页创建（平台 iOS / 名 `tripqot` / 主语言日语 / Bundle ID `com.tripqot.app`）。
@@ -184,7 +184,7 @@ aws s3 cp app-release.apk s3://www.tripqot.com/apk/tripqot.apk --content-type "a
 
 | 现象 | 原因 / 处置 |
 |---|---|
-| iOS 上传被拒 `must be built with the iOS 26 SDK or later` | 未用 `macos-26`（Xcode 26）。CI 已固定 `macos-26`，勿改成旧镜像。 |
+| iOS 上传被拒 `must be built with the iOS 27 SDK or later` | SDK 版本不足（2027-04 起强制）。CI 已固定 `xcode-27`（Xcode 27 / iOS 27 SDK），勿改成旧镜像（`macos-26` / `macos-15`）。 |
 | iOS `Couldn't find app 'com.tripqot.app'` | App 记录未创建 / Bundle ID 不符 / API Key 权限不足（需 App Manager 或 Admin）。 |
 | iOS build 号重复被拒 | `CURRENT_PROJECT_VERSION` 走 `GITHUB_RUN_NUMBER` 自增，勿手改复用。 |
 | iOS 提审 API 报 `does not allow 'CREATE'`（403） | 用了**已废弃**的 `appStoreVersionSubmissions` 端点。改用 `reviewSubmissions`（见 §1.2 ⑤）。 |

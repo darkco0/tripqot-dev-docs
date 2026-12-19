@@ -3,6 +3,15 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-19 — iOS CI ランサーを Xcode 27（iOS 27 SDK）へ更新（Apple の 2027-04 要件先取り）
+
+- 范围：CI（`.github/workflows/ios-release.yml`）＋ 関連ドキュメント。アプリのソースは変更なし。
+- 背景：Apple は **2027 年 4 月以降**、App Store Connect へのアップロードに **iOS 27 SDK / Xcode 27 以上**でのビルドを必須化（現行の iOS 26 SDK は 2027-04 まで有効）。これを先取りし、次回 TestFlight から新 SDK でビルドする。
+- 内容：`ios-release.yml` の 3 ジョブ（`build` / `deploy_testflight` / `deliver_metadata`）の `runs-on` を **`macos-26` → `xcode-27`** に変更（GitHub Actions の Xcode 27 イメージは 2026-10-15 GA、macOS 27 ベース、**arm64 のみ**）。
+- 更新ドキュメント：[`RELEASE_SOP.md`](RELEASE_SOP.md)（§1、§1.3、§5）、[`IOS_DEV_ENV_AND_PROCEDURE.md`](IOS_DEV_ENV_AND_PROCEDURE.md)（§3.3、§4、§8）、[`AGENT_PROJECT_RULES.md`](AGENT_PROJECT_RULES.md)（§6）。
+- 注意：Xcode 27 SDK 初回ビルドは破壊的変更を含む（UIScene ライフサイクル必須化・Liquid Glass opt-out 廃止・起動スプラッシュキー）ため、次回の TestFlight ビルドで実機確認を行う。
+- 验证：push で `build`（unsigned compile check）が `xcode-27` 上で走ることを確認する。
+
 ## 2026-12-19 — iOS/Android：旅程詳細画面の未翻訳ボタン/ラベルを6言語化 → 両端を製品版へ发布
 
 - 版本：**Android `versionCode 32` / `versionName 2.0`**、**iOS `MARKETING_VERSION 2.0` / `build 71`**（CI `GITHUB_RUN_NUMBER`）。
