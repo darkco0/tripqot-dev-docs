@@ -57,6 +57,15 @@ private const val CNL_ANNOUNCE = "announce"
 private const val BBS_FILE_URL = "https://tqmaterial-net.s3.ap-northeast-1.amazonaws.com/bbs/"
 
 /**
+ * 管理者系チャンネル(admin/announce/request)かどうか。
+ * これらではAIアシスタントの返信を行わない(Web版 isAdminChannel と同じ)。
+ */
+private fun bbsIsAdminChannel(channelId: String): Boolean =
+    channelId == AppViewModel.ADMIN_USERNAME ||
+        channelId == AppViewModel.CNL_ANNOUNCE ||
+        channelId == AppViewModel.CNL_REQUEST
+
+/**
  * Web版 components/utils.tsx の formatDateMdhs と同じ形式で日時を整形する。
  * 同年は "mon/d h:min"、跨年は "y/mon/d h:min"。
  */
@@ -301,6 +310,7 @@ fun BbsChannelScreen(vm: AppViewModel, route: AppRoute.BbsChannel) {
 
     if (showCreate) {
         CreateTopicDialog(
+            allowAi = !bbsIsAdminChannel(route.channelId),
             onDismiss = { showCreate = false },
             onCreate = { title, content, askAI, anonymous ->
                 vm.createBbsTopic(route.channelId, title, content, askAI, anonymous)
@@ -364,12 +374,13 @@ private fun TopicRow(vm: AppViewModel, channelId: String, topic: BbsTopic) {
 
 @Composable
 private fun CreateTopicDialog(
+    allowAi: Boolean,
     onDismiss: () -> Unit,
     onCreate: (String, String, Boolean, Boolean) -> Unit,
 ) {
     var title by remember { mutableStateOf("") }
     var content by remember { mutableStateOf("") }
-    var askAI by remember { mutableStateOf(true) }
+    var askAI by remember { mutableStateOf(allowAi) }
     var anonymous by remember { mutableStateOf(false) }
     val titleError = title.length > MAX_TOPIC_LENGTH
 
@@ -400,12 +411,14 @@ private fun CreateTopicDialog(
                     minLines = 4,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(t("topic_ask_ai"), style = MaterialTheme.typography.bodyMedium)
-                    Switch(checked = askAI, onCheckedChange = { askAI = it })
+                if (allowAi) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(t("topic_ask_ai"), style = MaterialTheme.typography.bodyMedium)
+                        Switch(checked = askAI, onCheckedChange = { askAI = it })
+                    }
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),

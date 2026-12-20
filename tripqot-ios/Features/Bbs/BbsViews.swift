@@ -12,6 +12,14 @@ private let bbsMaxTopicLength = 60
 /// お知らせチャンネル。管理者のみ投稿可能（Web版 Constant.ts の cnlAnnounce と同じ）。
 private let bbsCnlAnnounce = "announce"
 
+/// 管理者系チャンネル（admin/announce/request）かどうか。
+/// これらでは AI アシスタントの返信を行わない（Web版 isAdminChannel と同じ）。
+private func bbsIsAdminChannel(_ channelId: String) -> Bool {
+    channelId == AppState.adminUsername
+        || channelId == AppState.cnlAnnounce
+        || channelId == AppState.cnlRequest
+}
+
 /// 掲示板画像の公開 S3 バケット（Web版 NEXT_PUBLIC_BBS_FILE_URL と同じ）。
 private let bbsFileUrl = "https://tqmaterial-net.s3.ap-northeast-1.amazonaws.com/bbs/"
 
@@ -259,6 +267,7 @@ struct BbsChannelView: View {
         }
         .sheet(isPresented: $showCreate) {
             BbsCreateTopicSheet(
+                allowAi: !bbsIsAdminChannel(channelId),
                 onCreate: { title, content, askAI, anonymous in
                     Task {
                         await app.createBbsTopic(
@@ -328,6 +337,8 @@ private struct BbsTopicRow: View {
 
 /// 新規トピック作成フォーム。Android 版 `CreateTopicDialog` に対応。
 private struct BbsCreateTopicSheet: View {
+    /// AI アシスタント返信の可否。管理者系チャンネル(admin/announce/request)では false。
+    let allowAi: Bool
     let onCreate: (_ title: String, _ content: String, _ askAI: Bool, _ anonymous: Bool) -> Void
     let onDismiss: () -> Void
 
@@ -363,7 +374,10 @@ private struct BbsCreateTopicSheet: View {
                                 .stroke(Color.gray.opacity(0.35), lineWidth: 1)
                         )
 
-                    Toggle(t("topic_ask_ai"), isOn: $askAI)
+                    // 管理者系チャンネルでは AI アシスタント返信を行わないため、トグルを表示しない
+                    if allowAi {
+                        Toggle(t("topic_ask_ai"), isOn: $askAI)
+                    }
                     Toggle(t("topic_anonymous"), isOn: $anonymous)
                 }
                 .padding(16)
@@ -376,7 +390,7 @@ private struct BbsCreateTopicSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(t("common_create")) {
-                        onCreate(title.trimmingCharacters(in: .whitespacesAndNewlines), content, askAI, anonymous)
+                        onCreate(title.trimmingCharacters(in: .whitespacesAndNewlines), content, allowAi ? askAI : false, anonymous)
                     }
                     .disabled(!canCreate)
                 }

@@ -189,11 +189,16 @@ extension AppState {
         bbsPostMessage = nil
         defer { bbsPostBusy = false }
         do {
+            // 管理者系チャンネル(admin/announce/request)では AI アシスタントの返信を行わない
+            let askAiFinal = askAI
+                && channelId != AppState.adminUsername
+                && channelId != AppState.cnlAnnounce
+                && channelId != AppState.cnlRequest
             _ = try await repo.postBbs(
                 channelId: channelId,
                 topic: titleTrimmed,
                 content: content,
-                askAI: askAI,
+                askAI: askAiFinal,
                 anonymous: anonymous
             )
             bbsPostMessage = "トピックを作成しました"
@@ -517,9 +522,16 @@ extension AppState {
         bbsPostMessage = nil
         defer { bbsPostBusy = false }
         do {
+            // 主貼(先頭の投稿)を削除すると、トピック(タイトル)と後続の跟贴ごと削除される
+            let isMainPost = bbsPosts.first?.postId == postId
             _ = try await repo.postBbs(postId: postId)
-            bbsPostMessage = "投稿を削除しました"
-            await loadTopicPosts(ownername: ownername, topicId: topicId)
+            if isMainPost {
+                bbsPostMessage = "トピックを削除しました"
+                goBack()
+            } else {
+                bbsPostMessage = "投稿を削除しました"
+                await loadTopicPosts(ownername: ownername, topicId: topicId)
+            }
         } catch is CancellationError {
             return
         } catch {

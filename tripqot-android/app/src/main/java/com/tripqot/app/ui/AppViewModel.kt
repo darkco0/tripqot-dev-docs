@@ -3434,11 +3434,15 @@ class AppViewModel : ViewModel() {
         bbsPostMessage = null
         viewModelScope.launch {
             try {
+                // 管理者系チャンネル(admin/announce/request)ではAIアシスタントの返信を行わない
+                val askAiFinal =
+                    askAI && channelId != ADMIN_USERNAME &&
+                        channelId != CNL_ANNOUNCE && channelId != CNL_REQUEST
                 repo.postBbs(
                     channelId = channelId,
                     topic = title.trim(),
                     content = content,
-                    askAI = askAI,
+                    askAI = askAiFinal,
                     anonymous = anonymous,
                 )
                 bbsPostMessage = "トピックを作成しました"
@@ -3948,9 +3952,16 @@ class AppViewModel : ViewModel() {
         bbsPostMessage = null
         viewModelScope.launch {
             try {
+                // 主貼(先頭の投稿)を削除すると、トピック(タイトル)と後続の跟贴ごと削除される
+                val isMainPost = bbsPosts.firstOrNull()?.postId == postId
                 repo.postBbs(postId = postId)
-                bbsPostMessage = "投稿を削除しました"
-                loadTopicPosts(ownername, topicId)
+                if (isMainPost) {
+                    bbsPostMessage = "トピックを削除しました"
+                    goBack()
+                } else {
+                    bbsPostMessage = "投稿を削除しました"
+                    loadTopicPosts(ownername, topicId)
+                }
             } catch (e: Exception) {
                 bbsPostMessage = e.message ?: "投稿の削除に失敗しました"
             } finally {
