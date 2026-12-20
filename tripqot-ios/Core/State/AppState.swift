@@ -635,7 +635,40 @@ final class AppState {
         if blob.contains("code delivery") {
             return "確認コードの送信に失敗しました。メールアドレスを確認してください"
         }
+        // 上記のいずれにも当てはまらない場合でも、原因が分かるよう実際のエラー内容を表示する。
+        let detail = authErrorDetail(error)
+        if !detail.isEmpty {
+            return "エラーが発生しました：\(detail)"
+        }
         return "処理に失敗しました。時間をおいて再度お試しください"
+    }
+
+    /// エラーの実際の内容（Cognito のメッセージ等）を取り出す。
+    /// 「処理に失敗しました」だけでは原因を切り分けられないため、利用者に具体的な理由を提示する。
+    func authErrorDetail(_ error: Error, depth: Int = 0) -> String {
+        if depth > 8 { return "" }
+        let nsError = error as NSError
+        if let reason = nsError.userInfo[NSLocalizedFailureReasonErrorKey] as? String,
+           !reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return reason
+        }
+        let desc = nsError.localizedDescription.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !desc.isEmpty, !isGenericErrorDescription(desc) {
+            return desc
+        }
+        for child in nsError.underlyingErrors {
+            let detail = authErrorDetail(child, depth: depth + 1)
+            if !detail.isEmpty, !isGenericErrorDescription(detail) {
+                return detail
+            }
+        }
+        return ""
+    }
+
+    /// iOS が自動生成する汎用的な説明文かどうか（原因として使えないため除外する）。
+    private func isGenericErrorDescription(_ text: String) -> Bool {
+        text.hasPrefix("The operation couldn’t be completed")
+            || text.hasPrefix("The operation could not be completed")
     }
 
     /// エラーの内容を深さ優先で 1 つの文字列にまとめる（原因特定用）。
@@ -645,6 +678,8 @@ final class AppState {
         let nsError = error as NSError
         parts.append(nsError.localizedDescription)
         parts.append(String(describing: type(of: error)))
+        // enum のケース名（notAuthorized 等）も照合できるよう含める。
+        parts.append(String(describing: error))
         for child in nsError.underlyingErrors {
             parts.append(authErrorBlob(child, depth: depth + 1))
         }

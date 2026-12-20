@@ -288,6 +288,10 @@ private struct AccountSignInContent: View {
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
 
+                Text(t("signin_username_hint"))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+
                 SecureFieldRow(label: t("signin_password"), text: $password)
 
                 Text(t("signin_password_hint"))

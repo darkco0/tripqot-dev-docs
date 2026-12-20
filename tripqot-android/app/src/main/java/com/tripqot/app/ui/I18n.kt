@@ -362,6 +362,14 @@ object I18n {
             "Inicia sesión para crear y editar viajes y publicar en el foro. ¿Eres nuevo? Introduce tu correo electrónico y pulsa “Registrarse”.",
         ),
         "signin_username" to listOf("ユーザー名", "Username", "用户名", "使用者名稱", "사용자 이름", "Nombre de usuario"),
+        "signin_username_hint" to listOf(
+            "ユーザー名は半角英数字で入力してください（メールアドレス不可）。",
+            "Use only half-width alphanumeric characters for the username (not an email address).",
+            "用户名请使用半角英文字母和数字（不可使用邮箱地址）。",
+            "使用者名稱請使用半角英文字母與數字（不可使用電子郵件地址）。",
+            "사용자 이름은 반각 영문과 숫자로 입력해 주세요 (이메일 주소 불가).",
+            "Usa solo caracteres alfanuméricos de ancho medio para el nombre de usuario (no una dirección de correo).",
+        ),
         "signin_password" to listOf("パスワード", "Password", "密码", "密碼", "비밀번호", "Contraseña"),
         "signin_password_hint" to listOf(
             "パスワードは8文字以上で、英大文字・英小文字・数字をそれぞれ1文字以上含めてください。",

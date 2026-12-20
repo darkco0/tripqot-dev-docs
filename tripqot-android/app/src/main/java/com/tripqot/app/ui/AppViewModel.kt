@@ -568,9 +568,37 @@ class AppViewModel : ViewModel() {
                 "ユーザー名またはパスワードが正しくありません"
             text.contains("not authorized", ignoreCase = true) ->
                 "ユーザー名またはパスワードが正しくありません"
-            e.message?.isNotBlank() == true -> e.message!!
-            else -> "処理に失敗しました"
+            else -> {
+                // 上記のいずれにも当てはまらない場合でも、原因が分かるよう実際のエラー内容を表示する。
+                val detail = authErrorDetail(e) ?: e.message?.trim()
+                if (detail.isNullOrBlank()) {
+                    "処理に失敗しました。時間をおいて再度お試しください"
+                } else {
+                    "エラーが発生しました：$detail"
+                }
+            }
         }
+    }
+
+    /** 例外チェーンから最も具体的なメッセージを取り出す（原因不明時の表示用）。 */
+    private fun authErrorDetail(e: Throwable?): String? {
+        var cur = e
+        var depth = 0
+        var fallback: String? = null
+        while (cur != null && depth < 8) {
+            val msg = cur.message?.trim()
+            if (!msg.isNullOrBlank() && !msg.equals("Unknown error", ignoreCase = true)) {
+                fallback = fallback ?: msg
+                // Cognito 由来の例外はメッセージが具体的なので優先して返す。
+                val cls = cur.javaClass.simpleName
+                if (cls.contains("Exception", ignoreCase = true) && cls != "AuthException") {
+                    return msg
+                }
+            }
+            cur = cur.cause
+            depth++
+        }
+        return fallback
     }
 
     private fun friendlySignInError(e: Exception): String {

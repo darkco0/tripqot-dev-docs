@@ -468,6 +468,11 @@ private fun SignInScreen(vm: AppViewModel) {
                     onFill = { user = it },
                 ),
         )
+        Text(
+            text = t("signin_username_hint"),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         OutlinedTextField(
             value = password,
             onValueChange = { password = it },
