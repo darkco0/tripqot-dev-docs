@@ -3,6 +3,24 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-20 — iOS/Android 2.0.3：お知らせ確認後に通知ベルの未読赤点が再表示される不具合を修正／旅程詳細から戻った際に一覧のスクロール位置を復元 → TestFlight・閉鎖テストのみ（製品版へは未发布）
+
+- 版本：**Android `versionCode 35` / `versionName 2.0.3`**、**iOS `MARKETING_VERSION 2.0.3` / `build 78`**（CI `GITHUB_RUN_NUMBER`）。
+- 范围：iOS + Android（Web・バックエンドのソース変更なし）。
+- 现象：
+  1. お知らせを確認（既読）した後も、しばらくすると通知ベルの赤い点（未読バッジ）が再び表示される。
+  2. 旅程一覧から旅程詳細を開いて戻ると、直前の位置ではなく一覧の先頭へ戻ってしまい、毎回スクロールし直す必要がある。
+- 原因：
+  1. **未読判定と既読書込みの取得元が不一致**。判定は「最新1件（`limit=1`）の `notifiedOn`」を基準にする一方、既読書込みは「20件取得後に無効通知を除いた一覧の先頭」を使っていたため、両者の時刻が食い違い得た。加えて Android では `loadNotifications()` 完了前に `markNotificationsRead()` が走ると一覧が未取得のままサーバへ書込まずに終わり、古い `checkedLastNoticeOn` が残って赤点が復活していた。
+  2. **スクロール位置復元の条件 `homeOrderEpoch == 0` が恒久的に成立しない**。並び替えタブを一度でも切り替えると `homeOrderEpoch` が +1 され 0 に戻らないため、復元処理が永久にスキップされていた。
+- 内容：
+  1. **既読書込みを判定と同源化**：iOS [`AppState+BbsSettings.swift`](tripqot-ios/Core/State/AppState+BbsSettings.swift) / Android [`AppViewModel.kt`](tripqot-android/app/src/main/java/com/tripqot/app/ui/AppViewModel.kt) の `markNotificationsRead()` を、自身で `listNotificationsFromApp(limit = 1)` を取得し「現在値／最新1件／一覧先頭」の最大値を書込むよう変更（一覧状態に依存せず、古い値で後退しない）。iOS [`NotificationsView.swift`](tripqot-ios/Features/Notifications/NotificationsView.swift) は「先に既読化 → 一覧読込」の順に変更。
+  2. **復元用の専用フラグを導入**：iOS [`AppState.swift`](tripqot-ios/Core/State/AppState.swift) / Android [`AppViewModel.kt`](tripqot-android/app/src/main/java/com/tripqot/app/ui/AppViewModel.kt) に `restoreHomeScroll` とスナップショット値（`restoreHomeTargetIndex` / `restoreHomeTargetOffset`）を追加。ホームから他画面へ `navigate()` する瞬間に位置を控え、戻ったら [`HomeView.swift`](tripqot-ios/Features/Home/HomeView.swift) / [`HomeScreen.kt`](tripqot-android/app/src/main/java/com/tripqot/app/ui/HomeScreen.kt) で一覧が載るまで最大 20×50ms 待ってから復元。`selectTab()` / `setPlansOrder()` では復元しない。
+- 验证：Android `:app:bundleRelease` + `:app:assembleRelease` **BUILD SUCCESSFUL**（`aapt dump badging` で versionCode 35 / versionName 2.0.3 を確認）。iOS は GitHub Actions `ios-release` run `78`（`xcode-27`）で `build` → `deploy_testflight`。
+- 发布（用户指示「今回の版本升级后は製品版へ push しない。TestFlight と閉鎖テストのみ維持」）：
+  - **Android**：`versionCode 35` の AAB を Play Developer API で **alpha（closed testing）轨道へのみアップロード**（`status=completed`、`play-store-assets/upload_alpha_203_vc35.py`）。**production へは未发布**。
+  - **iOS**：`workflow_dispatch`（`task=testflight`）で **TestFlight build 78** を配信。**App Store 審査へは未提出**。
+
 ## 2026-12-20 — iOS/Android 2.0.2：ログイン画面のユーザー名に半角英数字・メール不可を明記／失敗時は具体的なエラーを表示 → 両端を製品版へ发布
 
 - 版本：**Android `versionCode 34` / `versionName 2.0.2`**、**iOS `MARKETING_VERSION 2.0.2` / `build 76`**（CI `GITHUB_RUN_NUMBER`）。
