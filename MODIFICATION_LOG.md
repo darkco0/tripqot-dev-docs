@@ -3,6 +3,22 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-20 — iOS/Android 2.0.2：ログイン画面のユーザー名に半角英数字・メール不可を明記／失敗時は具体的なエラーを表示 → 両端を製品版へ发布
+
+- 版本：**Android `versionCode 34` / `versionName 2.0.2`**、**iOS `MARKETING_VERSION 2.0.2` / `build 76`**（CI `GITHUB_RUN_NUMBER`）。
+- 范围：iOS + Android（Web・バックエンドのソース変更なし）。
+- 现象：
+  1. ログイン画面のユーザー名欄に何を入れるべきか分からず、日本語（「エミリ」）やメールアドレスを入力してしまう。パスワードのヒントはあるのにユーザー名の説明がなかった。
+  2. 認証に失敗した際、原因が分からない一律の「処理に失敗しました。時間をおいて再度お試しください」（Android は「処理に失敗しました」）しか表示されず、切り分けができない。
+- 内容：
+  1. **ユーザー名欄のヒント追加**：`signin_username_hint`（6言語）を新設し、ユーザー名欄の直下に「半角英数字で入力（メールアドレス不可）」を明示。iOS [`AccountView.swift`](tripqot-ios/Features/Account/AccountView.swift) / [`I18n.swift`](tripqot-ios/Core/UI/I18n.swift)、Android [`AuthScreen.kt`](tripqot-android/app/src/main/java/com/tripqot/app/ui/AuthScreen.kt) / [`I18n.kt`](tripqot-android/app/src/main/java/com/tripqot/app/ui/I18n.kt)。
+  2. **具体的なエラー表示**：iOS [`AppState.swift`](tripqot-ios/Core/State/AppState.swift) の `friendlyAuthError` に `authErrorDetail` を追加し、既知のキーワードに当てはまらない場合でも実際のエラー内容（Cognito メッセージ等）を表示。`authErrorBlob` に enum ケース名（`notAuthorized` 等）を含め照合精度を向上。Android [`AppViewModel.kt`](tripqot-android/app/src/main/java/com/tripqot/app/ui/AppViewModel.kt) のフォールバックも例外チェーンから最も具体的なメッセージを取り出すよう変更。
+- 验证：Android `:app:bundleRelease` + `:app:assembleRelease` **BUILD SUCCESSFUL**（`aapt dump badging` で versionCode 34 / versionName 2.0.2 を確認）。iOS は GitHub Actions `ios-release` run `50603609957`（`xcode-27`）で `build` 绿 → `deploy_testflight` 成功（build 76）。
+- 发布（用户指示「直接发布产品」）：
+  - **Android**：`versionCode 34` の AAB を Play Developer API で **production 轨道へ直接发布**（`status=completed`、`play-store-assets/publish_production_202_vc34.py`）。
+  - **iOS**：在審中の 2.0.1 提审をキャンセル（→ `DEVELOPER_REJECTED`）し、同バージョンを **2.0.2** に改名 → TestFlight **build 76** を挂载 → `reviewSubmissions` API で App Store 审核を提出（`WAITING_FOR_REVIEW`、`releaseType=AFTER_APPROVAL`）。
+  - **网站 APK**：`play-store-assets/version.json` を `vc34 / 2.0.2` に更新し、APK を S3（tripqot.com / www）へ上传、CloudFront を失效。
+
 ## 2026-12-20 — iOS/Android 2.0.1：掲示板の運営チャンネルで AI 切替を非表示／メイン投稿削除後にチャンネル一覧へ戻る → 両端を製品版へ发布
 
 - 版本：**Android `versionCode 33` / `versionName 2.0.1`**、**iOS `MARKETING_VERSION 2.0.1` / `build 74`**（CI `GITHUB_RUN_NUMBER`）。

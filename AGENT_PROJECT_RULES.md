@@ -34,8 +34,8 @@
 
 | 端 | 版本号来源 | 当前版本 | 构建 / 轨道 | 更新日期 |
 |---|---|---|---|---|
-| **Android（APK）** | `tripqot-android\app\build.gradle.kts` → `versionCode` / `versionName` | `versionCode 33` / `versionName 2.0.1`（掲示板：運営チャンネルで AI アシスタント切替を非表示／メイン投稿削除後はチャンネル一覧へ戻る） | Play：**production 轨道已发布（status=completed）** | 2026-12-20 |
-| **iOS（App）** | `tripqot-ios\project.yml` → `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` | `MARKETING_VERSION 2.0.1` / `build 74`（CI `GITHUB_RUN_NUMBER`） | App Store 提审中：**2.0.1 (build 74) WAITING_FOR_REVIEW**（releaseType `AFTER_APPROVAL` ＝审核通过自动上线） | 2026-12-20 |
+| **Android（APK）** | `tripqot-android\app\build.gradle.kts` → `versionCode` / `versionName` | `versionCode 34` / `versionName 2.0.2`（ログイン画面：ユーザー名は半角英数字・メール不可を明記／失敗時に具体的なエラーを表示） | Play：**production 轨道已发布（status=completed）** | 2026-12-20 |
+| **iOS（App）** | `tripqot-ios\project.yml` → `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` | `MARKETING_VERSION 2.0.2` / `build 76`（CI `GITHUB_RUN_NUMBER`） | App Store 提审中：**2.0.2 (build 76) WAITING_FOR_REVIEW**（releaseType `AFTER_APPROVAL` ＝审核通过自动上线） | 2026-12-20 |
 
 **规则：**
 1. 任一端发版时，**先更新上表对应行**（版本号、构建号、日期），再确认另一端是否需要同步发版。
