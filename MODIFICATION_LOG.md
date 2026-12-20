@@ -3,6 +3,20 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-20 — iOS/Android 2.0.1：掲示板の運営チャンネルで AI 切替を非表示／メイン投稿削除後にチャンネル一覧へ戻る → 両端を製品版へ发布
+
+- 版本：**Android `versionCode 33` / `versionName 2.0.1`**、**iOS `MARKETING_VERSION 2.0.1` / `build 74`**（CI `GITHUB_RUN_NUMBER`）。
+- 范围：iOS + Android（Web・バックエンドのソース変更なし。告知の全ユーザ配信修正は別途 `app` リポジトリで対応済み）。
+- 目的：お知らせ（announce）・機能要望（request）などの運営チャンネルで AI アシスタントの切替が表示されていた。またメイン投稿を削除してもその場に留まり、サーバ側でトピックごと削除された後も残っていた。
+- 内容：
+  1. **運営チャンネルで AI 切替を非表示**：iOS [`AppState+BbsSettings.swift`](tripqot-ios/Core/State/AppState+BbsSettings.swift) / [`BbsViews.swift`](tripqot-ios/Features/Bbs/BbsViews.swift)、Android [`AppViewModel.kt`](tripqot-android/app/src/main/java/com/tripqot/app/ui/AppViewModel.kt) / [`BbsScreen.kt`](tripqot-android/app/src/main/java/com/tripqot/app/ui/BbsScreen.kt)。Web の `isAdminChannel` と同条件で切替を隠し、`askAI=false` を強制。
+  2. **メイン投稿削除後はチャンネル一覧へ戻る**：トピックと返信がサーバ側で削除されるため、削除後に一覧画面へ遷移するよう変更。
+- 验证：Android `:app:bundleRelease` + `:app:assembleRelease` **BUILD SUCCESSFUL**（`aapt dump badging` で versionCode 33 / versionName 2.0.1 を確認）。iOS は GitHub Actions `ios-release` run `50585141175`（`xcode-27`）で `build` 绿 → `deploy_testflight` 成功。
+- 发布（用户指示「直接发布产品」）：
+  - **Android**：`versionCode 33` の AAB を Play Developer API で **production 轨道へ直接发布**（`status=completed`、`play-store-assets/publish_production_201_vc33.py`）。
+  - **iOS**：TestFlight **build 74** を `2.0.1` バージョンに挂载し、`reviewSubmissions` API で App Store 审核を提出（`WAITING_FOR_REVIEW`、`releaseType=AFTER_APPROVAL`）。
+  - **网站 APK**：`play-store-assets/version.json` を `vc33 / 2.0.1` に更新し、APK を S3（tripqot.com / www）へ上传、CloudFront を失效。
+
 ## 2026-12-19 — iOS CI ランサーを Xcode 27（iOS 27 SDK）へ更新（Apple の 2027-04 要件先取り）
 
 - 范围：CI（`.github/workflows/ios-release.yml`）＋ 関連ドキュメント。アプリのソースは変更なし。
