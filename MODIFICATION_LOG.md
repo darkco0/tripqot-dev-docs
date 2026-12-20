@@ -3,6 +3,19 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-20 — iOS/Android 2.0.4：旅程詳細から戻った際のスクロール位置復元を「いいねした旅程／コメントした旅程」にも拡張 → TestFlight・閉鎖テストのみ（製品版へは未发布）
+
+- 版本：**Android `versionCode 36` / `versionName 2.0.4`**、**iOS `MARKETING_VERSION 2.0.4` / `build 80`**（CI `GITHUB_RUN_NUMBER`）。
+- 范围：iOS + Android（Web・バックエンドのソース変更なし）。
+- 目的：2.0.3 でホーム旅程一覧に導入した「旅程詳細から戻った時のスクロール位置復元」を、アカウント画面から開く **「いいねした旅程」「コメントした旅程」** の一覧にも同様に適用する。
+- 内容：
+  1. **iOS**：[`AppState.swift`](tripqot-ios/Core/State/AppState.swift) に `likedPlansScrollIndex` / `restoreLikedPlansScroll` / `restoreLikedPlansTargetIndex`（コメント側も同様）を追加。`navigate()` で「いいね/コメント一覧から他画面へ進む瞬間」に位置をスナップショットし、`selectTab()` でクリア。[`MyPlansViews.swift`](tripqot-ios/Features/Trips/MyPlansViews.swift) の `LikedPlansView` / `CommentedPlansView` を `ScrollViewReader` 化し、カード表示時に位置を保存、戻った時に一覧が載るまで最大 20×50ms 待ってから復元。
+  2. **Android**：[`AppViewModel.kt`](tripqot-android/app/src/main/java/com/tripqot/app/ui/AppViewModel.kt) に同様の状態・`saveLikedPlansScroll` / `clearLikedPlansScrollRestore`（コメント側も同様）を追加し、`navigate()` / `selectTab()` で処理。[`MyPlansScreens.kt`](tripqot-android/app/src/main/java/com/tripqot/app/ui/MyPlansScreens.kt) の `LikedPlansScreen` / `CommentedPlansScreen` に `rememberLazyListState` を導入し、`snapshotFlow` で先頭位置を保存、戻った時に復元（ホームと同じ実装）。
+- 验证：Android `:app:bundleRelease` + `:app:assembleRelease` **BUILD SUCCESSFUL**（`aapt dump badging` で versionCode 36 / versionName 2.0.4 を確認）。iOS は GitHub Actions `ios-release` run `80`（`xcode-27`）で `build` → `deploy_testflight`。
+- 发布（用户指示「依然只发布到测试，不发布到产品」）：
+  - **Android**：`versionCode 36` の AAB を Play Developer API で **alpha（closed testing）轨道へのみアップロード**（`status=completed`、`play-store-assets/upload_alpha_204_vc36.py`）。**production へは未发布**。
+  - **iOS**：`workflow_dispatch`（`task=testflight`）で **TestFlight build 80** を配信。**App Store 審査へは未提出**。
+
 ## 2026-12-20 — iOS/Android 2.0.3：お知らせ確認後に通知ベルの未読赤点が再表示される不具合を修正／旅程詳細から戻った際に一覧のスクロール位置を復元 → TestFlight・閉鎖テストのみ（製品版へは未发布）
 
 - 版本：**Android `versionCode 35` / `versionName 2.0.3`**、**iOS `MARKETING_VERSION 2.0.3` / `build 78`**（CI `GITHUB_RUN_NUMBER`）。
