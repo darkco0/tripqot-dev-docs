@@ -49,9 +49,11 @@ struct NotificationsView: View {
             await app.loadNotifications()
         }
         .task {
-            // 画面表示時に読み込み、続けて既読にする（Android の LaunchedEffect(Unit) 相当）。
-            await app.loadNotifications()
+            // 画面表示時に既読化し、続けて一覧を読み込む(Android の LaunchedEffect(Unit) 相当)。
+            // 既読化を先に行うことで、すぐ戻っても確実に保存される
+            // (既読化は一覧の状態に依存せず、自身で最新1件を取得する)。
             await app.markNotificationsRead()
+            await app.loadNotifications()
         }
     }
 }

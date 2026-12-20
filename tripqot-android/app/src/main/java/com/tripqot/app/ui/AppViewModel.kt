@@ -112,6 +112,13 @@ class AppViewModel : ViewModel() {
     val canGoBack: Boolean get() = routeStack.size > 1
 
     fun navigate(r: AppRoute) {
+        // ホームから別画面(旅程詳細など)へ進む時、戻ったらスクロール位置を復元する合図を立てる。
+        // 復元先は「今ホームを離れる時点」の位置を控えておく(戻り先で再描画されても値が変わらないように)。
+        if (route == AppRoute.Home) {
+            restoreHomeScroll = true
+            restoreHomeTargetIndex = homeScrollIndex
+            restoreHomeTargetOffset = homeScrollOffset
+        }
         routeStack = routeStack + r
     }
 
@@ -130,6 +137,8 @@ class AppViewModel : ViewModel() {
     /** 下部タブの切り替え(履歴をリセットしてそのタブのルートへ) */
     fun selectTab(r: AppRoute) {
         routeStack = listOf(r)
+        // タブ切替は先頭表示なのでスクロール復元はしない
+        restoreHomeScroll = false
         // ホームを開いた時は常に最新の旅程を読み込み直す(タブを切り替えて戻った時も最新化する)
         if (r == AppRoute.Home) refreshHome()
         // 未読通知の有無も最新化する(Web版 header.tsx がページ表示ごとに判定するのと同じ)
@@ -362,6 +371,20 @@ class AppViewModel : ViewModel() {
     /** ホーム並びタブを切り替えるたびに +1。LazyColumn を先頭へ戻す合図 */
     var homeOrderEpoch by mutableStateOf(0)
         private set
+
+    /** 旅程詳細などからホームへ戻った時にスクロール位置を復元する合図 */
+    var restoreHomeScroll by mutableStateOf(false)
+        private set
+
+    /** 復元先(ホームを離れた時点の位置)。復元処理はこの値だけを見る */
+    var restoreHomeTargetIndex by mutableStateOf(0)
+        private set
+    var restoreHomeTargetOffset by mutableStateOf(0)
+        private set
+
+    fun clearHomeScrollRestore() {
+        restoreHomeScroll = false
+    }
 
     // ---- 検索 ----
     var searchResults by mutableStateOf<List<TripPlanOverview>>(emptyList())
@@ -3342,22 +3365,37 @@ class AppViewModel : ViewModel() {
         }
     }
 
-    /** 通知一覧を既読にする */
+    /**
+     * 通知一覧を既読にする。
+     * 未読判定 [refreshNotificationBadge] と同じ「最新1件(limit=1)」を基準にし、
+     * 既存の `checkedLastNoticeOn` より古い値では絶対に上書きしない。
+     * (一覧(20件)の先頭だけを使うと判定側と食い違ったり、後から陳腐化した値で
+     *  上書きされて赤点が復活するため)
+     */
     fun markNotificationsRead() {
         val user = username ?: return
-        val latest = notifications.firstOrNull()?.notifiedOn
-        if (latest == null) {
-            hasUnreadNotifications = false
-            return
-        }
         viewModelScope.launch {
             try {
+                // 判定と同じ取得(最新1件)を基準にする。取れなければ一覧の先頭で補う。
+                val latest = repo.listNotificationsFromApp(limit = 1).firstOrNull()?.notifiedOn
+                val listLatest = notifications.firstOrNull()?.notifiedOn
+                var checked = profile?.checkedLastNoticeOn
+                for (candidate in listOfNotNull(latest, listLatest)) {
+                    val current = checked
+                    if (current == null || current < candidate) checked = candidate
+                }
+                val newChecked = checked
+                if (newChecked == null) {
+                    // 既読にすべき通知が無い(判定側も未読にならない)
+                    hasUnreadNotifications = false
+                    return@launch
+                }
                 repo.markNotificationsRead(
                     username = user,
                     readNotifications = profile?.readNotifications ?: emptyList(),
-                    checkedLastNoticeOn = latest,
+                    checkedLastNoticeOn = newChecked,
                 )
-                profile = profile?.copy(checkedLastNoticeOn = latest)
+                profile = profile?.copy(checkedLastNoticeOn = newChecked)
                 hasUnreadNotifications = false
             } catch (_: Exception) {
                 // 既読保存の失敗は無視
@@ -3745,6 +3783,8 @@ class AppViewModel : ViewModel() {
         homeScrollIndex = 0
         homeScrollOffset = 0
         homeOrderEpoch++
+        // 並び替え後は先頭表示なのでスクロール復元はしない
+        restoreHomeScroll = false
         plansOrderBy = orderBy
         // "recommend" / "my" は別APIを使うためここでは再読み込みしない
         if (orderBy != "recommend" && orderBy != "my") {

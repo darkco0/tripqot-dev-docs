@@ -49,7 +49,7 @@ private val PREFECTURES = com.tripqot.app.data.JapanRegions.SEARCH_PREFECTURES
 fun HomeScreen(vm: AppViewModel) {
     // タブ切替ごとに一覧 Compose を作り直し、古いスクロール index を持ち込まない
     key(vm.homeOrderEpoch) {
-        HomeFeed(vm = vm, restoreScroll = vm.homeOrderEpoch == 0)
+        HomeFeed(vm = vm, restoreScroll = vm.restoreHomeScroll)
     }
 }
 
@@ -89,14 +89,26 @@ private fun HomeFeed(vm: AppViewModel, restoreScroll: Boolean) {
     // 詳細から戻ったとき: アイテムが載ってから安全な範囲でスクロール復元
     LaunchedEffect(restoreScroll, visiblePlans.size) {
         if (!restoreScroll) return@LaunchedEffect
-        val target = vm.homeScrollIndex
-        if (target <= 0) return@LaunchedEffect
-        delay(48)
-        val maxIdx = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
-        if (maxIdx <= 0) return@LaunchedEffect
-        runCatching {
-            listState.scrollToItem(target.coerceIn(0, maxIdx), vm.homeScrollOffset.coerceAtLeast(0))
+        // 復元先は「ホームを離れた時点」の位置(離脱後に一覧が先頭を保存し直しても影響を受けない)
+        val target = vm.restoreHomeTargetIndex
+        val targetOffset = vm.restoreHomeTargetOffset
+        if (target <= 0) {
+            vm.clearHomeScrollRestore()
+            return@LaunchedEffect
         }
+        // 一覧(キャッシュ)が載るまで少し待つ
+        var maxIdx = -1
+        for (i in 0 until 20) {
+            delay(50)
+            maxIdx = listState.layoutInfo.totalItemsCount - 1
+            if (maxIdx > 0 && maxIdx >= target) break
+        }
+        if (maxIdx > 0) {
+            runCatching {
+                listState.scrollToItem(target.coerceIn(0, maxIdx), targetOffset.coerceAtLeast(0))
+            }
+        }
+        vm.clearHomeScrollRestore()
     }
 
     LaunchedEffect(listState) {

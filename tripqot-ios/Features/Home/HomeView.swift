@@ -146,11 +146,17 @@ struct HomeView: View {
                 // 初期同期（Android の LaunchedEffect(vm.searchQuery) 相当）
                 queryInput = app.searchQuery
                 searchType = app.searchType
-                // 詳細から戻った初回だけスクロール位置を復元する
-                guard app.homeOrderEpoch == 0, app.homeScrollIndex > 0 else { return }
-                try? await Task.sleep(nanoseconds: 60_000_000)
-                let target = app.homeScrollIndex
-                guard target > 0, target < visiblePlans.count else { return }
+                // 旅程詳細などから戻った時だけスクロール位置を復元する
+                guard app.restoreHomeScroll else { return }
+                app.restoreHomeScroll = false
+                let target = app.restoreHomeTargetIndex
+                guard target > 0 else { return }
+                // 一覧(キャッシュ)が載るまで少し待つ
+                for _ in 0..<20 {
+                    if target < visiblePlans.count { break }
+                    try? await Task.sleep(nanoseconds: 50_000_000)
+                }
+                guard target < visiblePlans.count else { return }
                 proxy.scrollTo(visiblePlans[target].id, anchor: .top)
             }
             .onChange(of: app.searchQuery) { _, newValue in

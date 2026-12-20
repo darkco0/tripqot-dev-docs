@@ -70,9 +70,24 @@ extension AppState {
     }
 
     /// 通知一覧を既読にする。
+    /// 未読判定 `refreshNotificationBadge()` と同じ「最新1件(limit=1)」を基準にし、
+    /// 既存の `checkedLastNoticeOn` より古い値では絶対に上書きしない。
+    /// (一覧(20件)の先頭だけを使うと判定側と食い違ったり、後から陳腐化した値で
+    ///  上書きされて赤点が復活するため)
     func markNotificationsRead() async {
         guard let user = username else { return }
-        guard let latest = notifications.first?.notifiedOn else {
+        // 判定と同じ取得(最新1件)を基準にする。取れなければ一覧の先頭で補う。
+        let latest = (try? await repo.listNotificationsFromApp(limit: 1))?.first?.notifiedOn
+        let listLatest = notifications.first?.notifiedOn
+
+        var checked = profile?.checkedLastNoticeOn
+        for candidate in [latest, listLatest] {
+            guard let candidate else { continue }
+            if checked == nil || checked! < candidate { checked = candidate }
+        }
+
+        guard let newChecked = checked else {
+            // 既読にすべき通知が無い(判定側も未読にならない)
             hasUnreadNotifications = false
             return
         }
@@ -80,10 +95,10 @@ extension AppState {
             _ = try await repo.markNotificationsRead(
                 username: user,
                 readNotifications: profile?.readNotifications ?? [],
-                checkedLastNoticeOn: latest
+                checkedLastNoticeOn: newChecked
             )
             if var p = profile {
-                p.checkedLastNoticeOn = latest
+                p.checkedLastNoticeOn = newChecked
                 profile = p
             }
             hasUnreadNotifications = false

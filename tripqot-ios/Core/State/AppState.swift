@@ -82,6 +82,12 @@ final class AppState {
     var canGoBack: Bool { routeStack.count > 1 }
 
     func navigate(_ r: AppRoute) {
+        // ホームから別画面(旅程詳細など)へ進む時、戻ったらスクロール位置を復元する合図を立てる。
+        // 復元先は「今ホームを離れる時点」の位置を控えておく(戻り先で再描画されても値が変わらないように)。
+        if route == .home {
+            restoreHomeScroll = true
+            restoreHomeTargetIndex = homeScrollIndex
+        }
         routeStack.append(r)
     }
 
@@ -101,6 +107,8 @@ final class AppState {
     /// 下部タブの切り替え（履歴をリセットしてそのタブのルートへ）。
     func selectTab(_ r: AppRoute) {
         routeStack = [r]
+        // タブ切替は先頭表示なのでスクロール復元はしない
+        restoreHomeScroll = false
         if r == .home { refreshHome() }
         refreshNotificationBadge()
     }
@@ -242,6 +250,10 @@ final class AppState {
     var homeScrollOffset = 0
     /// ホーム並びタブを切り替えるたびに +1。リストを先頭へ戻す合図。
     var homeOrderEpoch = 0
+    /// 旅程詳細などからホームへ戻った時にスクロール位置を復元する合図。
+    var restoreHomeScroll = false
+    /// 復元先(ホームを離れた時点の先頭カード位置)。復元処理はこの値だけを見る。
+    var restoreHomeTargetIndex = 0
 
     func saveHomeScroll(index: Int, offset: Int) {
         homeScrollIndex = index
@@ -850,6 +862,8 @@ final class AppState {
         homeScrollIndex = 0
         homeScrollOffset = 0
         homeOrderEpoch += 1
+        // 並び替え後は先頭表示なのでスクロール復元はしない
+        restoreHomeScroll = false
         if orderBy != "recommend", orderBy != "my" {
             if restorePlansCache() {
                 allowLoadMore = true
