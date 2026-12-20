@@ -6,33 +6,48 @@ struct LikedPlansView: View {
     let app: AppState
 
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 8) {
-                Text("いいねした旅程")
-                    .font(.title2.weight(.bold))
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 8) {
+                    Text("いいねした旅程")
+                        .font(.title2.weight(.bold))
 
-                if app.likedPlansBusy {
-                    LoadingRow()
-                }
-                ErrorText(message: app.likedPlansError)
+                    if app.likedPlansBusy {
+                        LoadingRow()
+                    }
+                    ErrorText(message: app.likedPlansError)
 
-                if !app.likedPlansBusy && app.likedPlans.isEmpty && app.likedPlansError == nil {
-                    Text("いいねした旅程はありません。")
-                        .font(.footnote)
-                }
+                    if !app.likedPlansBusy && app.likedPlans.isEmpty && app.likedPlansError == nil {
+                        Text("いいねした旅程はありません。")
+                            .font(.footnote)
+                    }
 
-                ForEach(app.likedPlans) { plan in
-                    PlanOverviewCard(app: app, plan: plan)
+                    ForEach(Array(app.likedPlans.enumerated()), id: \.element.id) { index, plan in
+                        PlanOverviewCard(app: app, plan: plan)
+                            .onAppear { app.saveLikedPlansScroll(index: index) }
+                    }
                 }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .task {
-            await app.loadLikedPlans()
-        }
-        .refreshable {
-            await app.loadLikedPlans()
+            .task {
+                await app.loadLikedPlans()
+                // 旅程詳細などから戻った時だけスクロール位置を復元する
+                guard app.restoreLikedPlansScroll else { return }
+                app.restoreLikedPlansScroll = false
+                let target = app.restoreLikedPlansTargetIndex
+                guard target > 0 else { return }
+                // 一覧(キャッシュ)が載るまで少し待つ
+                for _ in 0..<20 {
+                    if target < app.likedPlans.count { break }
+                    try? await Task.sleep(nanoseconds: 50_000_000)
+                }
+                guard target < app.likedPlans.count else { return }
+                proxy.scrollTo(app.likedPlans[target].id, anchor: .top)
+            }
+            .refreshable {
+                await app.loadLikedPlans()
+            }
         }
     }
 }
@@ -42,33 +57,48 @@ struct CommentedPlansView: View {
     let app: AppState
 
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 8) {
-                Text("コメントした旅程")
-                    .font(.title2.weight(.bold))
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 8) {
+                    Text("コメントした旅程")
+                        .font(.title2.weight(.bold))
 
-                if app.commentedPlansBusy {
-                    LoadingRow()
-                }
-                ErrorText(message: app.commentedPlansError)
+                    if app.commentedPlansBusy {
+                        LoadingRow()
+                    }
+                    ErrorText(message: app.commentedPlansError)
 
-                if !app.commentedPlansBusy && app.commentedPlans.isEmpty && app.commentedPlansError == nil {
-                    Text("コメントした旅程はありません。")
-                        .font(.footnote)
-                }
+                    if !app.commentedPlansBusy && app.commentedPlans.isEmpty && app.commentedPlansError == nil {
+                        Text("コメントした旅程はありません。")
+                            .font(.footnote)
+                    }
 
-                ForEach(app.commentedPlans) { comment in
-                    CommentedPlanCard(app: app, comment: comment)
+                    ForEach(Array(app.commentedPlans.enumerated()), id: \.element.id) { index, comment in
+                        CommentedPlanCard(app: app, comment: comment)
+                            .onAppear { app.saveCommentedPlansScroll(index: index) }
+                    }
                 }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .task {
-            await app.loadCommentedPlans()
-        }
-        .refreshable {
-            await app.loadCommentedPlans()
+            .task {
+                await app.loadCommentedPlans()
+                // 旅程詳細などから戻った時だけスクロール位置を復元する
+                guard app.restoreCommentedPlansScroll else { return }
+                app.restoreCommentedPlansScroll = false
+                let target = app.restoreCommentedPlansTargetIndex
+                guard target > 0 else { return }
+                // 一覧(キャッシュ)が載るまで少し待つ
+                for _ in 0..<20 {
+                    if target < app.commentedPlans.count { break }
+                    try? await Task.sleep(nanoseconds: 50_000_000)
+                }
+                guard target < app.commentedPlans.count else { return }
+                proxy.scrollTo(app.commentedPlans[target].id, anchor: .top)
+            }
+            .refreshable {
+                await app.loadCommentedPlans()
+            }
         }
     }
 }

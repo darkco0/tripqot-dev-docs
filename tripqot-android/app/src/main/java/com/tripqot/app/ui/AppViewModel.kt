@@ -112,12 +112,22 @@ class AppViewModel : ViewModel() {
     val canGoBack: Boolean get() = routeStack.size > 1
 
     fun navigate(r: AppRoute) {
-        // ホームから別画面(旅程詳細など)へ進む時、戻ったらスクロール位置を復元する合図を立てる。
-        // 復元先は「今ホームを離れる時点」の位置を控えておく(戻り先で再描画されても値が変わらないように)。
+        // 一覧画面(ホーム/いいね/コメント)から別画面(旅程詳細など)へ進む時、戻ったらスクロール位置を復元する合図を立てる。
+        // 復元先は「今その画面を離れる時点」の位置を控えておく(戻り先で再描画されても値が変わらないように)。
         if (route == AppRoute.Home) {
             restoreHomeScroll = true
             restoreHomeTargetIndex = homeScrollIndex
             restoreHomeTargetOffset = homeScrollOffset
+        }
+        if (route == AppRoute.LikedPlans) {
+            restoreLikedPlansScroll = true
+            restoreLikedPlansTargetIndex = likedPlansScrollIndex
+            restoreLikedPlansTargetOffset = likedPlansScrollOffset
+        }
+        if (route == AppRoute.CommentedPlans) {
+            restoreCommentedPlansScroll = true
+            restoreCommentedPlansTargetIndex = commentedPlansScrollIndex
+            restoreCommentedPlansTargetOffset = commentedPlansScrollOffset
         }
         routeStack = routeStack + r
     }
@@ -139,6 +149,8 @@ class AppViewModel : ViewModel() {
         routeStack = listOf(r)
         // タブ切替は先頭表示なのでスクロール復元はしない
         restoreHomeScroll = false
+        restoreLikedPlansScroll = false
+        restoreCommentedPlansScroll = false
         // ホームを開いた時は常に最新の旅程を読み込み直す(タブを切り替えて戻った時も最新化する)
         if (r == AppRoute.Home) refreshHome()
         // 未読通知の有無も最新化する(Web版 header.tsx がページ表示ごとに判定するのと同じ)
@@ -3717,6 +3729,56 @@ class AppViewModel : ViewModel() {
         private set
     var commentedPlansError by mutableStateOf<String?>(null)
         private set
+
+    // ---- 「いいねした旅程」のスクロール位置(旅程詳細から戻った時に復元する) ----
+    var likedPlansScrollIndex by mutableStateOf(0)
+        private set
+    var likedPlansScrollOffset by mutableStateOf(0)
+        private set
+
+    fun saveLikedPlansScroll(index: Int, offset: Int) {
+        likedPlansScrollIndex = index
+        likedPlansScrollOffset = offset
+    }
+
+    /** 旅程詳細などから「いいねした旅程」へ戻った時にスクロール位置を復元する合図 */
+    var restoreLikedPlansScroll by mutableStateOf(false)
+        private set
+
+    /** 復元先(画面を離れた時点の位置)。復元処理はこの値だけを見る */
+    var restoreLikedPlansTargetIndex by mutableStateOf(0)
+        private set
+    var restoreLikedPlansTargetOffset by mutableStateOf(0)
+        private set
+
+    fun clearLikedPlansScrollRestore() {
+        restoreLikedPlansScroll = false
+    }
+
+    // ---- 「コメントした旅程」のスクロール位置(旅程詳細から戻った時に復元する) ----
+    var commentedPlansScrollIndex by mutableStateOf(0)
+        private set
+    var commentedPlansScrollOffset by mutableStateOf(0)
+        private set
+
+    fun saveCommentedPlansScroll(index: Int, offset: Int) {
+        commentedPlansScrollIndex = index
+        commentedPlansScrollOffset = offset
+    }
+
+    /** 旅程詳細などから「コメントした旅程」へ戻った時にスクロール位置を復元する合図 */
+    var restoreCommentedPlansScroll by mutableStateOf(false)
+        private set
+
+    /** 復元先(画面を離れた時点の位置)。復元処理はこの値だけを見る */
+    var restoreCommentedPlansTargetIndex by mutableStateOf(0)
+        private set
+    var restoreCommentedPlansTargetOffset by mutableStateOf(0)
+        private set
+
+    fun clearCommentedPlansScrollRestore() {
+        restoreCommentedPlansScroll = false
+    }
 
     /** いいねした旅程一覧を取得(Web版 liked-trip-plans.tsx) */
     fun loadLikedPlans() {

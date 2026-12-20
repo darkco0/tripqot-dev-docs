@@ -82,11 +82,19 @@ final class AppState {
     var canGoBack: Bool { routeStack.count > 1 }
 
     func navigate(_ r: AppRoute) {
-        // ホームから別画面(旅程詳細など)へ進む時、戻ったらスクロール位置を復元する合図を立てる。
-        // 復元先は「今ホームを離れる時点」の位置を控えておく(戻り先で再描画されても値が変わらないように)。
+        // 一覧画面(ホーム/いいね/コメント)から別画面(旅程詳細など)へ進む時、戻ったらスクロール位置を復元する合図を立てる。
+        // 復元先は「今その画面を離れる時点」の位置を控えておく(戻り先で再描画されても値が変わらないように)。
         if route == .home {
             restoreHomeScroll = true
             restoreHomeTargetIndex = homeScrollIndex
+        }
+        if route == .likedPlans {
+            restoreLikedPlansScroll = true
+            restoreLikedPlansTargetIndex = likedPlansScrollIndex
+        }
+        if route == .commentedPlans {
+            restoreCommentedPlansScroll = true
+            restoreCommentedPlansTargetIndex = commentedPlansScrollIndex
         }
         routeStack.append(r)
     }
@@ -109,6 +117,8 @@ final class AppState {
         routeStack = [r]
         // タブ切替は先頭表示なのでスクロール復元はしない
         restoreHomeScroll = false
+        restoreLikedPlansScroll = false
+        restoreCommentedPlansScroll = false
         if r == .home { refreshHome() }
         refreshNotificationBadge()
     }
@@ -258,6 +268,28 @@ final class AppState {
     func saveHomeScroll(index: Int, offset: Int) {
         homeScrollIndex = index
         homeScrollOffset = offset
+    }
+
+    // ---- 「いいねした旅程」のスクロール位置 ----
+    var likedPlansScrollIndex = 0
+    /// 旅程詳細などから「いいねした旅程」へ戻った時にスクロール位置を復元する合図。
+    var restoreLikedPlansScroll = false
+    /// 復元先(画面を離れた時点の先頭カード位置)。復元処理はこの値だけを見る。
+    var restoreLikedPlansTargetIndex = 0
+
+    func saveLikedPlansScroll(index: Int) {
+        likedPlansScrollIndex = index
+    }
+
+    // ---- 「コメントした旅程」のスクロール位置 ----
+    var commentedPlansScrollIndex = 0
+    /// 旅程詳細などから「コメントした旅程」へ戻った時にスクロール位置を復元する合図。
+    var restoreCommentedPlansScroll = false
+    /// 復元先(画面を離れた時点の先頭カード位置)。復元処理はこの値だけを見る。
+    var restoreCommentedPlansTargetIndex = 0
+
+    func saveCommentedPlansScroll(index: Int) {
+        commentedPlansScrollIndex = index
     }
 
     // ---- 検索 ----
