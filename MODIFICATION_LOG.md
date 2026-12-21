@@ -3,6 +3,15 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-21 — iOS 2.0.4 を製品版として App Store 審査へ提出（build 80、審査通過後に自動リリース）
+
+- 版本：iOS `MARKETING_VERSION 2.0.4` / `build 80`（CI `GITHUB_RUN_NUMBER`）
+- 范围：iOS（App Store 提审；ソース変更なし）
+- 内容：ユーザー指示「将 testflight 最新版本发布成产品版本」に従い、最新の TestFlight ビルド **2.0.4 (build 80)** を App Store 製品版として審査提出。
+  - App Store Connect API（`tripqot-ios/_credentials/AuthKey_USVDRDVW3F.p8`）で程序化：`appStoreVersion 2.0.4` 作成（id `e60f9319-…`、`releaseType=AFTER_APPROVAL`）→ build 80 を挂载 → 6 言語（ja/en-US/zh-Hans/zh-Hant/ko/es-ES）の「今回の新機能（whatsNew）」を書込み → `reviewSubmissions` API で審査提出。
+- 結果：バージョン状態 **WAITING_FOR_REVIEW**（提出 2026-12-21 20:11 JST / reviewSubmission `6864a26e-…`）。審査通過後は**自動で App Store に公開**。
+- 備考：提出時点で審査中の旧バージョンは無し（直前の製品版は 2.0.2 = `READY_FOR_SALE`）のため、キャンセル操作は不要だった。
+
 ## 2026-12-20 — iOS/Android 2.0.4：旅程詳細から戻った際のスクロール位置復元を「いいねした旅程／コメントした旅程」にも拡張 → TestFlight・閉鎖テストのみ（製品版へは未发布）
 
 - 版本：**Android `versionCode 36` / `versionName 2.0.4`**、**iOS `MARKETING_VERSION 2.0.4` / `build 80`**（CI `GITHUB_RUN_NUMBER`）。

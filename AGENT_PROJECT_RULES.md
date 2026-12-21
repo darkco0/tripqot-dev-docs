@@ -35,7 +35,7 @@
 | 端 | 版本号来源 | 当前版本 | 构建 / 轨道 | 更新日期 |
 |---|---|---|---|---|
 | **Android（APK）** | `tripqot-android\app\build.gradle.kts` → `versionCode` / `versionName` | `versionCode 36` / `versionName 2.0.4`（お知らせ確認後の通知ベル未読赤点の再表示を修正／旅程詳細から戻った際に一覧のスクロール位置を復元：ホーム・いいねした旅程・コメントした旅程） | Play：**alpha（closed testing）轨道 status=completed**（**未发布 product**） | 2026-12-20 |
-| **iOS（App）** | `tripqot-ios\project.yml` → `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` | `MARKETING_VERSION 2.0.4` / `build 80`（CI `GITHUB_RUN_NUMBER`） | TestFlight 配信中（**未提请 App Store 审核**） | 2026-12-20 |
+| **iOS（App）** | `tripqot-ios\project.yml` → `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` | `MARKETING_VERSION 2.0.4` / `build 80`（CI `GITHUB_RUN_NUMBER`） | App Store：**審査提出済み WAITING_FOR_REVIEW**（build 80 挂载、審査通過後自動公開） | 2026-12-21 |
 
 **规则：**
 1. 任一端发版时，**先更新上表对应行**（版本号、构建号、日期），再确认另一端是否需要同步发版。
