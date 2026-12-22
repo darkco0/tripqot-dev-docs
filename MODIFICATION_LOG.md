@@ -3,6 +3,15 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-21 — Web(app.tripqot.com)：页脚の所在地を正しい住所（代々木1-25-5）に修正 → 製品環境へデプロイ済み
+
+- 版本：変更なし（Web ソースのみ。`app/` は独立リポジトリ、CodeCommit `tripqot-app` → Amplify）
+- 范围：Web（`app/`。Android・iOS・バックエンドは変更なし）
+- 现象：app.tripqot.com の页脚に旧住所「〒152-0002 東京都渋谷区渋谷2-19-15 宮益坂ビルディング609」が残り、tripqot.com の「〒151-0053 東京都渋谷区代々木1-25-5 BIZ SMART代々木512」と不一致（郵便番号も旧）だった。
+- 内容：[`footer.tsx`](app/src/components/footer.tsx) の住所 3 行を「〒151-0053／東京都渋谷区代々木1-25-5／BIZ SMART代々木512」に修正し、tripqot.com と統一。
+- 验证：文言のみの変更。`app` 内に旧住所の残存が無いことを grep で確認。
+- 部署：`app` リポジトリ `prod` → `origin/main`（CodeCommit `tripqot-app`、commit `0e5cbfd`）を push し Amplify の本番ビルドを触发。GitHub ミラー（`github/main`）にも同期済み。
+
 ## 2026-12-21 — iOS 2.0.4 を製品版として App Store 審査へ提出（build 80、審査通過後に自動リリース）
 
 - 版本：iOS `MARKETING_VERSION 2.0.4` / `build 80`（CI `GITHUB_RUN_NUMBER`）
