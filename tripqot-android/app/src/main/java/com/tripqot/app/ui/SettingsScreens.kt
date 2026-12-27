@@ -52,20 +52,7 @@ fun SettingsScreen(vm: AppViewModel) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(t("settings_language"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        APP_LANGUAGES.chunked(3).forEach { rowLanguages ->
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                rowLanguages.forEach { (code, label) ->
-                    FilterChip(
-                        selected = vm.appLanguage == code,
-                        onClick = { vm.changeAppLanguage(code) },
-                        label = { Text(label) },
-                    )
-                }
-            }
-        }
+        LanguageChips(vm)
 
         HorizontalDivider()
 
@@ -136,6 +123,28 @@ fun SettingsScreen(vm: AppViewModel) {
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(t("settings_logout"))
+        }
+    }
+}
+
+/** 言語選択チップの並び。設定画面とログイン画面で共用する。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LanguageChips(vm: AppViewModel) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        APP_LANGUAGES.chunked(3).forEach { rowLanguages ->
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                rowLanguages.forEach { (code, label) ->
+                    FilterChip(
+                        selected = vm.appLanguage == code,
+                        onClick = { vm.changeAppLanguage(code) },
+                        label = { Text(label) },
+                    )
+                }
+            }
         }
     }
 }

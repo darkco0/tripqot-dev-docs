@@ -181,6 +181,14 @@ class AppViewModel : ViewModel() {
         private set
 
     /**
+     * 起動時の認証状態判定が完了したかどうか。
+     * 未判定のうちにログイン画面を出すとログイン済みユーザーにも一瞬ちらつくため、
+     * 判定完了までは待機表示にする([MainActivity.TripqotApp] 参照)。
+     */
+    var authChecked by mutableStateOf(false)
+        private set
+
+    /**
      * ログイン/登録成功直後、システムパスワードマネージャへ保存を促すための一時値。
      * UI 側で Credential Manager / Autofill commit 後に [clearPendingPasswordSave] する。
      */
@@ -495,6 +503,7 @@ class AppViewModel : ViewModel() {
         } catch (_: Exception) {
             username = null
         }
+        authChecked = true
         if (username != null) loadProfile() else clearProfile()
     }
 
@@ -512,6 +521,8 @@ class AppViewModel : ViewModel() {
                 val result = doSignIn(name, pass)
                 if (result.isSignedIn) {
                     username = fetchCurrentUsername() ?: name
+                    // ログイン画面で選んだ言語を端末の設定へ同期する。
+                    syncAppLanguageOnLogin()
                     pendingPasswordSave = name to pass
                     authMessage = "ログインしました"
                     needConfirm = false
@@ -724,6 +735,8 @@ class AppViewModel : ViewModel() {
             val result = doSignIn(name, password)
             if (result.isSignedIn) {
                 username = fetchCurrentUsername() ?: name
+                // 新規登録(ログイン画面)で選んだ言語を端末の設定へ同期する。
+                syncAppLanguageOnLogin()
                 pendingPasswordSave = name to password
                 needConfirm = false
                 // Web版 confirm-sign-up.tsx と同様、サインイン直後に User 初期レコードを作成する
@@ -3926,8 +3939,17 @@ class AppViewModel : ViewModel() {
         TripqotApplication.instance.getSharedPreferences("tripqot_settings", Context.MODE_PRIVATE)
     }
 
-    var appLanguage by mutableStateOf(settingsPrefs.getString("app_language", "ja") ?: "ja")
+    var appLanguage by mutableStateOf(settingsPrefs.getString("app_language", "en") ?: "en")
         private set
+
+    /**
+     * ログイン成功時に、ログイン画面で選択中の言語を端末の設定へ確定保存する。
+     * 未ログイン時のログイン画面は既定で英語(未保存なら "en")のため、
+     * 何も選ばずログインした場合も英語がユーザー設定として保存される。
+     */
+    fun syncAppLanguageOnLogin() {
+        settingsPrefs.edit().putString("app_language", appLanguage).apply()
+    }
 
     fun changeAppLanguage(code: String) {
         appLanguage = code

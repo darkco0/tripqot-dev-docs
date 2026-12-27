@@ -7,14 +7,14 @@ import SwiftUI
 // MARK: - 対応言語（Web版 i18n のロケール）
 
 /// 対応言語の 1 件（code は Web版 i18n のロケール）。
-private struct LanguageOption: Identifiable {
+struct LanguageOption: Identifiable {
     let code: String
     let label: String
     var id: String { code }
 }
 
 /// 対応言語の一覧（Android `APP_LANGUAGES` 相当）。
-private let languageOptions: [LanguageOption] = [
+let languageOptions: [LanguageOption] = [
     LanguageOption(code: "ja", label: "日本語"),
     LanguageOption(code: "en", label: "English"),
     LanguageOption(code: "zh-CN", label: "简体中文"),
@@ -22,6 +22,43 @@ private let languageOptions: [LanguageOption] = [
     LanguageOption(code: "ko", label: "한국어"),
     LanguageOption(code: "es", label: "Español"),
 ]
+
+/// 言語選択チップの並び。設定画面とログイン画面で共用する。
+struct LanguageChipsView: View {
+    let app: AppState
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                ForEach(Array(languageOptions.prefix(3))) { languageChip($0) }
+            }
+            HStack(spacing: 8) {
+                ForEach(Array(languageOptions.dropFirst(3))) { languageChip($0) }
+            }
+        }
+    }
+
+    /// FilterChip 相当（選択状態の言語チップ）。
+    @ViewBuilder
+    private func languageChip(_ option: LanguageOption) -> some View {
+        let selected = app.appLanguage == option.code
+        Button {
+            app.changeAppLanguage(code: option.code)
+        } label: {
+            Text(option.label)
+                .font(.footnote)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(selected ? Theme.primaryContainerLight : Theme.surfaceLight)
+                .foregroundStyle(selected ? Theme.brand : Color.primary)
+                .clipShape(Capsule())
+                .overlay(
+                    Capsule().stroke(selected ? Theme.brand : Color.gray.opacity(0.35), lineWidth: 1)
+                )
+        }
+        .buttonStyle(.plain)
+    }
+}
 
 // ------------------------------------------------------------------ 設定
 
@@ -36,16 +73,7 @@ struct SettingsView: View {
                 Text(t("settings_language"))
                     .font(.headline.weight(.bold))
 
-                HStack(spacing: 8) {
-                    ForEach(Array(languageOptions.prefix(3))) { option in
-                        languageChip(option)
-                    }
-                }
-                HStack(spacing: 8) {
-                    ForEach(Array(languageOptions.dropFirst(3))) { option in
-                        languageChip(option)
-                    }
-                }
+                LanguageChipsView(app: app)
 
                 Divider()
 
@@ -118,27 +146,6 @@ struct SettingsView: View {
                 await app.loadProfile()
             }
         }
-    }
-
-    /// FilterChip 相当（選択状態の言語チップ）。
-    @ViewBuilder
-    private func languageChip(_ option: LanguageOption) -> some View {
-        let selected = app.appLanguage == option.code
-        Button {
-            app.changeAppLanguage(code: option.code)
-        } label: {
-            Text(option.label)
-                .font(.footnote)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(selected ? Theme.primaryContainerLight : Theme.surfaceLight)
-                .foregroundStyle(selected ? Theme.brand : Color.primary)
-                .clipShape(Capsule())
-                .overlay(
-                    Capsule().stroke(selected ? Theme.brand : Color.gray.opacity(0.35), lineWidth: 1)
-                )
-        }
-        .buttonStyle(.plain)
     }
 }
 

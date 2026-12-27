@@ -67,27 +67,11 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun AuthScreen(vm: AppViewModel) {
-    val context = LocalContext.current
-    // 既にログイン済みならすぐプロフィール。新規ログイン時は保存ダイアログのため一瞬サインイン画面を残す。
-    var showProfile by remember { mutableStateOf(vm.username != null && vm.pendingPasswordSave == null) }
-
-    LaunchedEffect(vm.username, vm.pendingPasswordSave) {
-        if (vm.username == null) {
-            showProfile = false
-            return@LaunchedEffect
-        }
-        val pending = vm.pendingPasswordSave
-        if (pending != null) {
-            // ログイン画面を残したまま、システムへ「パスワードを保存しますか」を出す
-            showProfile = false
-            offerSavePassword(context, pending.first, pending.second)
-            vm.clearPendingPasswordSave()
-            delay(200)
-        }
-        showProfile = true
-    }
-
-    if (showProfile && vm.username != null) {
+    // ログイン済みならプロフィール、未ログインならサインイン/登録フォームを表示する。
+    // 未ログイン時のログイン画面（シェル先頭）もこの画面を使う。
+    // ログイン直後の「パスワードを保存しますか」プロンプトは画面遷移に依存しないよう
+    // MainActivity 側で一元処理する（ここでは扱わない）。
+    if (vm.username != null) {
         ProfileScreen(vm)
     } else {
         SignInScreen(vm)
@@ -440,6 +424,15 @@ private fun SignInScreen(vm: AppViewModel) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        // 未ログイン時のログイン画面にも言語選択を出す(未設定時は既定で英語)。
+        // 選んだ言語は配下の文言へ即反映され、ログイン成功時にユーザー設定へ同期される。
+        Text(
+            text = t("settings_language"),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+        )
+        LanguageChips(vm)
+
         Text(
             text = t("signin_title"),
             style = MaterialTheme.typography.titleLarge,

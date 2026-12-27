@@ -414,6 +414,13 @@ extension AppState {
         }
     }
 
+    /// ログイン成功時に、ログイン画面で選択中の言語を端末の設定へ確定保存する。
+    /// 未ログイン時のログイン画面は既定で英語（未保存なら "en"）のため、
+    /// 何も選ばずログインした場合も英語がユーザー設定として保存される。
+    func syncAppLanguageOnLogin() {
+        UserDefaults.standard.set(appLanguage, forKey: "app_language")
+    }
+
     /// 機能要望を送信する。匿名で掲示板の機能要望（改善）チャンネルへ投稿する。
     func sendFeatureRequest(abstract: String, detail: String) async {
         guard username != nil else {

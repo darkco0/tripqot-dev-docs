@@ -144,6 +144,10 @@ final class AppState {
     var authBusy = false
     var authMessage: String?
     var needConfirm = false
+    /// 起動時の認証状態判定が完了したかどうか。
+    /// 未判定のうちにログイン画面を出すとログイン済みユーザーにも一瞬ちらつくため、
+    /// 判定完了までは待機表示にする（`RootView` 参照）。
+    var authChecked = false
     /// ログイン/登録成功直後、システムパスワードマネージャへ保存を促すための一時値。
     var pendingPasswordSave: (user: String, password: String)?
 
@@ -321,7 +325,8 @@ final class AppState {
 
     // ---- 言語/設定 ----
     /// 表示言語。端末に保存し、アプリ再起動後も選択言語を維持する。
-    var appLanguage = UserDefaults.standard.string(forKey: "app_language") ?? "ja"
+    /// 未保存（初回起動・未ログイン）の既定は英語。
+    var appLanguage = UserDefaults.standard.string(forKey: "app_language") ?? "en"
     var featureRequestBusy = false
     var featureRequestMessage: String?
     var withdrawalBusy = false
@@ -424,6 +429,7 @@ final class AppState {
         } catch {
             username = nil
         }
+        authChecked = true
     }
 
     /// ログイン。成功時はプロフィールを読み込む。
@@ -442,6 +448,8 @@ final class AppState {
             let result = try await Amplify.Auth.signIn(username: name, password: pass)
             if result.isSignedIn {
                 username = (try? await Amplify.Auth.getCurrentUser().username)
+                // ログイン画面で選んだ言語を端末の設定へ同期する。
+                syncAppLanguageOnLogin()
                 needConfirm = false
                 pendingPasswordSave = (name, pass)
                 // Cognito にユーザーがいても DynamoDB の User レコードが無い場合がある。
@@ -511,6 +519,8 @@ final class AppState {
             let result = try await Amplify.Auth.signIn(username: name, password: password)
             if result.isSignedIn {
                 username = (try? await Amplify.Auth.getCurrentUser().username)
+                // 新規登録(ログイン画面)で選んだ言語を端末の設定へ同期する。
+                syncAppLanguageOnLogin()
                 pendingPasswordSave = (name, password)
                 // 新規登録直後は DynamoDB の User レコードが未作成のため、先に作成を保証する。
                 await ensureCurrentUserProfile()

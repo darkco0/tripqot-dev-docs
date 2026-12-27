@@ -278,6 +278,12 @@ private struct AccountSignInContent: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
+                // 未ログイン時のログイン画面にも言語選択を出す（未設定時は既定で英語）。
+                // 選んだ言語は配下の文言へ即反映され、ログイン成功時にユーザー設定へ同期される。
+                Text(t("settings_language"))
+                    .font(.headline.weight(.bold))
+                LanguageChipsView(app: app)
+
                 Text(t("signin_title"))
                     .font(.title2.weight(.bold))
                 Text(t("signin_intro"))

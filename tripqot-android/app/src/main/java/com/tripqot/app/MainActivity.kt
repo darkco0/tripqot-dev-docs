@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,8 +43,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.painterResource
@@ -74,6 +77,7 @@ import com.tripqot.app.ui.TripEditScreen
 import com.tripqot.app.ui.TripqotTheme
 import com.tripqot.app.ui.UserPageScreen
 import com.tripqot.app.ui.WithdrawalScreen
+import com.tripqot.app.ui.offerSavePassword
 import com.tripqot.app.ui.t
 
 class MainActivity : ComponentActivity() {
@@ -133,11 +137,45 @@ private fun TripqotApp(vm: AppViewModel = viewModel()) {
         }
     }
 
+    // ログイン/登録成功後は、どの画面へ遷移していてもシステムへ「パスワードを保存しますか」を出す。
+    // (ログイン画面からログインするとホームへ切り替わるため、画面側ではなくここで一元処理する)
+    val context = LocalContext.current
+    val pendingPasswordSave = vm.pendingPasswordSave
+    LaunchedEffect(pendingPasswordSave) {
+        val pending = pendingPasswordSave ?: return@LaunchedEffect
+        offerSavePassword(context, pending.first, pending.second)
+        vm.clearPendingPasswordSave()
+    }
+
     // キーボード表示中は下部タブを隠して入力欄のスペースを確保する
     val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
     // 画面内の固定文言を設定言語で描画するため、現在の言語を配下に配る。
     CompositionLocalProvider(LocalAppLanguage provides vm.appLanguage) {
+    if (!vm.authChecked) {
+        // 起動時の認証状態を判定中。未判定のうちにログイン画面を出すとログイン済みにも
+        // 一瞬ちらつくため、判定が終わるまでは待機表示を出す。
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            CircularProgressIndicator()
+        }
+    } else if (vm.username == null) {
+        // 未ログイン時はトップバー・下部タブを出さず、ログイン画面のみを表示する。
+        Scaffold(
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .imePadding(),
+            ) {
+                AuthScreen(vm)
+            }
+        }
+    } else {
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
@@ -234,6 +272,7 @@ private fun TripqotApp(vm: AppViewModel = viewModel()) {
                 AppRoute.Withdrawal -> WithdrawalScreen(vm)
             }
         }
+    }
     }
     }
 }

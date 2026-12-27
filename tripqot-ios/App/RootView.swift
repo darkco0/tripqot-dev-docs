@@ -6,12 +6,27 @@ struct RootView: View {
     @State private var app = AppState.shared
 
     var body: some View {
-        VStack(spacing: 0) {
-            TopBar(app: app)
-            ContentHost(app: app)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            if app.route.isTab {
-                BottomTabs(app: app)
+        Group {
+            if !app.authChecked {
+                // 起動時の認証状態を判定中。未判定のうちにログイン画面を出すと
+                // ログイン済みユーザーにも一瞬ちらつくため、待機表示を出す。
+                ZStack {
+                    Theme.backgroundLight.ignoresSafeArea()
+                    ProgressView()
+                }
+            } else if app.username == nil {
+                // 未ログイン時は上部バー・下部タブを出さず、ログイン画面のみを表示する。
+                AccountView(app: app)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                VStack(spacing: 0) {
+                    TopBar(app: app)
+                    ContentHost(app: app)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    if app.route.isTab {
+                        BottomTabs(app: app)
+                    }
+                }
             }
         }
         .background(Theme.backgroundLight)

@@ -3,6 +3,25 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
+## 2026-12-27 — iOS/Android 2.0.5：未ログイン時はログイン画面を最初に表示／ログイン画面に言語選択（既定は英語）を追加 → TestFlight・閉鎖テストのみ（製品版へは未发布）
+
+- 版本：**Android `versionCode 37` / `versionName 2.0.5`**、**iOS `MARKETING_VERSION 2.0.5` / `build`（CI `GITHUB_RUN_NUMBER`）**。
+- 范围：iOS + Android（Web・バックエンドのソース変更なし）。
+- 目的：
+  1. 未ログイン状態で起動した際、主画面（ホーム）ではなく**ログイン画面を最初に表示**する。
+  2. ログイン画面に**言語選択**を追加（**既定は英語**）。ログイン画面自体も多言語対応。
+  3. ログイン成功後、ログイン画面で選んだ言語を**ユーザー設定（端末保存の `app_language`）へ自動同期**する。
+- 内容：
+  1. **未ログイン時はログイン画面のみ表示**：iOS [`RootView.swift`](tripqot-ios/App/RootView.swift) / Android [`MainActivity.kt`](tripqot-android/app/src/main/java/com/tripqot/app/MainActivity.kt)。未認証時は上部バー・下部タブを出さずログイン画面のみを描画。認証状態の判定完了までは待機表示（`authChecked`）を出し、ログイン済みユーザーにログイン画面が一瞬見えるちらつきを防止（[`AppState.swift`](tripqot-ios/Core/State/AppState.swift) / [`AppViewModel.kt`](tripqot-android/app/src/main/java/com/tripqot/app/ui/AppViewModel.kt)）。
+  2. **ログイン画面に言語選択（既定は英語）**：iOS [`AccountView.swift`](tripqot-ios/Features/Account/AccountView.swift) + [`SettingsViews.swift`](tripqot-ios/Features/Settings/SettingsViews.swift)（`LanguageChipsView` を設定画面と共用）、Android [`AuthScreen.kt`](tripqot-android/app/src/main/java/com/tripqot/app/ui/AuthScreen.kt) + [`SettingsScreens.kt`](tripqot-android/app/src/main/java/com/tripqot/app/ui/SettingsScreens.kt)（`LanguageChips` を共用）。端末未保存時の既定言語を `ja` → `en` に変更。
+  3. **ログイン後に言語を同期**：iOS `AppState.syncAppLanguageOnLogin()` / Android `AppViewModel.syncAppLanguageOnLogin()` を追加。`signIn` と新規登録直後の自動ログインで、選択中の言語を端末設定（`app_language`）へ確定保存する。
+  4. **パスワード保存プロンプトの維持（Android）**：ログイン画面からログインするとホームへ切り替わるため、`offerSavePassword` を [`MainActivity.kt`](tripqot-android/app/src/main/java/com/tripqot/app/MainActivity.kt) へ移し、画面遷移に依存せず実行するようにした。
+- 验证：Android `:app:bundleRelease` + `:app:assembleRelease` **BUILD SUCCESSFUL**（`aapt dump badging` で versionCode 37 / versionName 2.0.5 を確認）。iOS は GitHub Actions `ios-release`（`xcode-27`）の `build` でコンパイル検証。
+- 发布（ユーザー指示「testflight と closetest へ发布し、git を push」）：
+  - **Android**：`versionCode 37` の AAB を Play Developer API で **alpha（closed testing）轨道へのみアップロード**（`status=completed`、`play-store-assets/upload_alpha_205_vc37.py`）。**production へは未发布**。
+  - **iOS**：`workflow_dispatch`（`task=testflight`）で **TestFlight** へ配信。**App Store 審査へは未提出**。
+  - **Git**：根仓库を `github`（`tripqot-dev-docs`）へ push。
+
 ## 2026-12-21 — Web(app.tripqot.com)：页脚の所在地を正しい住所（代々木1-25-5）に修正 → 製品環境へデプロイ済み
 
 - 版本：変更なし（Web ソースのみ。`app/` は独立リポジトリ、CodeCommit `tripqot-app` → Amplify）
