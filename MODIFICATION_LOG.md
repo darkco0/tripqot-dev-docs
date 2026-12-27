@@ -3,7 +3,17 @@
 每次功能 / 修 bug / 发版后，在本文件**顶部**追加一条（新→旧）。  
 Agent 改完并准备 commit / 发版时必须更新本文件。
 
-## 2026-12-27 — iOS/Android 2.0.5：未ログイン時はログイン画面を最初に表示／ログイン画面に言語選択（既定は英語）を追加 → TestFlight・閉鎖テストのみ（製品版へは未发布）
+## 2026-12-27 — iOS/Android 2.0.5 を製品版として发布（Play production へ提升／App Store 審査へ提出）
+
+- 版本：**Android `versionCode 37` / `versionName 2.0.5`**、**iOS `MARKETING_VERSION 2.0.5` / `build 83`**（CI `GITHUB_RUN_NUMBER`）。
+- 范围：iOS + Android（App Store / Google Play の发布操作。ソース変更なし）。
+- 内容：ユーザー指示「確認済み、最新版を iOS・Android の製品ストアページへ发布」に従い、2.0.5 を製品版へ发布。
+  - **Android**：Play Developer API で [`publish_production_205_vc37.py`](play-store-assets/publish_production_205_vc37.py) を実行し、`versionCode 37` の AAB を **production 轨道へ提升**（`status=completed`、releaseNotes ja-JP / en-US）。
+  - **iOS**：App Store Connect API（`tripqot-ios/_credentials/AuthKey_USVDRDVW3F.p8`）で `appStoreVersion 2.0.5`（id `2d05d8d4-…`、`releaseType=AFTER_APPROVAL`）を作成 → build 83 を挂载 → 6 言語（ja/en-US/zh-Hans/zh-Hant/ko/es-ES）の whatsNew を書込み → `reviewSubmissions` で審査提出。
+- 结果：**Android production `status=completed`**（審査不要で順次配信）。**iOS `WAITING_FOR_REVIEW`**（提出 2026-12-27 13:58 JST / reviewSubmission `f6304273-…`）。審査通過後は**自動で App Store に公開**。
+- 備考：Android は同一 `versionCode 37` を alpha（closed testing）で先に `completed` 済み。iOS の直前製品版は 2.0.4（`READY_FOR_SALE`）。
+
+## 2026-12-27 — iOS/Android 2.0.5：未ログイン時はログイン画面を最初に表示／ログイン画面に言語選択（既定は英語）を追加 → testflight/closetest へ配信（その後、上記エントリで製品版へ发布済み）
 
 - 版本：**Android `versionCode 37` / `versionName 2.0.5`**、**iOS `MARKETING_VERSION 2.0.5` / `build`（CI `GITHUB_RUN_NUMBER`）**。
 - 范围：iOS + Android（Web・バックエンドのソース変更なし）。

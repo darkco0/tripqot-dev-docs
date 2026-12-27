@@ -34,8 +34,8 @@
 
 | 端 | 版本号来源 | 当前版本 | 构建 / 轨道 | 更新日期 |
 |---|---|---|---|---|
-| **Android（APK）** | `tripqot-android\app\build.gradle.kts` → `versionCode` / `versionName` | `versionCode 37` / `versionName 2.0.5`（未ログイン時は主画面ではなくログイン画面を最初に表示／ログイン画面に言語選択（既定は英語）を追加し、ログイン後に選択言語を端末設定へ同期） | Play：**alpha（closed testing）轨道 status=completed**（**未发布 product**） | 2026-12-27 |
-| **iOS（App）** | `tripqot-ios\project.yml` → `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` | `MARKETING_VERSION 2.0.5` / `build`（CI `GITHUB_RUN_NUMBER`）（Android と同じくログイン画面先出し・言語選択・ログイン後同期） | TestFlight（**App Store 審査へは未提出**。2.0.4 は別途審査提出済み） | 2026-12-27 |
+| **Android（APK）** | `tripqot-android\app\build.gradle.kts` → `versionCode` / `versionName` | `versionCode 37` / `versionName 2.0.5`（未ログイン時は主画面ではなくログイン画面を最初に表示／ログイン画面に言語選択（既定は英語）を追加し、ログイン後に選択言語を端末設定へ同期） | Play：**production 轨道 status=completed**（vc37 / 2.0.5 已提升产品版） | 2026-12-27 |
+| **iOS（App）** | `tripqot-ios\project.yml` → `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` | `MARKETING_VERSION 2.0.5` / `build 83`（CI `GITHUB_RUN_NUMBER`）（Android と同じくログイン画面先出し・言語選択・ログイン後同期） | App Store：**審査提出済み（WAITING_FOR_REVIEW，releaseType=AFTER_APPROVAL）** | 2026-12-27 |
 
 **规则：**
 1. 任一端发版时，**先更新上表对应行**（版本号、构建号、日期），再确认另一端是否需要同步发版。
