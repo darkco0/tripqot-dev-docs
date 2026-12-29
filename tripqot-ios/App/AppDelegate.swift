@@ -1,5 +1,4 @@
 import UIKit
-import FirebaseCore
 
 /// APNs プッシュ通知の登録を担当するアプリデリゲート。
 final class AppDelegate: NSObject, UIApplicationDelegate {
@@ -7,9 +6,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
-        // Firebase（Google Analytics による利用状況トラッキング）を初期化する。
-        // 設定は App/GoogleService-Info.plist をバンドルから読み込む。
-        FirebaseApp.configure()
+        // Firebase（Google Analytics）の初期化は TripqotApp.init() で行う。
         application.registerForRemoteNotifications()
         return true
     }

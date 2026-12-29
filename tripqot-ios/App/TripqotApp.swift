@@ -1,4 +1,5 @@
 import SwiftUI
+import FirebaseCore
 import Amplify
 import AWSCognitoAuthPlugin
 import AWSS3StoragePlugin
@@ -9,6 +10,9 @@ struct TripqotApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     init() {
+        // Firebase（Google Analytics による利用状況トラッキング）をアプリ起動時に初期化する。
+        // 設定は App/GoogleService-Info.plist をバンドルから読み込む。
+        FirebaseApp.configure()
         configureAmplify()
     }
 
