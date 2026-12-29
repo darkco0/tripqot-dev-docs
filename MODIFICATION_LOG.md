@@ -12,8 +12,9 @@ Agent 改完并准备 commit / 发版时必须更新本文件。
   - [`TripqotApp.swift`](tripqot-ios/App/TripqotApp.swift)：`import FirebaseCore` を追加し、`init()` の先頭で `FirebaseApp.configure()` を実行（`configureAmplify()` の直前）。
   - [`AppDelegate.swift`](tripqot-ios/App/AppDelegate.swift)：重複初期化を避けるため `FirebaseApp.configure()` と `import FirebaseCore` を削除（APNs 登録のみ残す）。
 - 備考：調査の結果、`FirebaseApp.configure()` は commit `6bbbbd2`（2026-12-13「feat(firebase): integrate Firebase Analytics on Android and iOS」）以降 `AppDelegate.swift` に実装済みで、製品版 **2.0.5（build 83）にも含まれていた**。本変更は「初期化箇所を `App.init()` へ集約する」もので、機能的には等価。もし GA4 に iOS データが出ない場合は、GA4 資源 `406895302` と Firebase プロジェクト `tripqotcom` の関連付け／iOS データストリームの有無／端末にインストールされたアプリ版（2.0.5 以上か）／データ反映の遅延（24–48h）も併せて確認する。
-- 验证：GitHub Actions `ios-release`（`xcode-27`）の `build` でコンパイル検証。
-- 发布：App Store 製品版として提审（App Store Connect API `reviewSubmissions`、`releaseType=AFTER_APPROVAL`）。
+- 验证：GitHub Actions `ios-release`（`xcode-27`）の `build` でコンパイル検証（run #85 成功）。続けて `deploy_testflight` で **build 85** を App Store Connect へアップロード（`processingState=VALID`、`preReleaseVersion=2.0.6`）。
+- 发布：App Store Connect API（`tripqot-ios/_credentials/AuthKey_USVDRDVW3F.p8`）で **`appStoreVersion 2.0.6`**（id `7cf41b2d-…`、`releaseType=AFTER_APPROVAL`）を作成 → build 85 を挂载 → 6 言語（ja/en-US/zh-Hans/zh-Hant/ko/es-ES）の whatsNew を書込み → `reviewSubmissions` で審査提出（reviewSubmission `9a75ac71-…`）。
+- 结果：**`WAITING_FOR_REVIEW`**（提出 2026-12-29 JST）。直前製品版 **2.0.5（build 83）= `READY_FOR_SALE`**（2026-12-27 提审分が承認・公開済み）。審査通過後は**自動で App Store に公開**。
 
 ## 2026-12-27 — iOS/Android 2.0.5 を製品版として发布（Play production へ提升／App Store 審査へ提出）
 
